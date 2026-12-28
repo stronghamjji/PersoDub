@@ -34,9 +34,11 @@ def finish(monkeypatch, tmp_path):
         f.timeline.append(("_video_duration", path))
         return 12.5
 
-    def mux(video, audio, out, dur):
-        f.timeline.append(("_mux", video, audio, out, dur))
-        return SimpleNamespace(returncode=answer["returncode"], stderr=answer["stderr"])
+    def mux(video, audio, out, dur, encode=False):
+        f.timeline.append(("_mux", video, audio, out, dur) + (("encode",) if encode else ()))
+        # A list answers the copy, then the encode.
+        codes = answer["returncode"] if isinstance(answer["returncode"], list) else [answer["returncode"]] * 2
+        return SimpleNamespace(returncode=codes[encode], stderr=answer["stderr"])
 
     def ensure_video_length(original, out, log):
         f.timeline.append(("ensure_video_length", original, out, log is answer["log"]))
@@ -98,11 +100,27 @@ def test_a_mux_that_fails_ends_the_job_with_these_words(finish, stderr, error):
     # (app/jobs.py USER_FACING_ERRORS), so this is what the user reads.
     assert type(caught.value) is RuntimeError
     assert str(caught.value) == error
-    # Nothing after the mux ran: no length check, and the takes are kept.
+    # Nothing after the mux ran, copied and then encoded: no length check, and the takes are kept.
     assert f.timeline == [
         "log: " + BUILDING,
         ("_video_duration", f.video),
         ("_mux", f.video, f.audio, f.out, 12.5),
+        ("_mux", f.video, f.audio, f.out, 12.5, "encode"),
+    ]
+
+
+def test_a_picture_that_cannot_be_copied_is_encoded_and_the_dub_goes_on(finish):
+    # A .webm's VP8 from a link wrote nothing into dubbed.mp4 (2026-12-28).
+    f = finish
+    assert f.run(mux_returncode=[1, 0]) is None
+    assert f.timeline == [
+        "log: " + BUILDING,
+        ("_video_duration", f.video),
+        ("_mux", f.video, f.audio, f.out, 12.5),
+        ("_mux", f.video, f.audio, f.out, 12.5, "encode"),
+        ("ensure_video_length", f.video, f.out, True),
+        ("cleanup_takes", f.work, True),
+        "log: " + KEEPING,
     ]
 
 

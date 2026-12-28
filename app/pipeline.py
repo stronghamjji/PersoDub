@@ -1057,6 +1057,10 @@ def _stage_finish(video_path, audio_wav, out_path, work_dir, log):
     else:
         d_vid = _video_duration(video_path)
         r = _mux(video_path, audio_wav, out_path, d_vid)
+        if r.returncode != 0:
+            # A picture an .mp4 cannot hold as it is (a .webm's VP8 from a link, 2026-12-28)
+            # is written again as H.264, as media.join does for its parts.
+            r = _mux(video_path, audio_wav, out_path, d_vid, encode=True)
     if r.returncode != 0:
         # ffmpeg could not put the sound on the picture: not the voice
         # engine's failure, whichever engine made the voices. Only its last

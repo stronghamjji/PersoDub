@@ -84,6 +84,16 @@ def test_mux_copies_the_video_and_pads_the_audio(monkeypatch):
     assert argv.index("/v/in.mp4") < argv.index("/v/dub.wav")
 
 
+
+def test_mux_with_encode_writes_the_picture_again_as_h264(monkeypatch):
+    calls = _record(monkeypatch, _Done())
+    media.mux("/v/input.mp4", "/v/dub.wav", "/v/out.mp4", 93.127, encode=True)
+    argv = calls[0][0]
+    assert argv[argv.index("-c:v") + 1] == "libx264"
+    assert argv[argv.index("-c:a") + 1] == "aac"
+    assert argv[-1] == "/v/out.mp4"
+
+
 # --- ensure_video_length ----------------------------------------------------
 
 def test_ensure_video_length_does_nothing_when_lengths_match(monkeypatch):
@@ -122,12 +132,32 @@ def test_ensure_video_length_rebuilds_from_the_original_when_short(monkeypatch, 
     assert not (tmp_path / "out.mp4.fix.mp4").exists()
 
 
+def test_ensure_video_length_encodes_a_picture_it_cannot_copy(monkeypatch, tmp_path):
+    # A .webm's VP8 (2026-12-28): the copy writes nothing, the encode is the fix.
+    out = tmp_path / "out.mp4"
+    out.write_bytes(b"short")
+    durations = {"/v/in.webm": 10.0, str(out): 9.5}
+    monkeypatch.setattr(media, "video_duration", lambda p: durations[p])
+    tries = []
+
+    def fake_mux(video, audio, target, dur, encode=False):
+        tries.append(encode)
+        if encode:
+            open(target, "wb").write(b"rebuilt")
+        return _Done(returncode=0 if encode else 1)
+
+    monkeypatch.setattr(media, "mux", fake_mux)
+    media.ensure_video_length("/v/in.webm", str(out), lambda m: None)
+    assert tries == [False, True]
+    assert out.read_bytes() == b"rebuilt"
+
+
 def test_ensure_video_length_keeps_the_export_when_the_rebuild_fails(monkeypatch, tmp_path):
     out = tmp_path / "out.mp4"
     out.write_bytes(b"short")
     durations = {"/v/in.mp4": 10.0, str(out): 9.5}
     monkeypatch.setattr(media, "video_duration", lambda p: durations[p])
-    monkeypatch.setattr(media, "mux", lambda *a: _Done(returncode=1, stderr="boom"))
+    monkeypatch.setattr(media, "mux", lambda *a, **k: _Done(returncode=1, stderr="boom"))
     logged = []
     media.ensure_video_length("/v/in.mp4", str(out), logged.append)
     assert out.read_bytes() == b"short"

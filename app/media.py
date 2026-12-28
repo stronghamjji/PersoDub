@@ -181,14 +181,16 @@ def without_names(text: str, paths) -> str:
                   lambda m: "*" + os.path.splitext(m.group(1).rstrip("'\":,)"))[1], text)
 
 
-def mux(video: str, audio: str, out: str, dur: float) -> subprocess.CompletedProcess:
+def mux(video: str, audio: str, out: str, dur: float, encode: bool = False) -> subprocess.CompletedProcess:
     """Re-mux a video track with an audio track, padding the audio to `dur` seconds.
 
-    The video stream is copied untouched (-c:v copy); only the audio is (re)encoded.
+    The video stream is copied untouched (-c:v copy), or with `encode` written
+    again as H.264 for a picture an .mp4 cannot hold; only the audio is (re)encoded.
     """
+    picture = x264_args("18", []) if encode else ["-c:v", "copy"]
     return subprocess.run(
         ["ffmpeg", "-y", "-v", "error", "-i", video, "-i", audio,
-         "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+         "-map", "0:v:0", "-map", "1:a:0", *picture, "-c:a", "aac",
          "-b:a", "256k", "-af", "apad", "-t", f"{dur:.3f}", out],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
@@ -231,6 +233,8 @@ def ensure_video_length(original_video: str, out_path: str, log: Callable[[str],
     log(f"   Video length correction: {d_out:.3f}s → {d_orig:.3f}s (lossless rebuild from original video)")
     tmp = out_path + ".fix.mp4"
     r = mux(original_video, out_path, tmp, d_orig)
+    if r.returncode != 0:
+        r = mux(original_video, out_path, tmp, d_orig, encode=True)  # a picture an .mp4 cannot hold as it is
     if r.returncode == 0 and os.path.exists(tmp):
         os.replace(tmp, out_path)
     else:
