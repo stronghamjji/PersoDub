@@ -60,7 +60,6 @@ from app.jobs import JobCancelled, raise_if_cancelled, shown_error
 from app.nonverbal import apply_nonverbal_whitelist
 from app.qwen_assemble import (
     _trim_lead_tail_silence,
-    _voiced_bounds,
     line_play_durations,
     match_line_gains,
     place_lines,
@@ -611,11 +610,9 @@ def _edge_cut_copy(path: str, text: str, language: str) -> Optional[str]:
 
 
 def _speech_seconds(path: str) -> float:
-    with wave.open(path, "rb") as w:
-        data = w.readframes(w.getnframes())
-        sw, ch, sr = w.getsampwidth(), w.getnchannels(), w.getframerate()
-    start, end = _voiced_bounds(data, sw, ch, sr)
-    return end - start
+    # As long as the dub will place it: silence before the words beyond
+    # QWEN_TRIM_LEAD_SEC stays in (MOSS-Nano, 4.4 s of it, 2026-12-28).
+    return line_play_durations([path])[0]
 
 
 def _words_of(seg: dict) -> str:
