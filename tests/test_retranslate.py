@@ -250,3 +250,16 @@ def test_a_failure_names_the_translator_that_failed(monkeypatch, tmp_path):
     jid, _ = _job(tmp_path, SOURCE, DUB, translator="hunyuan")
     r = client.post(f"/api/dub/jobs/{jid}/retranslate", json={"lines": [1]})
     assert r.status_code == 502 and r.json()["detail"].startswith("Hunyuan could not translate")
+
+
+def test_a_translator_with_no_length_keeps_a_line_whose_new_words_are_longer(monkeypatch, tmp_path):
+    # Hunyuan is given no time to fit, so "Retranslate unfit lines" made a long line longer (2026-12-28).
+    asked, _, _ = _fakes(monkeypatch, {"Thanks for coming.": "와 주셔서 정말 진심으로 감사해요.", "Bye.": "잘."})
+    plain = TranslationEngine()
+    plain.length_rules = False
+    monkeypatch.setattr(script_api, "get_translator", lambda name: plain)
+    jid, _ = _job(tmp_path, SOURCE, DUB)
+    r = client.post(f"/api/dub/jobs/{jid}/retranslate", json={"lines": [2, 3]})
+    assert r.status_code == 200
+    assert asked == [(["Thanks for coming.", "Bye."], "Korean", None)]
+    assert r.json() == {"changed": [{"line": 3, "was": "잘 가.", "text": "잘."}]}

@@ -15,7 +15,7 @@ from typing import Callable, List, Optional
 from app.dub_script import edit_line, load_lines
 from app.i18n import t
 from app.text.length_fit import fit_translate
-from app.text.srt import _SENT_SPLIT
+from app.text.srt import _SENT_SPLIT, _count_syllables
 
 
 def _groups(lines: List[dict]) -> List[List[dict]]:
@@ -97,6 +97,11 @@ def retranslate_lines(work_dir: str, numbers: Optional[List[int]], lang_code: st
     for group, text in zip(groups, new):
         if not text.strip():
             continue   # no usable answer: the line keeps the words it had
+        # A translator given no time to fit (Hunyuan) made a long line longer (2026-12-28):
+        # its words are kept only when they are no longer than the ones they replace.
+        if slots is None and _count_syllables(text, language) > _count_syllables(
+                " ".join(line["text"] for line in group), language):
+            continue
         for line, words in zip(group, _deal(text, group)):
             if words and words != line["text"]:
                 edit_line(work_dir, line["line"], words, lang_code)
