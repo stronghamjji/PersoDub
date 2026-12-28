@@ -1119,7 +1119,7 @@
                  each lets a person pick, a model for every step or one model
                  for the whole dubbing, and no line under them says more
                  (owner, 2026-12-24). -->
-            <div class="field opt-row"><label data-i18n id="dubModeLabel">Choose a model</label><div class="mode-seg" id="dubModeSeg" role="radiogroup" aria-labelledby="dubModeLabel"><button type="button" role="radio" id="dubModeLocal" aria-checked="true" data-i18n>Step models</button><button type="button" role="radio" id="dubModePerso" aria-checked="false" data-i18n>All-in-one dubbing model</button></div><select id="dubModeSelect" hidden><option value="local" selected>Free (on your PC)</option><option value="perso">High quality (credits)</option></select></div>
+            <div class="field opt-row"><label data-i18n id="dubModeLabel">Choose a model</label><div class="mode-seg" id="dubModeSeg" role="radiogroup" aria-labelledby="dubModeLabel"><button type="button" role="radio" id="dubModeLocal" aria-checked="true" data-i18n>Step models</button><button type="button" role="radio" id="dubModePerso" aria-checked="false" data-i18n>All-in-one dubbing model</button></div><select id="dubModeSelect" hidden><option value="local" selected>Step models</option><option value="perso">All-in-one dubbing model</option></select></div>
             <!-- Under the Step models half, the four steps a dubbing on this computer goes through, each with
                  the model that does it: a person picks the model of every step, and nothing says which is free
                  (owner, 2026-12-23). The other half has none of them: its one model does every step. What a
@@ -1372,7 +1372,7 @@
       <!-- The first Sign In fetches the sign-in program: what it is doing, and
            how far, so the wait does not read as a hang (2026-09-28). -->
       <div class="mn-progress" id="csBar" hidden><div></div></div>
-      <button data-i18n class="settings-link mn-settings-link" id="csLocal" type="button" hidden>Translate with an installed free model</button>
+      <button data-i18n class="settings-link mn-settings-link" id="csLocal" type="button" hidden>Translate with a model on this computer</button>
       </div>
     </div>
     <div class="modal-foot" id="csButtons">
@@ -1426,7 +1426,7 @@
       <!-- The way round the download, as a text link above the buttons
            (mockup 2026-09-29): a third button of the same weight made the eye
            choose between three. -->
-      <button data-i18n class="settings-link mn-settings-link" id="mnSettings" type="button">Use High quality (credits)</button>
+      <button data-i18n class="settings-link mn-settings-link" id="mnSettings" type="button">Use the All-in-one dubbing model</button>
     </div>
     <div class="modal-foot">
       <button data-i18n class="btn btn-secondary" id="mnCancel" type="button">Cancel</button>
@@ -1480,7 +1480,7 @@
           <div class="set-ctl">
             <input type="password" id="persoKeyInput" placeholder="Not set" data-i18n-placeholder="Not set" spellcheck="false">
             <!-- Which steps each key and sign-in is for (owner, 2026-10-21). -->
-            <div data-i18n class="settings-hint" id="persoKeyHint">Used when Choose a model is set to High quality (credits), or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.</div>
+            <div data-i18n class="settings-hint" id="persoKeyHint">Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.</div>
             <!-- The only path from this app to a Perso account. href is replaced with the
                  UTM-tagged link from /api/settings on open; this plain URL is the fallback
                  so the link still works if that request fails. -->

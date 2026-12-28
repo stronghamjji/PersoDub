@@ -402,7 +402,7 @@ test("a video too long for the Perso plan pops its own popup: the limit Perso na
                 link: "https://perso.ai/pricing?utm_content=pricing", limit_seconds: 60 }] });
   assert.equal(h.$("creditTitle").textContent, "Video too long");
   assert.equal(h.$("creditMessage").textContent,
-    "Your Perso plan dubs videos up to 1 min. Upgrade your plan, or set Choose a model to Free (on your PC).");
+    "Your Perso plan dubs videos up to 1 min. Upgrade your plan, or set Choose a model to Step models.");
   assert.equal(h.$("creditRechargeBtn").textContent, "See plans");
   assert.deepEqual(h.log.opened, ["https://perso.ai/pricing?utm_content=pricing"]);
   assert.ok(h.$("creditOverlay").classList.contains("open"));
@@ -414,10 +414,10 @@ test("a plan limit that is not whole minutes, or not named, still reads", (t) =>
 
   h.api.showCreditModal({ type: "perso_duration_limit", limit_seconds: 90, link: "https://perso.ai/pricing" });
   assert.equal(h.$("creditMessage").textContent,
-    "Your Perso plan dubs videos up to 90 s. Upgrade your plan, or set Choose a model to Free (on your PC).");
+    "Your Perso plan dubs videos up to 90 s. Upgrade your plan, or set Choose a model to Step models.");
   h.api.showCreditModal({ type: "perso_duration_limit", link: "https://perso.ai/pricing" });
   assert.equal(h.$("creditMessage").textContent,
-    "Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Free (on your PC).");
+    "Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Step models.");
 });
 
 test("a voice model the plan does not cover has its own popup, not the wrong-key one", (t) => {
@@ -700,7 +700,7 @@ test("a failure with no sentence of its own says the stage it stopped on and the
     h.api.paintNotices({ id: "j1", status: "error", error: "KeyError: 'segments'", logs, ...extra });
     return h.$("doneNotice").innerHTML;
   };
-  const resume = "Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits).";
+  const resume = "Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model.";
   assert.equal(stopped(["1/6 separating"]), `It stopped while separating the background. ${resume}`);
   assert.equal(stopped(TRANSLATING.logs.slice(0, 2)), `It stopped while transcribing. ${resume}`);
   assert.equal(stopped(TRANSLATING.logs), `It stopped while translating. ${resume}`);
@@ -709,7 +709,7 @@ test("a failure with no sentence of its own says the stage it stopped on and the
   assert.equal(stopped([...TRANSLATING.logs, "4/6 voices", "5/6 check", "6/6 build"]), `It stopped while making the video. ${resume}`);
   // A Perso API dub has no Resume: Start over.
   assert.equal(stopped(["Uploading the video to Perso"], { dub_mode: "perso" }),
-    "It stopped while dubbing with High quality (credits). Press Start over.");
+    "It stopped while dubbing with the All-in-one dubbing model. Press Start over.");
 });
 
 test("a failed dub shows a plain sentence, never what the program said when it broke", (t) => {

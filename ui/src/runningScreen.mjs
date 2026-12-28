@@ -43,12 +43,12 @@ const ERROR_SENTENCES = {
 // making them): what it was doing, the button that goes on from there, and
 // the way round when it stops again. The person cannot read the job's log.
 const STOPPED_AT = {
-  1: () => t("It stopped while separating the background. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
-  2: () => t("It stopped while transcribing. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
-  3: () => t("It stopped while translating. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
-  4: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
-  5: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
-  6: () => t("It stopped while making the video. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
+  1: () => t("It stopped while separating the background. Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model."),
+  2: () => t("It stopped while transcribing. Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model."),
+  3: () => t("It stopped while translating. Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model."),
+  4: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model."),
+  5: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model."),
+  6: () => t("It stopped while making the video. Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model."),
 };
 
 // The mark above that sentence on a job that stopped. Two states share the one
@@ -102,9 +102,9 @@ const CREDIT_MODALS = {
   perso_duration_limit: {
     get title() { return t("Video too long"); },
     message: (notice) => (notice && notice.limit_seconds
-      ? t("Your Perso plan dubs videos up to {limit}. Upgrade your plan, or set Choose a model to Free (on your PC).",
+      ? t("Your Perso plan dubs videos up to {limit}. Upgrade your plan, or set Choose a model to Step models.",
         { limit: limitText(notice.limit_seconds) })
-      : t("Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Free (on your PC).")),
+      : t("Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Step models.")),
     get button() { return t("See plans"); },
   },
   // A voice model the plan does not cover (VT40314: FINCH needs Pro,
@@ -375,7 +375,7 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
     if (!progress.stage) {
       return t("It stopped while getting the dubbing ready. Press Start over. If it stops again, quit and reopen {app}, then try again.");
     }
-    if (job.dub_mode === "perso") return t("It stopped while dubbing with High quality (credits). Press Start over.");
+    if (job.dub_mode === "perso") return t("It stopped while dubbing with the All-in-one dubbing model. Press Start over.");
     return (STOPPED_AT[progress.raw] || STOPPED_AT[4])();
   }
 

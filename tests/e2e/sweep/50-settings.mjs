@@ -332,7 +332,7 @@ export const steps = [
         if (shownAs !== "text/text" || back !== "password/password") throw new Error(`Show turned them ${shownAs}, then ${back}`);
         const said = await app.inPage(() => ["#persoKeyHint", "#geminiKeyHint", "#chatgptHint", "#chatgptState"]
           .map((s) => document.querySelector(s).textContent.replace(/\s+/g, " ").trim()));
-        const want = ["Used when Choose a model is set to High quality (credits), or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.",
+        const want = ["Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.",
           "Used only when Translation is set to Gemini API. Uses your own Google API quota.",
           "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too."].map((k) => app.tr(k));
         const wrong = want.filter((w, i) => said[i] !== w);

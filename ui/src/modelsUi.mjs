@@ -89,7 +89,7 @@ export function dubStartDialog(detail, ramOk = true) {
     // and a translator alone are not held to it.
     ram: voice && !detail.purpose
       ? (ramOk ? t("Needs 8 GB of memory (16 GB recommended).")
-        : t("This computer does not have enough memory to dub on this computer. Try High quality (credits)."))
+        : t("This computer does not have enough memory to dub on this computer. Try the All-in-one dubbing model."))
       : "",
     ramLow: voice && !detail.purpose && !ramOk,
     ids: missing.map((m) => m.id),

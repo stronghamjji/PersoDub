@@ -1228,7 +1228,7 @@ test("Privacy has one switch, and it says in one sentence what it is for", () =>
 test("each API key and the ChatGPT sign-in say which step uses them", () => {
   const html = readPage();
   const keys = html.slice(html.indexOf('id="settingsPanel-keys"'), html.indexOf('id="settingsPanel-storage"'));
-  assert.match(keys, /id="persoKeyInput"[^>]*>\s*<!--[^]*?-->\s*<div data-i18n class="settings-hint" id="persoKeyHint">Used when Choose a model is set to High quality \(credits\), or Background separation or Speech-to-text is set to Perso API\. Uses Perso credits\.<\/div>/);
+  assert.match(keys, /id="persoKeyInput"[^>]*>\s*<!--[^]*?-->\s*<div data-i18n class="settings-hint" id="persoKeyHint">Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API\. Uses Perso credits\.<\/div>/);
   assert.match(keys, /id="geminiKeyInput"[^>]*>\s*<div data-i18n class="settings-hint" id="geminiKeyHint">Used only when Translation is set to Gemini API\. Uses your own Google API quota\.<\/div>/);
   // ChatGPT's state and button stay on one line, and its line goes under them.
   assert.match(keys, /<span>ChatGPT<\/span>\s*<div class="set-ctl">\s*<div class="set-ctl set-inline">\s*<span class="settings-hint" id="chatgptState"[^]*?id="chatgptSignInBtn"[^]*?<\/button>\s*<\/div>\s*<div data-i18n class="settings-hint" id="chatgptHint">Used when Translation is ChatGPT \(the default on a new install\)\. The Dub Agent's Codex uses this sign-in too\.<\/div>\s*<\/div>/);
@@ -1263,7 +1263,7 @@ test("the dubbing step is Background separation, and Separate audio is no tool o
   assert.equal(ko["Separate audio"], "오디오 분리");
   // And the failure card of a dubbing that stopped on that step.
   assert.ok(ko["It stopped while separating the background. Press Resume to go on from where it stopped. "
-    + "If it stops again, you can try High quality (credits)."].startsWith("배경음을 분리하다가 멈췄어요."));
+    + "If it stops again, you can try the All-in-one dubbing model."].startsWith("배경음을 분리하다가 멈췄어요."));
 });
 
 test("the sentence that named no API is gone from the page and from both tables", () => {
@@ -1359,7 +1359,7 @@ test("the four step models sit under the switch and three rows right under the A
   assert.ok(!Object.hasOwn(table("ko"), "Advanced options"), "the fold's name is out of the table");
 });
 
-// Free (on your PC) has two faces (design 5.2), set by the Advanced options
+// Step models has two faces (design 5.2), set by the Advanced options
 // toggle under the languages (owner, 2026-11-18): closed, what Default dubs
 // with in two lines right under the languages, the ChatGPT sign-in green
 // (mockup v14, owner, 2026-11-24) and no model named (owner, 2026-11-27);
@@ -1423,7 +1423,7 @@ test("Choose a model and the Dubbing model come first in the options block, abov
   assert.match(html, /#persoModelRow > label \{ display: none; \}/);
   assert.ok(!html.includes(">On this computer<"), "the old name of the choice is gone");
   assert.match(html, /\.opt-row > \.mode-seg \{ grid-column: 2; grid-row: 1; display: flex; height: 24px;/);
-  // In the draft card, English High quality (credits) is wider than half the
+  // In the draft card, English All-in-one dubbing model is wider than half the
   // switch: there each half is as wide as its words (2026-11-18).
   assert.match(html, /#draftOptionsSlot #dubModeSeg button \{ min-width: auto; padding: 0 3px; \}/);
   // In the New project dialog the switch takes a line of its own under its label.
@@ -1454,20 +1454,19 @@ test("the switch's halves are Step models and All-in-one dubbing model in every 
       assert.equal(table[key] === key, code === "en", `ui.${code}.json: ${key} is ${code === "en" ? "the sentence itself" : "translated"}`);
     }
   }
-  assert.match(html, /<select id="dubModeSelect" hidden><option value="local" selected>Free \(on your PC\)<\/option><option value="perso">High quality \(credits\)<\/option><\/select>/);
+  assert.match(html, /<select id="dubModeSelect" hidden><option value="local" selected>Step models<\/option><option value="perso">All-in-one dubbing model<\/option><\/select>/);
   assert.match(html, /<label data-i18n for="sepSelect">Background separation<\/label>/);
   assert.match(html, /<b id="progressTitle">Separating background<\/b>/);
   for (const [file, want] of [["ui.en.json", null], ["ui.ko.json", {
-    "Free (on your PC)": "설치형 무료 모델", "High quality (credits)": "고퀄리티 유료 모델",
     "Background separation": "배경음 분리", "Separating background": "배경음 분리",
-    "Free (on your PC) · about {n} min": "설치형 무료 모델 · 약 {n}분",
+    "Free on this computer · about {n} min": "내 컴퓨터에서 무료 · 약 {n}분",
   }]]) {
     const table = JSON.parse(readFileSync(new URL("../../static/i18n/" + file, import.meta.url), "utf8"));
-    for (const key of ["Free (on your PC)", "High quality (credits)", "Background separation", "Separating background",
-                       "Free (on your PC) · about {n} min"]) {
+    for (const key of ["Background separation", "Separating background", "Free on this computer · about {n} min"]) {
       assert.equal(table[key], want ? want[key] : key, file + ": " + key);
     }
-    for (const gone of ["Local model", "Local model · about {n} min", "Voice separation", "Separating audio", "Separation"]) {
+    for (const gone of ["Local model", "Local model · about {n} min", "Voice separation", "Separating audio", "Separation",
+                        "Free (on your PC)", "High quality (credits)"]) {
       assert.ok(!Object.hasOwn(table, gone), file + " no longer has " + gone);
     }
   }

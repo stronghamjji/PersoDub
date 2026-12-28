@@ -193,7 +193,7 @@ test("a video from the New project dialog comes with its part, and the way back 
   assert.deepEqual(h.log.timeline, { strip: "draft", locked: false,
                                      lane: { text: "Erase · 00:06", cls: "", pct: 0 } });
   // The foot: the minutes, and the button.
-  assert.match(h.log.topbar.estimate, /^Free \(on your PC\) · about \d+ min$/);
+  assert.match(h.log.topbar.estimate, /^Free on this computer · about \d+ min$/);
   assert.equal(h.log.topbar.erase, true);
   assert.equal(h.$("eraseRunBtn").disabled, false);
   // Only the first tab has anything behind it.

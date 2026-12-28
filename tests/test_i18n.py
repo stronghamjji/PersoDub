@@ -342,18 +342,18 @@ def test_the_way_to_dub_is_named_free_on_your_pc_in_the_server_sentences():
     """The length-limit sentence names the free way by its new name, in both
     languages, and no sentence the engine says still calls it a local model."""
     en, ko = _table("en"), _table("ko")
-    key = "This video is longer than your Perso plan allows. Upgrade your plan, or set Choose a model to Free (on your PC)."
+    key = "This video is longer than your Perso plan allows. Upgrade your plan, or set Choose a model to Step models."
     assert en[key] == key
-    assert "'설치형 무료 모델'" in ko[key]
+    assert "'단계별 모델'" in ko[key]
     assert not any("Local model" in k for k in en)
     assert not any("로컬 모델" in v for v in ko.values())
 
 
 def test_the_dubbing_and_separation_names_are_new_in_the_server_sentences():
     en, ko = _table("en"), _table("ko")
-    assert ko["High quality (credits) dubbing cannot be resumed here. Use Start over."].startswith("고퀄리티 유료 모델 더빙은")
-    assert ko["High quality (credits) dubbing needs an API key. Open Settings and save your Perso API key, "
-              "or choose Free (on your PC)."].startswith("고퀄리티 유료 모델로 더빙하려면")
+    assert ko["A dubbing made with the All-in-one dubbing model cannot be resumed here. Use Start over."].startswith("더빙 올인원 모델로 한 더빙은")
+    assert ko["The All-in-one dubbing model needs an API key. Open Settings and save your Perso API key, "
+              "or choose Step models."].startswith("더빙 올인원 모델로 더빙하려면")
     assert ko["Background separation failed on this computer."] == "내 컴퓨터에서 배경음 분리에 실패했어요."
     assert not any("Voice separation" in k or "Perso API dubbing" in k for k in en)
 

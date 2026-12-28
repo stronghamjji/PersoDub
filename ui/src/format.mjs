@@ -203,7 +203,7 @@ export function plainFailure(text) {
 export function restartFailure(reason) {
   const text = String(reason ?? "").trim();
   if (restartRanOutOfMemory(text)) {
-    return t("Starting it again did not work because there is still not enough memory. Close more programs or restart your computer. Dubbing with High quality (credits) uses almost no memory.");
+    return t("Starting it again did not work because there is still not enough memory. Close more programs or restart your computer. Dubbing with the All-in-one dubbing model uses almost no memory.");
   }
   if (/timed out/i.test(text)) return t("Starting it again did not work: it took too long to start.");
   const plain = plainFailure(text);

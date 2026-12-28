@@ -422,7 +422,7 @@ def test_queue_dub_names_the_model_it_priced(monkeypatch, tmp_path):
 
 def test_queue_dubs_text_names_the_ways_as_the_screen_does_and_the_default_by_plan():
     doc = mcp_server.queue_dub.__doc__
-    for name in ("Free (on your PC)", "High quality (credits)", "설치형 무료 모델", "고퀄리티 유료 모델"):
+    for name in ("Step models", "All-in-one dubbing model", "단계별 모델", "더빙 올인원 모델"):
         assert name in doc
     # The default follows the plan, and Lite is never offered on a Free plan.
     assert '"linnet_4_lite" (the default' not in doc and "0.24 for the default" not in doc

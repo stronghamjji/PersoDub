@@ -372,7 +372,7 @@ def test_the_instructions_name_the_two_ways_as_the_screen_does():
     # Asked to "just dub it", both agents asked back with "이 컴퓨터 / Perso",
     # names the screen never shows (Dub Agent test F36, 2026-11-18).
     from app.agents.claude import SYSTEM_PROMPT
-    for name in ("Free (on your PC)", "High quality (credits)", "설치형 무료 모델", "고퀄리티 유료 모델"):
+    for name in ("Step models", "All-in-one dubbing model", "단계별 모델", "더빙 올인원 모델"):
         assert name in SYSTEM_PROMPT
     assert "this machine (free, slower)" not in SYSTEM_PROMPT
 
@@ -456,9 +456,9 @@ def test_the_instructions_keep_tables_out_of_the_reply():
 
 def test_the_dub_agents_instructions_did_not_change_by_a_letter():
     from app.agents import claude
-    assert len(claude.SYSTEM_PROMPT) == 5918
+    assert len(claude.SYSTEM_PROMPT) == 5927
     assert hashlib.sha256(claude.SYSTEM_PROMPT.encode("utf-8")).hexdigest() == \
-        "92cc6e004dd1a17557b0100903f180bacc7236e319f56b2827ed172e6ea83efc"
+        "2ecdc23354a31085b69e48a28b6926bd7a63dcf25b8ea5beab6826b8869bb50b"
 
 
 def test_outside_rules_fit_what_claude_code_shows_of_server_instructions():

@@ -537,7 +537,7 @@ export const steps = [
         if (b.perso !== voiceMissing) throw new Error(`Use Perso API is ${b.perso ? "shown" : "hidden"} with the voice parts ${voiceMissing ? "missing" : "ready"}`);
         if (!b.download) throw new Error("Download is not shown");
         return `RoFormer missing, voice parts ${voiceMissing ? "missing" : "ready"}: ${app.tr("Download")} shown, ${app.tr("Hide")} hidden (shows only once a download runs), `
-          + `${app.tr("Use High quality (credits)")} ${b.perso ? "shown" : "hidden"} → ${app.tr("Cancel")}. NOT PRESSED: Hide needs a download into the kit's models folder, `
+          + `${app.tr("Use the All-in-one dubbing model")} ${b.perso ? "shown" : "hidden"} → ${app.tr("Cancel")}. NOT PRESSED: Hide needs a download into the kit's models folder, `
           + "Use Perso API is not offered while the voice parts are here";
       } finally {
         if (await app.inPage(onPrep)) await pickStage(app, "sepSelect", was);
@@ -677,7 +677,7 @@ export const steps = [
       await app.waitFor("the key window", 5000, isOpen, "#keyOverlay");
       const perso = await read();
       await app.key("Escape");
-      await app.waitFor("Free (on your PC) back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
+      await app.waitFor("Step models back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
         && document.querySelector("#dubModeSelect").value === "local");
       const back = await read();
       await restoreChoices(app, ctx);
@@ -685,7 +685,7 @@ export const steps = [
       if (!local.on || local.m !== want || local.k !== app.tr("What you get")) throw new Error(`the result card: ${JSON.stringify(local)}`);
       if (perso.m !== want || back.m !== want) throw new Error(`the card changed: with the key window open "${perso.m}", back "${back.m}"`);
       await toHome(app);
-      return `#draftResult shown: "${local.k}" / "${local.m}"; ${app.tr("High quality (credits)")} (key window, no key) and ${app.tr("Free (on your PC)")} again: the same words`;
+      return `#draftResult shown: "${local.k}" / "${local.m}"; ${app.tr("All-in-one dubbing model")} (key window, no key) and ${app.tr("Step models")} again: the same words`;
     } },
 
   { name: "G10 Settings' discard question", looks: ["#settingsDiscardOverlay", "#settingsOverlay"],

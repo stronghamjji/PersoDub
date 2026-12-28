@@ -112,8 +112,8 @@ const APPROVED = {
     name: ["Credits", ko["Credits"]],
     say: ["I always tell you before anything uses credits.", "크레딧을 쓰는 순간은 시작 전에 꼭 알려 드려요."],
     steps: [],
-    tips: [["Free (on your PC) never uses credits.", "설치형 무료 모델은 크레딧을 쓰지 않아요."],
-           ["High quality (credits) uses your own Perso API key and its credits.", ko["High quality (credits) uses your own Perso API key and its credits."]],
+    tips: [["Models on this computer never use credits.", "내 컴퓨터에서 도는 모델은 크레딧을 쓰지 않아요."],
+           ["The All-in-one dubbing model uses your own Perso API key and its credits.", ko["The All-in-one dubbing model uses your own Perso API key and its credits."]],
            ['Before a paid dubbing starts you see "up to N credits charged".', "유료로 시작하기 전에 '최대 N크레딧 차감'이 보여요."]],
   },
   support: {
@@ -474,7 +474,7 @@ test("every word the module uses is in both tables, and the Korean is the approv
 });
 
 test("the controls the steps name are called what the page calls them", () => {
-  for (const label of ["Start dubbing", "Choose a model", "Free (on your PC)", "High quality (credits)", "Advanced",
+  for (const label of ["Start dubbing", "Choose a model", "Step models", "All-in-one dubbing model", "Advanced",
                        "Apply changes", "Erase", "Download", "Send feedback", "Send",
                        "Dub every video in this folder into English", "Fix the lines that run over and remake their voices"]) {
     assert.ok(Object.hasOwn(en, label), label);

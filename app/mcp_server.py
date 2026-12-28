@@ -252,11 +252,11 @@ OUTSIDE_SENTENCES = {
     "The voice engine is not running. Quit and reopen {app}.":
         "The voice engine is not running. Call download_model(\"engine\") to start it again.",
     "The voice engine is not running because it could not start, so this computer cannot dub. "
-    "Quit and reopen {app}, or use High quality (credits).":
+    "Quit and reopen {app}, or use the All-in-one dubbing model.":
         "The voice engine is not running because it could not start, so this computer cannot dub. "
         "Call download_model(\"engine\") to start it again, or use dub_mode=\"perso\" (credits).",
     "The voice engine is not running: this computer ran out of memory. Close other programs, then press "
-    "Start dubbing and it will start again. Dubbing with High quality (credits) uses almost no memory.":
+    "Start dubbing and it will start again. Dubbing with the All-in-one dubbing model uses almost no memory.":
         "The voice engine is not running: this computer ran out of memory. Ask the user to close other programs, "
         "then call download_model(\"engine\") to start it again. dub_mode=\"perso\" (credits) uses almost no memory.",
 }
@@ -1317,9 +1317,9 @@ def queue_dub(video_path: str, target_language: str, dub_mode: str = "local",
     say what was started. "You decide" does NOT let you
     pick the mode: the mode is the user's money, so put both to them in one
     question and wait (the agent once chose for them, Windows F36, 2026-10-07).
-    Name the two as the screen does: "Free (on your PC)" (free, slower) and
-    "High quality (credits)" (the estimate); in Korean "설치형 무료 모델" and
-    "고퀄리티 유료 모델".
+    Name the two as the screen does: "Step models" (free on this computer, slower) and
+    "All-in-one dubbing model" (the estimate); in Korean "단계별 모델" and
+    "더빙 올인원 모델".
     Only when the user's own message already names the
     file, the language and the mode and says to go, call with confirm=true
     straight away, without asking (on perso they must also have seen the

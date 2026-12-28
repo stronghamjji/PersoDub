@@ -381,7 +381,7 @@ test("a Perso dubbing's foot says at most what it costs, the model's a second ti
   }
 });
 
-// Free (on your PC) with Perso's speech-to-text or separation on credits says
+// Step models with Perso's speech-to-text or separation on credits says
 // so beside Start, in the paid way's words (owner, 2026-11-29: no credits
 // spent unsaid; C22, P-3).
 test("a dubbing on this computer whose speech-to-text or separation takes credits says so beside Start", () => {

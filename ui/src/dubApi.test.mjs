@@ -426,7 +426,7 @@ test("applyEngineAvailability: a translation runtime that failed to start is a w
 test("applyEngineAvailability: a computer whose memory makes this dub slow says so, with its size", () => {
   const av = { ...ALL_AVAILABLE, ram_gb: 14, ram_slow: ["gemma"] };
   assert.equal(applyEngineAvailability(av, { translate: "gemma", dubMode: "local" }).warning,
-    "This computer has 14 GB of memory, so dubbing may take a while. Dubbing with High quality (credits) uses almost no memory.");
+    "This computer has 14 GB of memory, so dubbing may take a while. Dubbing with the All-in-one dubbing model uses almost no memory.");
   assert.equal(applyEngineAvailability(av, { translate: "chatgpt", dubMode: "local" }).warning, null);
   assert.equal(applyEngineAvailability(av, { translate: "gemma", dubMode: "perso" }).warning, null);
   // Under a failed voice engine, one line each.

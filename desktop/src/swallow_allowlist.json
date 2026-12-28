@@ -21,7 +21,7 @@
  "desktop/src/windowsText.js": 1,
  "desktop/src/zoomReset.js": 1,
  "ui/src/agentStrip.mjs": 13,
- "ui/src/app.mjs": 37,
+ "ui/src/app.mjs": 35,
  "ui/src/chatgptSetup.mjs": 1,
  "ui/src/confirmDialogs.mjs": 2,
  "ui/src/donePlayer.mjs": 4,

@@ -239,11 +239,11 @@ def _engine_words(which: str, state: str, failure: str = "") -> str:
         if state == "failed" and failure == "memory":
             return ("The voice engine is not running: this computer ran out of memory. "
                     "Close other programs, then press Start dubbing and it will start again. "
-                    "Dubbing with High quality (credits) uses almost no memory.")
+                    "Dubbing with the All-in-one dubbing model uses almost no memory.")
         return {
             "starting": i18n.t("The voice engine is still starting. Try again in a minute."),
             "failed": i18n.english("The voice engine is not running because it could not start, so this computer "
-                                   "cannot dub. Quit and reopen {app}, or use High quality (credits)."),
+                                   "cannot dub. Quit and reopen {app}, or use the All-in-one dubbing model."),
             "stopped": i18n.english("The voice engine is not running. Quit and reopen {app}."),
         }[state]
     return {

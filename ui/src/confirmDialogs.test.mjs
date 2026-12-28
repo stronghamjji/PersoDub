@@ -39,7 +39,7 @@ function page(state = { jobId: null }) {
 }
 
 const PYTORCH = { title: "Delete Python + PyTorch?",
-                  line: "Without it, Free (on your PC) cannot separate the background, transcribe or make voices." };
+                  line: "Without it, this computer cannot separate the background, transcribe or make voices." };
 
 test("the Delete dialog asks what is asked of it and answers Delete with yes", async (t) => {
   const p = page();
@@ -70,7 +70,7 @@ test("asked again before an answer, the first asker hears no; a project's Delete
   const p = page();
   t.after(p.restore);
   const first = p.dialogs.askToDelete(PYTORCH);
-  const second = p.dialogs.askToDelete({ title: "Delete Ollama?", line: "Without it, Free (on your PC) cannot translate." });
+  const second = p.dialogs.askToDelete({ title: "Delete Ollama?", line: "Without it, the translation models on this computer cannot run." });
   assert.equal(await first, false);
   p.$("deleteCancelBtn").click();
   assert.equal(await second, false);

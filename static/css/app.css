@@ -3401,7 +3401,7 @@
     border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
   .stage-toggle[aria-expanded="true"]::before { transform: rotate(45deg); }
   .stage-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
-  /* Default under Free (on your PC), in the stage rows' place (design 5.2):
+  /* Default under Step models, in the stage rows' place (design 5.2):
      a line for each of the two steps, the ChatGPT one in the accent's tint,
      and the other three folded away. */
   .basic-summary { display: grid; gap: 6px; margin-top: 10px; padding: 12px 20px; font-size: 11.5px; }

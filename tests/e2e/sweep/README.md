@@ -7,8 +7,8 @@ Area modules for tests/e2e/sweep.mjs. Each file exports:
     ];
 
 Before a run: the app dubs on this computer when nothing is chosen, and every step that starts a dub stops at its
-own guard rather than spend credits. So on a kit where High quality (credits) was saved (`DUB_MODE=perso` in its kit.env),
-the areas that start one without choosing (home2, prep, import) need Free (on your PC) picked once in that app first.
+own guard rather than spend credits. So on a kit where All-in-one dubbing model was saved (`DUB_MODE=perso` in its kit.env),
+the areas that start one without choosing (home2, prep, import) need Step models picked once in that app first.
 
 `app` is the connection from tests/e2e/lib/cdp.mjs (click, key, type, choose, feed, waitFor, inPage, api, shot, tr, opened).
 It knows the name the page calls the app (`app.page.name`, which `tr` fills {app} with). The GitHub button, the

@@ -709,7 +709,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     const d = setup.defaults || {};
     savedDefaults = d;
     // The way to dub only when one was saved: the engine's unsaved default
-    // lit High quality (credits) until startOnDefaults put Free (on your PC)
+    // lit All-in-one dubbing model until startOnDefaults put Step models
     // over it (final review M1, 2026-11-18).
     const dubMode = (setup.saved || []).includes("dub_mode") ? d.dub_mode : undefined;
     // The voice too: an unsaved one is no pick, and the language's own goes over it.
@@ -1119,7 +1119,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       // so Back from Out of credits shows what was there before Start, not
       // the saved default alone (owner, 2026-11-13).
       // And a fresh start, where /api/setup answered and no way to dub was ever
-      // saved, starts on Free (on your PC): people arrive through ads that say
+      // saved, starts on Step models: people arrive through ads that say
       // free, and the paid way was only the unsaved default. Only the screen:
       // the saved default stays Perso for the Dub Agent (design 5.2a). Choices
       // handed in keep their own mode; with no answer nothing is put over it.

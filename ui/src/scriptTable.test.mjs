@@ -1218,7 +1218,7 @@ test("Apply changes counts the changed lines, and rests without a number at none
   assert.doesNotMatch(h.$("scriptBox").innerHTML, /Words changed/);
   // Not a Perso project: All at once rests, and says why.
   assert.equal(h.$("allAtOnceBtn").disabled, true);
-  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with High quality (credits).");
+  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with the All-in-one dubbing model.");
 });
 
 test("changed lines say Words changed, the strip counts them and one press remakes them all", async (t) => {
@@ -1457,7 +1457,7 @@ test("a Perso dub voiced on this computer is edited like this computer's own", a
 
   assert.match(box.innerHTML, /class="sc-wave" data-voice="1"/, "its lines keep their voice button");
   assert.equal(h.$("allAtOnceBtn").disabled, true);
-  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with High quality (credits).");
+  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with the All-in-one dubbing model.");
   await btn.fire("click");
   assert.ok(h.log.calls.includes("POST /api/dub/jobs/j1/script/1/voice"));
 });

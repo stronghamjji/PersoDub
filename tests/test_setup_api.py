@@ -134,7 +134,7 @@ def test_without_a_key_start_asks_for_the_models_not_a_key(tmp_path, monkeypatch
     r = client.post("/api/dub/start", files={"video": ("v.mp4", b"vid", "video/mp4")},
                     data={"language": "Korean", "language_code": "ko"})
     assert r.status_code == 422
-    assert r.json()["detail"].startswith("High quality (credits) dubbing needs an API key")
+    assert r.json()["detail"].startswith("The All-in-one dubbing model needs an API key")
 
 
 def test_a_key_cleared_in_kit_env_reads_as_no_key(tmp_path, monkeypatch):

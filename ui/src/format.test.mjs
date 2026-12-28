@@ -256,7 +256,7 @@ test("why the voice engine did not start again is said in plain words, never the
   // Issue #187's engine, as the shell hands it back (desktop/src/packIpc.js).
   assert.equal(restartFailure("Installed, but it could not start: OSError: �� �۾��� �Ϸ��ϱ� ���� ����¡ ������ �ʹ� �۽��ϴ�. (os error 1455)"),
     "Starting it again did not work because there is still not enough memory. Close more programs or restart "
-    + "your computer. Dubbing with High quality (credits) uses almost no memory.");
+    + "your computer. Dubbing with the All-in-one dubbing model uses almost no memory.");
   // That one is said on its own, without the refusal above it (A37).
   assert.ok(restartRanOutOfMemory("Installed, but it could not start: MemoryError"));
   assert.ok(!restartRanOutOfMemory("Installed, but it could not start: RuntimeError: boom"));

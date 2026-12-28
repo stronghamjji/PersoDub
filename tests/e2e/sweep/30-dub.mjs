@@ -287,7 +287,7 @@ export const steps = [
       const s = ctx.state.dub;
       await onDub(app, s);
       const all = await app.inPage(() => { const b = document.querySelector("#allAtOnceBtn"); return { off: b.disabled, tip: b.title }; });
-      if (!all.off || all.tip !== app.tr("Only for projects dubbed with High quality (credits).")) {
+      if (!all.off || all.tip !== app.tr("Only for projects dubbed with the All-in-one dubbing model.")) {
         throw new Error(`${app.tr("All at once")} on a local dub is ${all.off ? "off" : "on"} with "${all.tip}"`);
       }
       const before = await script(app, s.jobId);

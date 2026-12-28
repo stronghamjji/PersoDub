@@ -202,7 +202,7 @@ test("a computer short of memory gets the red line instead, and no download", (t
   h.api.showModelsDialog({ ...DETAIL_TWO, free_bytes: 112.4e9 });
   assert.equal(h.$("mnLine").textContent, "A one-time download, separate from the app install.\n112.4 GB free");
   assert.equal(h.$("mnError").textContent,
-    "This computer does not have enough memory to dub on this computer. Try High quality (credits).");
+    "This computer does not have enough memory to dub on this computer. Try the All-in-one dubbing model.");
   assert.equal(h.$("mnDownload").disabled, true);
   assert.equal(h.$("mnSettings").hidden, false);   // Use Perso API is the way round
 });
@@ -701,7 +701,7 @@ test("removing Python + PyTorch or Ollama asks in the Delete dialog what stops w
   await settle(); await settle(); await settle();
   assert.deepEqual(h.state.askedToDelete, [{
     title: "Delete Python + PyTorch?",
-    line: "Without it, Free (on your PC) cannot separate the background, transcribe or make voices.",
+    line: "Without it, this computer cannot separate the background, transcribe or make voices.",
   }]);
   assert.equal(btn("Python + PyTorch").textContent, "Remove", "no second-press question on the button");
   assert.ok(!h.state.calls.some((c) => c.startsWith("DELETE")), "kept: the engine is not even asked");
@@ -715,7 +715,7 @@ test("removing Python + PyTorch or Ollama asks in the Delete dialog what stops w
   btn("Ollama").onclick();
   await settle();
   assert.deepEqual(h.state.askedToDelete.at(-1),
-                   { title: "Delete Ollama?", line: "Without it, Free (on your PC) cannot translate." });
+                   { title: "Delete Ollama?", line: "Without it, the translation models on this computer cannot run." });
 
   // Anything else keeps its two presses and asks nothing in a dialog.
   const asked = h.state.askedToDelete.length;

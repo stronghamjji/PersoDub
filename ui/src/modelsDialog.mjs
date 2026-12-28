@@ -65,8 +65,8 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
   // 2026-10-22, 1-2 가). Read when asked, in the language of the moment.
   const BASE_PROGRAMS = {
     engine: () => ({ title: t("Delete Python + PyTorch?"),
-                     line: t("Without it, Free (on your PC) cannot separate the background, transcribe or make voices.") }),
-    "ollama-runtime": () => ({ title: t("Delete Ollama?"), line: t("Without it, Free (on your PC) cannot translate.") }),
+                     line: t("Without it, this computer cannot separate the background, transcribe or make voices.") }),
+    "ollama-runtime": () => ({ title: t("Delete Ollama?"), line: t("Without it, the translation models on this computer cannot run.") }),
   };
 
   // Any other Remove takes two presses: the first turns the button into the

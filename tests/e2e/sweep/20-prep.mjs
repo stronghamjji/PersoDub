@@ -167,9 +167,9 @@ export const steps = [
       await app.shot("prep-key-window");
       if (title !== app.tr("Perso API key")) throw new Error(`the key window is titled "${title}"`);
       await app.key("Escape");
-      await app.waitFor("the key window to close and Free (on your PC) back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
+      await app.waitFor("the key window to close and Step models back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
         && document.querySelector("#dubModeSelect").value === "local" && document.querySelector("#dubModeLocal").getAttribute("aria-checked") === "true");
-      return `${app.tr("High quality (credits)")} → "${title}" window, no key typed; Escape → ${app.tr("Free (on your PC)")} selected again`;
+      return `${app.tr("All-in-one dubbing model")} → "${title}" window, no key typed; Escape → ${app.tr("Step models")} selected again`;
     } },
 
   { name: "stage lists", looks: ["#advancedBody"],

@@ -620,7 +620,7 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     const all = $("allAtOnceBtn");
     all.disabled = !perso || !!persoEdit.working;
     all.title = perso ? t("Perso makes the translation and voice of every line again.")
-      : t("Only for projects dubbed with High quality (credits).");
+      : t("Only for projects dubbed with the All-in-one dubbing model.");
     const strip = $("scriptChanged");
     strip.hidden = !n;
     strip.innerHTML = !n ? "" : `<b>${n === 1 ? t("1 line changed.") : t("{n} lines changed.", { n })}</b> ${perso

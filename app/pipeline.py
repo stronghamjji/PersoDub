@@ -180,7 +180,7 @@ _NOTICE_ERRORS = {
     # popup says the limit and links to the plans; nothing to retry.
     PersoDurationLimitError: (
         "perso_duration_limit",
-        lambda: both("This video is longer than your Perso plan allows. Upgrade your plan, or set Choose a model to Free (on your PC)."),
+        lambda: both("This video is longer than your Perso plan allows. Upgrade your plan, or set Choose a model to Step models."),
         "link",
         None,
     ),

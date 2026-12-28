@@ -163,9 +163,9 @@ test("the estimate is this computer's rate times the length, plus the setup", ()
 
 test("the estimate is said in whole minutes, rounded up, or not at all", () => {
   // Named by where it runs, the way the dubbing's choice is (owner, 2026-10-22).
-  assert.equal(estimateLabel(estimateSeconds(10)), "Free (on your PC) · about 10 min");  // 587s
-  assert.equal(estimateLabel(61), "Free (on your PC) · about 2 min");
-  assert.equal(estimateLabel(5), "Free (on your PC) · about 1 min");                     // never "0 min"
+  assert.equal(estimateLabel(estimateSeconds(10)), "Free on this computer · about 10 min");  // 587s
+  assert.equal(estimateLabel(61), "Free on this computer · about 2 min");
+  assert.equal(estimateLabel(5), "Free on this computer · about 1 min");                     // never "0 min"
   assert.equal(estimateLabel(0), "");
 });
 

@@ -255,7 +255,7 @@ export function applyEngineAvailability(av, current) {
     ? t("The translation engine could not start, so {name} cannot translate. Choose another translator, or quit and reopen {app}.", { name })
     : null;
   const slow = local && av.ram_gb && (av.ram_slow || []).includes(current.translate)
-    ? t("This computer has {n} GB of memory, so dubbing may take a while. Dubbing with High quality (credits) uses almost no memory.", { n: av.ram_gb })
+    ? t("This computer has {n} GB of memory, so dubbing may take a while. Dubbing with the All-in-one dubbing model uses almost no memory.", { n: av.ram_gb })
     : null;
   const warning = [voiceOff, translatorOff, slow].filter(Boolean).join("\n") || null;
   return { disable, translate: current.translate, warning };

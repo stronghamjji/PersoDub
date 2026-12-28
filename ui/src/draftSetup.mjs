@@ -102,7 +102,7 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
     if (ids.length > 1) return t("{n} languages · up to {credits} credits", { n: ids.length, credits: number(cost) });
     return cost === 1 ? t("up to {n} credit charged", { n: 1 }) : t("up to {n} credits charged", { n: number(cost) });
   }
-  // Free (on your PC) with Perso's speech-to-text or separation, on credits:
+  // Step models with Perso's speech-to-text or separation, on credits:
   // Perso's price page (perso.ai/pricing, read 2026-11-29): speech-to-text and
   // separation 0.05 a whole second each; until then separation was priced at
   // ten times that (5 said for 10 s, 0.5 taken). Once for every language: the

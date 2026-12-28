@@ -640,7 +640,7 @@ def _resume(jid: str, body: Optional[ResumeRequest]):
     if kind_of(job) != JobKind.DUB:
         raise _not_a_dubbing(job, "resume")
     if job.get("dub_mode") == "perso":
-        raise HTTPException(409, t("High quality (credits) dubbing cannot be resumed here. Use Start over."))
+        raise HTTPException(409, t("A dubbing made with the All-in-one dubbing model cannot be resumed here. Use Start over."))
     work_dir = work_dir_of(job)
     if not os.path.exists(os.path.join(work_dir, "input.mp4")):
         raise HTTPException(status_code=409, detail=t("This project's video is no longer on disk."))
@@ -1046,8 +1046,8 @@ def _start_preflight(plan: _StartPlan, has_script: bool) -> Optional[str]:
     if plan.dub_mode == "perso" and not engines_status.perso_available():
         raise HTTPException(
             422,
-            t("High quality (credits) dubbing needs an API key. Open Settings and save your "
-              "Perso API key, or choose Free (on your PC)."),
+            t("The All-in-one dubbing model needs an API key. Open Settings and save your "
+              "Perso API key, or choose Step models."),
         )
     if plan.dub_mode == "perso" or "perso" in (plan.stt_engine, plan.sep_engine):
         require_perso_workspace()

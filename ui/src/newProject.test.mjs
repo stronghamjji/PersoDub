@@ -871,11 +871,11 @@ test("Replace closes the dialog and reopens the file picker", (t) => {
 // No fold any more (owner, 2026-10-22, remark 2): the heading over the six
 // stage rows answers no press, and under the paid way opening the dialog
 // leaves the rows in sight; the free way has the Advanced options toggle instead.
-test("under Free (on your PC) the Advanced options toggle shows the rows", async (t) => {
+test("under Step models the Advanced options toggle shows the rows", async (t) => {
   const h = harness();
   t.after(h.log.restore);
   h.api.openNewProject({ probe: PROBE });
-  // Under Free (on your PC) the toggle hides or shows them (design 5.2; owner, 2026-11-18).
+  // Under Step models the toggle hides or shows them (design 5.2; owner, 2026-11-18).
   await openAdvanced(h);
   assert.equal(h.$("advancedBody").hidden, false);
 });
@@ -1376,9 +1376,9 @@ test("Perso separation without its key starts on this computer, and comes back w
 });
 
 // Nobody who never saved a way to dub has chosen the paid one: the ads say
-// free, so a new project starts on Free (on your PC). Only the screen: the
+// free, so a new project starts on Step models. Only the screen: the
 // saved default (/api/setup defaults) stays Perso for the Dub Agent (design 5.2a).
-test("a new project starts on Free (on your PC) when no way to dub was saved", async (t) => {
+test("a new project starts on Step models when no way to dub was saved", async (t) => {
   const never = { defaults: { ...SETUP.defaults, dub_mode: "perso" }, saved: [] };
   const h = await persoHarness(setupWith(never));
   t.after(h.log.restore);
@@ -1399,7 +1399,7 @@ test("a new project starts on Free (on your PC) when no way to dub was saved", a
   assert.deepEqual(litHalf(h2), ["dubModePerso"]);
 });
 
-test("a new project on Free (on your PC) lists the languages of the local way, not Perso's", async (t) => {
+test("a new project on Step models lists the languages of the local way, not Perso's", async (t) => {
   const never = { defaults: { ...SETUP.defaults, dub_mode: "perso" }, saved: [] };
   const LOCAL_LANGS = [{ id: "en", code: "en", name: "English" }, { id: "ko", code: "ko", name: "Korean" }];
   const h = harness({ responses: { ...setupWith(never), "/api/languages": ok({ local: LOCAL_LANGS, perso: PERSO_LANGS }) } });
