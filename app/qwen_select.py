@@ -9,8 +9,9 @@ actually needs the heavy embedding/ASR deps; it hands back plain float lists).
 
 Rule (fixed priority):
   0) eligibility per line: asr >= ASR_MIN AND (sim - sim_other) > MARGIN_MIN
-     AND dur <= usable + DUR_TOL. Falls back to the single best-margin take
-     when nothing clears all three (keeps a pick even on a fully-missed line).
+     AND dur <= usable + DUR_TOL. Falls back to the single take with the best
+     margin less LAMBDA per second over when nothing clears all three (keeps a
+     pick even on a fully-missed line).
   1) baseline pick per line: asr floor (fallback: all candidates) -> maximize
      sim - LAMBDA * max(0, dur - usable). This seeds the coherence rounds.
   2) coherence rounds (COHERENCE_ROUNDS, default 3): per speaker, take the
@@ -58,7 +59,9 @@ def eligible_takes(cands: List[dict]) -> List[dict]:
     ]
     if ok:
         return ok
-    return [max(cands, key=lambda c: c["sim"] - c["sim_other"])]
+    # Overrun weighs as it does in baseline_pick: on margin alone the longest of four
+    # takes that all ran long was picked, and cut (2026-12-29).
+    return [max(cands, key=lambda c: c["sim"] - c["sim_other"] - LAMBDA * max(0.0, c["dur"] - c["usable"]))]
 
 
 def baseline_pick(cands: List[dict]) -> dict:
