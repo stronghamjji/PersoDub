@@ -276,6 +276,9 @@ def downloads_save(did: str, body: DownloadSaveRequest):
         if body.audio:
             media.run_new_file(media.audio_command(d.path, out, body.audio, parts),
                                seconds, t("Could not save the audio"))
+        elif not parts and media.other_container(d.path):
+            # An .ogv was copied under an .mp4 name (2026-12-28): it is written again as MP4.
+            cut_stretch(d.path, out, 0.0, media.video_duration(d.path), vf)
         elif not parts:
             shutil.copyfile(d.path, out)
             pad_file(out, body.ratio)

@@ -86,6 +86,17 @@ def audio_format(path: str) -> Optional[str]:
     return next((fmt for fmt in ("wav", "flac", "mp3", "m4a") if fmt in names), None)
 
 
+def other_container(path: str) -> bool:
+    """True when ffprobe names a container that is not MP4 or MOV (a .webm,
+    an .ogv): a whole video saved as .mp4 is written again, not renamed.
+    False when it names none, or there is no ffprobe to ask: the file is copied as it always was."""
+    try:
+        names = ((_probe(path).get("format") or {}).get("format_name") or "").split(",")
+    except OSError:
+        return False
+    return names != [""] and "mp4" not in names
+
+
 def readable(path: str) -> bool:
     """False only when ffprobe opens the file and cannot read it: a download cut short has no moov atom.
     A missing ffprobe or one that takes too long is no word on the file."""

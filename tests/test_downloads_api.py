@@ -115,6 +115,21 @@ def test_save_whole_copies_the_file_under_the_title(monkeypatch, tmp_path):
     assert r2.json()["path"] != path and os.path.exists(r2.json()["path"])
 
 
+def test_save_whole_writes_a_video_of_another_container_again_as_mp4(monkeypatch, tmp_path):
+    # A Wikimedia .ogv was copied as it was under an .mp4 name (2026-12-28).
+    _wire(monkeypatch, tmp_path)
+    did = client.post("/api/downloads", json={"url": "https://youtu.be/x"}).json()["id"]
+    _wait(did)
+    monkeypatch.setattr(dl.media, "_probe", lambda p: {"format": {"format_name": "ogg"}})
+    monkeypatch.setattr(dl.media, "video_duration", lambda p: 18.9)
+    calls = _record_ffmpeg(monkeypatch)
+    r = client.post(f"/api/downloads/{did}/save", json={"dir": str(tmp_path / "Downloads")})
+    assert r.status_code == 200, r.text
+    cmd = calls[-1]
+    assert cmd[cmd.index("-c:v") + 1] == "libx264" and cmd[cmd.index("-t") + 1] == "18.900"
+    assert cmd[-1] == r.json()["path"] and r.json()["path"].endswith(".mp4")
+
+
 def test_save_a_stretch_cuts_with_ffmpeg_and_names_the_stretch(monkeypatch, tmp_path):
     _wire(monkeypatch, tmp_path)
     calls = []
