@@ -811,11 +811,32 @@ def test_claude_code_is_given_the_server_on_stdin_never_on_the_command_line(monk
     r = _connect("claude_code")
     assert r.status_code == 200 and r.json() == {"connected": True}
     cmd, kw = cli.calls[-1]
-    assert cmd == ["/fake/claude", "mcp", "add-json", "--scope", "user", "persodub", "-"]
+    assert cmd == ["/fake/claude", "mcp", "add-json", "--scope", "user", "persodub-opensource", "-"]
     assert kw["input"] == json.dumps(outside.server_entry())
-    assert cli.calls[0][0] == ["/fake/claude", "mcp", "remove", "--scope", "user", "persodub"]
+    assert cli.calls[0][0] == ["/fake/claude", "mcp", "remove", "--scope", "user", "persodub-opensource"]
     assert all("PERSODUB_OUTSIDE" not in " ".join(c) for c, _ in cli.calls)
     assert all(kw["timeout"] == 30 for _, kw in cli.calls)
+    # The plain name is not this app's: no call removes, adds or asks about it (owner, 2026-12-28).
+    assert not [c for c, _ in cli.calls if "persodub" in c]
+
+
+def test_an_entry_and_a_backup_under_the_plain_name_are_left_as_they_were(tmp_path, monkeypatch):
+    # "persodub" is not this app's name (owner, 2026-12-28): whoever put that entry and that backup there finds
+    # both as they left them, and this app's own entry and backup stand beside them.
+    [path] = _folders(monkeypatch, tmp_path, "Claude")
+    theirs = {"command": "cmd", "args": ["/c", "C:\\Users\\someone\\.persodub\\mcp.cmd"], "env": {}}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"mcpServers": {"persodub": theirs}}, f)
+    before = open(path, "rb").read()
+    with open(path + ".persodub-backup", "wb") as f:
+        f.write(b"their backup\r\n")
+    assert client.get("/api/outside/connect").json()["claude_desktop"] == {"installed": True, "connected": False}
+    assert _connect("claude_desktop").status_code == 200
+    now = json.load(open(path, encoding="utf-8"))["mcpServers"]
+    assert list(now) == ["persodub", "persodub-opensource"] and now["persodub"] == theirs
+    assert now["persodub-opensource"] == outside.server_entry()
+    assert open(path + ".persodub-backup", "rb").read() == b"their backup\r\n"
+    assert open(path + ".persodub-opensource-backup", "rb").read() == before
 
 
 def test_the_server_entry_is_marked_outside_and_carries_no_app_address(monkeypatch):
@@ -844,16 +865,16 @@ def test_an_unknown_client_is_refused():
 
 def test_the_desktop_file_keeps_the_users_other_servers_and_settings(tmp_path, monkeypatch):
     [path] = _folders(monkeypatch, tmp_path, "Claude")
-    original = {"theme": "dark", "mcpServers": {"b": {"command": "x"}, "persodub": {"command": "old"},
+    original = {"theme": "dark", "mcpServers": {"b": {"command": "x"}, "persodub-opensource": {"command": "old"},
                                                 "a": {"command": "y", "args": ["z"]}}, "tail": [1, 2]}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(original, f, ensure_ascii=False)
     assert _connect("claude_desktop").status_code == 200
     now = json.load(open(path, encoding="utf-8"))
     assert list(now) == ["theme", "mcpServers", "tail"] and now["tail"] == [1, 2]
-    assert list(now["mcpServers"]) == ["b", "persodub", "a"]
+    assert list(now["mcpServers"]) == ["b", "persodub-opensource", "a"]
     assert now["mcpServers"]["a"] == original["mcpServers"]["a"] and now["mcpServers"]["b"] == original["mcpServers"]["b"]
-    assert now["mcpServers"]["persodub"] == outside.server_entry()
+    assert now["mcpServers"]["persodub-opensource"] == outside.server_entry()
 
 
 @pytest.mark.parametrize("text", ["{not json", "[1, 2]", '{"mcpServers": []}', ""])
@@ -883,17 +904,17 @@ def test_the_first_write_keeps_a_backup_and_the_second_does_not_replace_it(tmp_p
     first = b'{"theme": "dark"}'
     open(path, "wb").write(first)
     assert _connect("claude_desktop").status_code == 200
-    backup = path + ".persodub-backup"
+    backup = path + ".persodub-opensource-backup"
     assert open(backup, "rb").read() == first
     assert _connect("claude_desktop").status_code == 200
     assert open(backup, "rb").read() == first
-    assert sorted(os.listdir(os.path.dirname(path))) == [SETTINGS, SETTINGS + ".persodub-backup"]
+    assert sorted(os.listdir(os.path.dirname(path))) == [SETTINGS, SETTINGS + ".persodub-opensource-backup"]
 
 
 def test_no_desktop_file_yet_is_written_fresh(tmp_path, monkeypatch):
     [path] = _folders(monkeypatch, tmp_path, "Claude")
     assert _connect("claude_desktop").status_code == 200
-    assert json.load(open(path, encoding="utf-8")) == {"mcpServers": {"persodub": outside.server_entry()}}
+    assert json.load(open(path, encoding="utf-8")) == {"mcpServers": {"persodub-opensource": outside.server_entry()}}
     assert os.listdir(os.path.dirname(path)) == [SETTINGS], "nothing to back up"
 
 
@@ -914,7 +935,7 @@ def test_both_windows_folders_that_exist_are_written(tmp_path, monkeypatch):
     assert sorted(paths) == sorted([str(roaming / "Claude" / SETTINGS), str(store / SETTINGS)])
     assert _connect("claude_desktop").status_code == 200
     for p in paths:
-        assert json.load(open(p, encoding="utf-8"))["mcpServers"]["persodub"] == outside.server_entry()
+        assert json.load(open(p, encoding="utf-8"))["mcpServers"]["persodub-opensource"] == outside.server_entry()
     assert not (other / SETTINGS).exists() and not (old_store / SETTINGS).exists()
 
 
@@ -951,7 +972,7 @@ def test_status_says_installed_and_connected_for_each(tmp_path, monkeypatch):
     s = client.get("/api/outside/connect").json()
     assert s["claude_code"] == {"installed": True, "connected": True}
     assert s["claude_desktop"] == {"installed": True, "connected": False}, "folder there, no file yet"
-    assert cli.calls[-1][0] == ["/fake/claude", "mcp", "get", "persodub"] and cli.calls[-1][1]["timeout"] == 10
+    assert cli.calls[-1][0] == ["/fake/claude", "mcp", "get", "persodub-opensource"] and cli.calls[-1][1]["timeout"] == 10
     _connect("claude_desktop")
     cli.get = 1
     s = client.get("/api/outside/connect").json()
@@ -963,15 +984,15 @@ def test_an_entry_left_by_another_install_is_not_connected(tmp_path, monkeypatch
     [path] = _folders(monkeypatch, tmp_path, "Claude")
     stale = outside.server_entry()
     stale["command"] = "/gone/python"
-    open(path, "w", encoding="utf-8").write(json.dumps({"mcpServers": {"persodub": stale}}))
+    open(path, "w", encoding="utf-8").write(json.dumps({"mcpServers": {"persodub-opensource": stale}}))
     assert client.get("/api/outside/connect").json()["claude_desktop"] == {"installed": True, "connected": False}
 
 
 def test_two_files_are_connected_only_when_both_are(tmp_path, monkeypatch):
     one, two = _folders(monkeypatch, tmp_path, "One", "Two")
-    open(one, "w", encoding="utf-8").write(json.dumps({"mcpServers": {"persodub": outside.server_entry()}}))
+    open(one, "w", encoding="utf-8").write(json.dumps({"mcpServers": {"persodub-opensource": outside.server_entry()}}))
     assert client.get("/api/outside/connect").json()["claude_desktop"]["connected"] is False
-    open(two, "w", encoding="utf-8").write(json.dumps({"mcpServers": {"persodub": outside.server_entry()}}))
+    open(two, "w", encoding="utf-8").write(json.dumps({"mcpServers": {"persodub-opensource": outside.server_entry()}}))
     assert client.get("/api/outside/connect").json()["claude_desktop"]["connected"] is True
     open(two, "w", encoding="utf-8").write("{broken")
     assert client.get("/api/outside/connect").json()["claude_desktop"]["connected"] is False
@@ -1043,9 +1064,9 @@ def test_a_symlinked_desktop_file_stays_a_link_and_its_target_is_what_changes(tm
     assert os.path.islink(path) and os.path.realpath(path) == os.path.realpath(target)
     now = json.load(open(target, encoding="utf-8"))
     assert now["theme"] == "dark" and now["mcpServers"]["x"] == {"command": "x"}
-    assert now["mcpServers"]["persodub"] == outside.server_entry()
-    assert open(path + ".persodub-backup", "rb").read() == original
-    assert sorted(os.listdir(tmp_path / "A")) == [SETTINGS, SETTINGS + ".persodub-backup"]
+    assert now["mcpServers"]["persodub-opensource"] == outside.server_entry()
+    assert open(path + ".persodub-opensource-backup", "rb").read() == original
+    assert sorted(os.listdir(tmp_path / "A")) == [SETTINGS, SETTINGS + ".persodub-opensource-backup"]
     assert sorted(os.listdir(tmp_path / "B")) == ["dotfiles.json"], "no temp file left"
 
 
@@ -1121,7 +1142,7 @@ def test_a_temp_file_that_cannot_be_removed_does_not_hide_the_reason(tmp_path, m
 
 def _fallback_argv():
     entry = outside.server_entry()
-    argv = ["/fake/claude", "mcp", "add", "--scope", "user", "persodub"]
+    argv = ["/fake/claude", "mcp", "add", "--scope", "user", "persodub-opensource"]
     for k, v in entry["env"].items():
         argv += ["-e", "%s=%s" % (k, v)]
     return argv + ["--", entry["command"], *entry["args"]]
@@ -1302,7 +1323,7 @@ def test_the_launcher_is_one_fixed_file_under_the_home_folder(tmp_path, monkeypa
     monkeypatch.setenv("USERPROFILE", str(tmp_path))   # Windows reads USERPROFILE, the others HOME
     monkeypatch.setattr(outside, "_system", lambda: "mac")
     mac = _REAL_LAUNCHER_PATH()
-    # A folder of this app's alone, not the plain .persodub another app built from this code writes its own under.
+    # A folder of this app's alone.
     assert os.path.basename(mac) == "mcp" and os.path.basename(os.path.dirname(mac)) == ".persodub-opensource"
     assert mac.startswith(str(tmp_path))
     monkeypatch.setattr(outside, "_system", lambda: "windows")
@@ -1418,7 +1439,7 @@ def test_connecting_writes_the_launcher_first_and_the_settings_hold_the_short_en
     assert not os.path.exists(outside.launcher_path())
     assert _connect("claude_desktop").status_code == 200
     assert os.path.isfile(outside.launcher_path())
-    got = json.load(open(path, encoding="utf-8"))["mcpServers"]["persodub"]
+    got = json.load(open(path, encoding="utf-8"))["mcpServers"]["persodub-opensource"]
     assert got == {"command": outside.launcher_path(), "args": [], "env": {}}
 
 
@@ -1428,19 +1449,19 @@ def test_connecting_still_works_with_the_direct_entry_when_the_launcher_cannot_b
     monkeypatch.setattr(outside, "write_launcher", lambda: tried.append(1) or False)
     assert _connect("claude_desktop").status_code == 200
     assert tried == [1], "connect tries the launcher first"
-    assert json.load(open(path, encoding="utf-8"))["mcpServers"]["persodub"] == outside._direct_entry()
+    assert json.load(open(path, encoding="utf-8"))["mcpServers"]["persodub-opensource"] == outside._direct_entry()
 
 
 def test_status_gives_the_one_line_for_claude_code_only_while_the_launcher_is_in_use(monkeypatch):
     monkeypatch.setattr(outside, "_system", lambda: "mac")
     assert client.get("/api/outside/connect").json()["command"] is None
     outside.write_launcher()
-    assert client.get("/api/outside/connect").json()["command"] == "claude mcp add --scope user persodub -- ~/.persodub-opensource/mcp"
+    assert client.get("/api/outside/connect").json()["command"] == "claude mcp add --scope user persodub-opensource -- ~/.persodub-opensource/mcp"
     _windows(monkeypatch)
     assert client.get("/api/outside/connect").json()["command"] is None, "this system's launcher is not written"
     outside.write_launcher()
     assert client.get("/api/outside/connect").json()["command"] == (
-        'claude mcp add --scope user persodub -- cmd /c "%s"' % outside.launcher_path())
+        'claude mcp add --scope user persodub-opensource -- cmd /c "%s"' % outside.launcher_path())
 
 
 @pytest.mark.parametrize("path", ["C:\\Users\\Jane Doe\\.persodub\\mcp.cmd", "C:\\Users\\홍길동\\.persodub\\mcp.cmd"])
@@ -1448,7 +1469,7 @@ def test_the_windows_line_carries_the_launchers_real_path_in_double_quotes(monke
     monkeypatch.setattr(outside, "_system", lambda: "windows")
     monkeypatch.setattr(outside, "_launcher_in_use", lambda: True)
     monkeypatch.setattr(outside, "launcher_path", lambda: path)
-    assert client.get("/api/outside/connect").json()["command"] == 'claude mcp add --scope user persodub -- cmd /c "%s"' % path
+    assert client.get("/api/outside/connect").json()["command"] == 'claude mcp add --scope user persodub-opensource -- cmd /c "%s"' % path
 
 
 def test_the_backend_writes_the_launcher_at_startup_only_when_the_desktop_shell_started_it(monkeypatch):

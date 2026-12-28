@@ -320,7 +320,11 @@ def screen():
 CLI_TIMEOUT = 30.0      # a CLI call that changes something
 STATUS_TIMEOUT = 10.0   # the status call is made whenever Settings opens
 SETTINGS_FILE = "claude_desktop_config.json"
-BACKUP_FILE = SETTINGS_FILE + ".persodub-backup"
+# The name the tool server goes under in the person's Claude, and the launcher's folder and the backup's ending
+# with it: this app's alone (owner, 2026-12-28). An entry under any other name, the plain "persodub" among them,
+# is somebody else's: it is never read, changed or removed.
+SERVER_NAME = "persodub-opensource"
+BACKUP_FILE = SETTINGS_FILE + ".%s-backup" % SERVER_NAME
 
 
 class DidRequest(BaseModel):
@@ -380,9 +384,8 @@ def _system() -> str:
 _BATCH_CODEC = "oem"   # what cmd reads a batch file in; only Windows has it, a test on another system swaps it
 
 
-# A folder of this app's alone (owner, 2026-12-28): under the plain ~/.persodub another app built from this code
-# wrote its own launcher over this one's, and a Claude connected to the one then started the other.
-LAUNCHER_FOLDER = ".persodub-opensource"
+# A folder of this app's alone (owner, 2026-12-28), so the launcher in it is only ever this app's.
+LAUNCHER_FOLDER = "." + SERVER_NAME
 
 
 def launcher_path() -> str:
@@ -544,7 +547,7 @@ def _connect_desktop():
     # Every file is read before the first is written: one that cannot be read stops them all.
     files = [(p, _read_settings(p) or {}) for p in paths]
     for path, data in files:
-        data.setdefault("mcpServers", {})["persodub"] = server_entry()
+        data.setdefault("mcpServers", {})[SERVER_NAME] = server_entry()
         _write_settings(path, data)
 
 
@@ -552,14 +555,14 @@ def _connect_code():
     if not agent_base.find_cli("claude"):
         raise HTTPException(503, t("Not installed on this computer"))
     with contextlib.suppress(OSError, subprocess.SubprocessError):   # nothing to remove is the usual case
-        _claude("mcp", "remove", "--scope", "user", "persodub")
+        _claude("mcp", "remove", "--scope", "user", SERVER_NAME)
     entry = server_entry()
     try:
-        r = _claude("mcp", "add-json", "--scope", "user", "persodub", "-", input=json.dumps(entry))
+        r = _claude("mcp", "add-json", "--scope", "user", SERVER_NAME, "-", input=json.dumps(entry))
         if r.returncode != 0:
             # Older Claude Code (2.1.322) does not read "-" from standard input: give it the same entry as options.
             env = [a for k, v in entry["env"].items() for a in ("-e", "%s=%s" % (k, v))]
-            r = _claude("mcp", "add", "--scope", "user", "persodub", *env, "--", entry["command"], *entry["args"])
+            r = _claude("mcp", "add", "--scope", "user", SERVER_NAME, *env, "--", entry["command"], *entry["args"])
     except subprocess.TimeoutExpired:
         raise HTTPException(500, t("Claude Code did not answer."))
     except OSError:
@@ -571,14 +574,14 @@ def _connect_code():
 def _desktop_connected(paths: list) -> bool:
     try:
         return bool(paths) and all(
-            ((_read_settings(p) or {}).get("mcpServers") or {}).get("persodub") == server_entry() for p in paths)
+            ((_read_settings(p) or {}).get("mcpServers") or {}).get(SERVER_NAME) == server_entry() for p in paths)
     except HTTPException:
         return False
 
 
 def _code_connected() -> bool:
     try:
-        return _claude("mcp", "get", "persodub", timeout=STATUS_TIMEOUT).returncode == 0
+        return _claude("mcp", "get", SERVER_NAME, timeout=STATUS_TIMEOUT).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -593,8 +596,8 @@ def connect_status():
             # shortcut: the Mac line assumes the launcher's usual place under the home folder; the Windows one carries the real path
             # (no %USERPROFILE%, which PowerShell does not expand), in double quotes both shells hand on whole
             "command": None if not _launcher_in_use() else (
-                'claude mcp add --scope user persodub -- cmd /c "%s"' % launcher_path() if _system() == "windows"
-                else "claude mcp add --scope user persodub -- ~/%s/mcp" % LAUNCHER_FOLDER)}
+                'claude mcp add --scope user %s -- cmd /c "%s"' % (SERVER_NAME, launcher_path()) if _system() == "windows"
+                else "claude mcp add --scope user %s -- ~/%s/mcp" % (SERVER_NAME, LAUNCHER_FOLDER))}
 
 
 @router.post("/api/outside/connect")
