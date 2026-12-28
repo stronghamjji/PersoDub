@@ -27,12 +27,15 @@
   /* The heading row: it holds the line saying who answers and the fold, and it
      is on show at both sizes -- folded, it is the whole strip above the input
      row. Clear of the drag handle along the very top edge. */
-  .agent-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-    padding: 0 12px 0 11px; height: 42px; box-sizing: border-box;
+  /* Wraps instead of clipping: signed out, "Sign in with Claude Codex" does
+     not fit beside the title in the 340px strip (2026-12-28). */
+  .agent-head { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 5px 12px 5px 11px; min-height: 42px; box-sizing: border-box;
     background: var(--agent-head-bg);   /* --head-bg's dark value, by design */
     border-bottom: 1px solid var(--agent-border); }
   .agent-title { font-size: var(--font-title); font-weight: 500; color: var(--primary-ink); }
   .agent-new { margin-left: auto; }
+  .agent-title, .agent-new { white-space: nowrap; flex-shrink: 0; }
   /* Pushed to the far right of the heading row -- the base rule below says
      flex:1 (it once had a row to itself), which parks its text next to the
      title instead. */
