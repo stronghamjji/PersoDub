@@ -708,3 +708,13 @@ def test_letting_go_of_a_local_model_never_raises(monkeypatch):
 
     monkeypatch.setattr(translate.requests, "post", down)
     OllamaTranslator(url="http://127.0.0.1:9", model="gemma3:12b").release()
+
+
+def test_script_ok_refuses_a_word_spelled_in_another_script():
+    # Hunyuan wrote アメリカ with Cyrillic and with Hangul inside it (2026-12-29); MOSS misread both.
+    from app.text.dub_prompt import script_ok
+    assert not script_ok("私たちにとってはアмерикаが最優先です。", "ja")
+    assert not script_ok("ア메리카第一です。", "Japanese")
+    assert not script_ok("我们的아메리카", "zh")
+    assert not script_ok("미국이 최우선 Америка", "ko")
+    assert script_ok("アメリカが最優先です。", "ja") and script_ok("美国优先", "zh")

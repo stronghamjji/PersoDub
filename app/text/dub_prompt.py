@@ -94,6 +94,7 @@ def parse_json_array(raw: str, n: int) -> List[str]:
 _SCRIPT_KNOWN = set(LANGUAGE_NAMES) | {name.lower() for name in LANGUAGE_NAMES.values()}
 _NON_LATIN = re.compile(r"[가-힣ぁ-んァ-ヶ一-鿕]")
 _HANGUL_CHAR = re.compile(r"[가-힣]")
+_CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 _LATIN_CHAR = re.compile(r"[a-zA-ZÀ-ɏ]")  # includes extended Latin (đ, é, etc.)
 # An all-capitals short word Korean itself writes in Latin letters: AI, PM,
 # UI UX, GPT-4.0, 오픈AI. ChatGPT keeps them, and treating them as English
@@ -121,6 +122,11 @@ def script_ok(text: str, lang: str) -> bool:
     lang = lang.lower()
     if lang not in _SCRIPT_KNOWN:
         return True
+    # A word spelled in letters no Korean, Japanese or Chinese line uses: Hunyuan wrote
+    # "アмерика" and "ア메리카" (2026-12-29), and the voice misread both.
+    if lang in ("ko", "korean", "ja", "japanese", "zh", "chinese") and (
+            _CYRILLIC.search(text) or (lang not in ("ko", "korean") and _HANGUL_CHAR.search(text))):
+        return False
     if lang in ("ko", "korean"):
         # Dubbing lines must be pure Hangul for the TTS to read — mixed-in Latin letters are invalid
         # (blocks real cases like "덴 đâu?", "dent 자리에")
