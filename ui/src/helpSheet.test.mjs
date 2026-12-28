@@ -30,21 +30,23 @@ const APPROVED = {
            ["For a video over 30 minutes, dubbing it in several parts is recommended.", "30분이 넘는 영상은 여러 구간으로 나누어 하는 걸 권해요."]],
   },
   models: {
-    name: ["Free and paid models", "무료와 유료 모델"],
+    name: ["Choose a model", "모델 선택"],
     say: ["There are two ways to dub. You can switch for each video.", "더빙하는 방법은 두 가지예요. 영상마다 바꿔 쓸 수 있어요."],
     steps: [['Look at "Choose a model" on the Dubbing screen', "더빙 화면의 '모델 선택'을 봐요"],
-            ["Press Free (on your PC) or High quality (credits)", "설치형 무료 모델이나 고퀄리티 유료 모델을 눌러요"],
-            ['With the paid one, check "up to N credits charged" before you start', "유료는 시작 전에 '최대 N크레딧 차감'을 확인해요"]],
-    tips: [["Free (on your PC): no length limit, and free however many times you redo it. The models download once.", "설치형 무료 모델: 길이 제한이 없고, 몇 번을 다시 만들어도 무료예요. 처음 한 번만 모델을 받아요."],
-           ["High quality (credits): the most accurate and natural. 80 languages, nothing to install.", "고퀄리티 유료 모델: 가장 정확하고 자연스러워요. 지원 언어 80개, 모델 설치가 필요 없어요."]],
+            ["Press Step models or All-in-one dubbing model", "단계별 모델이나 더빙 올인원 모델을 눌러요"],
+            ['With the All-in-one dubbing model, check "up to N credits charged" before you start', "더빙 올인원 모델은 시작 전에 '최대 N크레딧 차감'을 확인해요"]],
+    tips: [["Step models: pick a model for each of the four steps. Models on this computer are free and download once.", "단계별 모델: 네 단계마다 모델을 골라요. 내 컴퓨터에서 도는 모델은 무료이고 처음 한 번만 받아요."],
+           ["All-in-one dubbing model: Perso does the whole dub with credits. Nothing to install.", "더빙 올인원 모델: Perso가 더빙 전체를 해 줘요. 크레딧이 들고, 모델 설치가 필요 없어요."],
+           ["Translation works with a free ChatGPT account. Just sign in, nothing to download.", "번역은 ChatGPT 무료 계정으로 쓸 수 있어요. 로그인만 하면 되고 다운로드가 없어요."]],
   },
   advanced: {
     name: ["Advanced", "고급 옵션"],
-    say: ["Not sure? Leave it closed. It dubs with the fastest models.", "잘 모르겠으면 접어 두세요. 가장 빠르게 돌아가는 모델로 더빙해요."],
+    say: ["Not sure? Leave it closed. It dubs at the Fast quality.", "잘 모르겠으면 접어 두세요. 목소리 품질 Fast로 더빙해요."],
     steps: [['Open "Advanced" under the dubbing language', "더빙 언어 아래 '고급 옵션'을 펼쳐요"],
-            ["Pick a model for each step: transcription, translation, voice, background separation", "받아쓰기, 번역, 목소리, 배경음 분리 단계마다 모델을 골라요"],
-            ["Close it again to go back to the default set", "다시 접으면 기본 조합으로 돌아가요"]],
-    tips: [["Translation works with a free ChatGPT account. Just sign in, nothing to download.", "번역은 ChatGPT 무료 계정으로 쓸 수 있어요. 로그인만 하면 되고 다운로드가 없어요."]],
+            ["Set the voice quality, the number of speakers and the original language", "목소리 품질, 화자 수, 원본 언어를 정해요"],
+            ["Close it again to go back to Fast with the speakers found automatically", "다시 접으면 Fast 품질과 화자 자동 감지로 돌아가요"]],
+    tips: [["Set 1 for a single-speaker video.", "한 명만 말하는 영상이면 1로 두세요."],
+           ["Advanced shows only with Step models.", "고급 옵션은 단계별 모델에서만 보여요."]],
   },
   script: {
     name: ["Fix the script", "대본 고치기"],
@@ -314,7 +316,7 @@ test("a picture says which screen it is, in the page's language", () => {
   const ko1 = setup({ lang: "ko" });
   ko1.open();
   ko1.tab("models").click();
-  assert.equal(ko1.img().alt, "무료와 유료 모델 화면");
+  assert.equal(ko1.img().alt, "모델 선택 화면");
 });
 
 test("an item starts in one column, goes to two when its picture loads, and stays in one with no figure when it fails", () => {

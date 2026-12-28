@@ -1,32 +1,47 @@
 {
   "version": "1.2.0",
   "notes": [
-    "New: Text to Speech. Write a script and each line becomes a voice, free on your PC or with Perso's voices. You can put it on a video and save it.",
-    "Free dubbing on your PC has no file size limit. Videos over 2 GB work too.",
+    "A new layout. Home starts five things: Dubbing, Text to Speech, Erase subtitles, Burn in subtitles and Download video.",
+    "Choose a model in one place. Step models lets you pick a model for each of the four steps, and All-in-one dubbing model has Perso do the whole dub.",
+    "New: Text to Speech. Write a script and each line becomes a voice, with a model on this computer or with Perso's voices. You can put it on a video and save it.",
+    "The Dub Agent now sits beside the video. Press Ask Dub Agent to open it.",
+    "With Step models, a video of any size can be dubbed. Videos over 2 GB work too.",
     "Adding a language to a finished dubbing keeps the original script and makes only the new language.",
     "On Windows, updates no longer stop while Claude is open."
   ],
   "notes_ko": [
+    "화면 구성이 새로워졌어요. 홈에서 더빙, 텍스트 음성 변환, 자막 지우기, 자막 입히기, 영상 다운로드 다섯 가지를 바로 시작해요.",
+    "모델을 한곳에서 골라요. 단계별 모델은 네 단계마다 모델을 고르고, 더빙 올인원 모델은 Perso가 더빙 전체를 해 줘요.",
     "글을 목소리로 바꾸는 '텍스트 음성 변환'이 생겼어요. 대본을 쓰면 줄마다 목소리를 만들고, 영상에 붙여 저장할 수 있어요.",
-    "설치형 무료 모델로 더빙할 때는 영상 용량 제한이 없어요. 2 GB가 넘는 영상도 넣을 수 있어요.",
+    "덥 에이전트가 영상 옆에 자리 잡았어요. '덥 에이전트에게 묻기'를 누르면 열려요.",
+    "단계별 모델로 더빙할 때는 영상 용량 제한이 없어요. 2 GB가 넘는 영상도 넣을 수 있어요.",
     "더빙한 영상에 언어를 추가하면 원문은 그대로 두고 새 언어만 만들어요.",
     "윈도우에서 Claude가 켜져 있어도 업데이트가 멈추지 않아요."
   ],
   "notes_pt": [
-    "Novo: Texto para voz. Escreva um roteiro e cada linha vira uma voz, de graça no seu PC ou com as vozes do Perso. Você pode colocar a voz em um vídeo e salvar.",
-    "A dublagem gratuita no seu PC não tem limite de tamanho de arquivo. Vídeos com mais de 2 GB também funcionam.",
+    "Novo layout. A tela Início começa cinco coisas: Dublagem, Texto para voz, Apagar legendas, Gravar legendas no vídeo e Baixar vídeo.",
+    "Escolha o modelo em um só lugar. Em Modelos por etapa você escolhe um modelo para cada uma das quatro etapas, e no Modelo de dublagem tudo em um o Perso faz a dublagem inteira.",
+    "Novo: Texto para voz. Escreva um roteiro e cada linha vira uma voz, com um modelo neste computador ou com as vozes do Perso. Você pode colocar a voz em um vídeo e salvar.",
+    "O Dub Agent agora fica ao lado do vídeo. Toque em Perguntar ao Dub Agent para abrir.",
+    "Com Modelos por etapa, a dublagem não tem limite de tamanho de arquivo. Vídeos com mais de 2 GB também funcionam.",
     "Ao adicionar um idioma a uma dublagem pronta, o roteiro original é mantido e só o novo idioma é criado.",
     "No Windows, as atualizações não param mais quando o Claude está aberto."
   ],
   "notes_es": [
-    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, gratis en tu ordenador o con las voces de Perso. Puedes ponerla en un vídeo y guardarla.",
-    "El doblaje gratuito en tu ordenador no tiene límite de tamaño de archivo. Los vídeos de más de 2 GB también funcionan.",
+    "Nuevo diseño. Inicio empieza cinco cosas: Doblaje, Texto a voz, Borrar subtítulos, Incrustar subtítulos y Descargar vídeo.",
+    "Elige el modelo en un solo lugar. Con Modelos por paso eliges un modelo para cada uno de los cuatro pasos, y con Modelo de doblaje todo en uno Perso hace todo el doblaje.",
+    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, con un modelo de este ordenador o con las voces de Perso. Puedes ponerla en un vídeo y guardarla.",
+    "Dub Agent ahora está junto al vídeo. Pulsa Preguntar a Dub Agent para abrirlo.",
+    "Con Modelos por paso, el doblaje no tiene límite de tamaño de archivo. Los vídeos de más de 2 GB también funcionan.",
     "Al añadir un idioma a un doblaje terminado, se conserva el guion original y solo se crea el nuevo idioma.",
     "En Windows, las actualizaciones ya no se detienen cuando Claude está abierto."
   ],
   "notes_es-MX": [
-    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, gratis en tu PC o con las voces de Perso. Puedes ponerla en un video y guardarla.",
-    "El doblaje gratuito en tu PC no tiene límite de tamaño de archivo. Los videos de más de 2 GB también funcionan.",
+    "Nuevo diseño. Inicio empieza cinco cosas: Doblaje, Texto a voz, Borrar subtítulos, Incrustar subtítulos y Descargar video.",
+    "Elige el modelo en un solo lugar. Con Modelos por paso eliges un modelo para cada uno de los cuatro pasos, y con Modelo de doblaje todo en uno Perso hace todo el doblaje.",
+    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, con un modelo de esta computadora o con las voces de Perso. Puedes ponerla en un video y guardarla.",
+    "El Dub Agent ahora está junto al video. Presiona Preguntar al Dub Agent para abrirlo.",
+    "Con Modelos por paso, el doblaje no tiene límite de tamaño de archivo. Los videos de más de 2 GB también funcionan.",
     "Al agregar un idioma a un doblaje terminado, se conserva el guion original y solo se crea el nuevo idioma.",
     "En Windows, las actualizaciones ya no se detienen cuando Claude está abierto."
   ]
