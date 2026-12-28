@@ -515,6 +515,17 @@ function paintExportTip() {
   $("exportBtn").title = $("exportBtn").disabled ? (exportBlockedWhy || t("Nothing to download yet")) : "";
 }
 
+// What kind of work the top bar names. A new project with no job yet is the
+// tool whose tab is lit: Burn in subtitles and Download video said "Dubbing" (2026-12-28).
+function paintKind(erase = false) {
+  const job = state.job && state.job.id === state.jobId ? state.job : null;
+  const tab = !state.jobId && $("leftTabs").querySelector("[data-tab].on")?.dataset.tab;
+  $("topbarKind").textContent = t(erase || document.body.dataset.screen === "erase" ? "Erase subtitles"
+    : job && job.kind === "captions" || tab === "captions" ? "Burn in subtitles"
+    : job && job.kind === "voice" ? "Text to Speech"
+    : tab === "save" ? "Download video" : "Dubbing");
+}
+
 function setTopbar({ title, subtitle = "", running = false, done = false, back = false,
                      estimate = "", erase = false, exportable = undefined, exportBlocked = "" }) {
   $("topbarTitle").textContent = title;
@@ -539,9 +550,7 @@ function setTopbar({ title, subtitle = "", running = false, done = false, back =
   $("newProjectBtn").hidden = !back;
   $("leftTabs").hidden = !back;
   $("topbarBackHome").hidden = $("topbarKind").hidden = !back;
-  $("topbarKind").textContent = t(erase || document.body.dataset.screen === "erase" ? "Erase subtitles"
-    : state.job && state.job.id === state.jobId && state.job.kind === "captions" ? "Burn in subtitles"
-    : state.job && state.job.id === state.jobId && state.job.kind === "voice" ? "Text to Speech" : "Dubbing");
+  paintKind(erase);
   $("cancelBtn").hidden = !running;
   // Only a finished job has anything to hand back. On the work screen the
   // button is there all along (in the video panel's tab row since
@@ -1006,7 +1015,7 @@ const draftSetup = initDraftSetup({
   fitLayout: () => timeline.fitLayout(),
   showDraftTimeline: () => timeline.showDraft(),
   sizeVideoPane: () => donePlayer.sizeVideoPane(),
-  leftTabsShow: leftTabs.show,
+  leftTabsShow: (name) => { leftTabs.show(name); paintKind(); },
   importer: draftImport, newProject, queueDubStart, languageNotStarted,
   // Start with no credits for the Perso it would pay: the stopped dubbing's own popup, before anything is sent.
   askCredits: () => runningScreen.showCreditModal({ type: "perso_credit_exhausted", link: savedSettings()?.perso_recharge_link }),
@@ -2798,6 +2807,7 @@ $("dubbingCaptionsBtn").addEventListener("click", async () => {
 // with that panel hidden opens it.
 $("leftTabs").addEventListener("click", () => {
   subtitles.paintCaptions();
+  paintKind();
 });
 
 // ---------------- Ratio and Preview ----------------

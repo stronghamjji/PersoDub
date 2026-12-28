@@ -941,7 +941,7 @@ test("the left panel is a row of tabs, each over a body of its own", () => {
   assert.ok(!/tabMedia|mediaTab|media-thumb|mediaSearch|mediaImpBtn/.test(html), "nothing of the Media tab is left");
   assert.ok(!html.includes('id="tabAudio"'), "no Audio tab body");
   assert.match(row, /<button class="left-tab on"[^>]*data-tab="dubbing" data-press="tab_dubbing" aria-selected="true">/, "Dubbing is on to begin with");
-  assert.match(html, /\$\("leftTabs"\)\.addEventListener\("click", \(\) => \{\n  subtitles\.paintCaptions\(\);\n\}\);/);
+  assert.match(html, /\$\("leftTabs"\)\.addEventListener\("click", \(\) => \{\n  subtitles\.paintCaptions\(\);\n  paintKind\(\);\n\}\);/);
   // Captions holds the subtitle tools (its own test below); Dubbing holds
   // the Import block for a project with no video yet, then the script.
   assert.match(pane, /<div class="tab-body cap-tab" id="tabCaptions" role="tabpanel" hidden>/);
@@ -2455,7 +2455,10 @@ test("the editor's header reads back arrow, kind tag, name, as Perso's", () => {
     ["topbarBackHome", "topbarKind", "topbarTitle"]);
   assert.match(html, /\$\("topbarBackHome"\)\.addEventListener\("click", \(\) => \$\("homeBtn"\)\.click\(\)\);/);
   // The erase screen is Erase subtitles once erased too, not only before.
-  assert.match(html, /\$\("topbarKind"\)\.textContent = t\(erase \|\| document\.body\.dataset\.screen === "erase" \? "Erase subtitles"\n    : state\.job && state\.job\.id === state\.jobId && state\.job\.kind === "captions" \? "Burn in subtitles"\n    : state\.job && state\.job\.id === state\.jobId && state\.job\.kind === "voice" \? "Text to Speech" : "Dubbing"\);/);
+  assert.match(html, /\$\("topbarKind"\)\.textContent = t\(erase \|\| document\.body\.dataset\.screen === "erase" \? "Erase subtitles"\n    : job && job\.kind === "captions" \|\| tab === "captions" \? "Burn in subtitles"\n    : job && job\.kind === "voice" \? "Text to Speech"\n    : tab === "save" \? "Download video" : "Dubbing"\);/);
+  // A new project with no job yet is named by the tool whose tab is lit, painted again as a tab is shown (2026-12-28).
+  assert.match(html, /const tab = !state\.jobId && \$\("leftTabs"\)\.querySelector\("\[data-tab\]\.on"\)\?\.dataset\.tab;/);
+  assert.match(html, /leftTabsShow: \(name\) => \{ leftTabs\.show\(name\); paintKind\(\); \},/);
   assert.match(html, /\$\("topbarBackHome"\)\.hidden = \$\("topbarKind"\)\.hidden = !back;/);
 });
 
