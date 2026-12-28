@@ -16,12 +16,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { initScriptTableUi, lineOverBy, lineVerdict } from "./scriptTable.mjs";
-import { lucide } from "./icons.mjs";
+import { lucide, perso } from "./icons.mjs";
 import { loadTable, setLanguage } from "./i18n.mjs";
 
 // The three icon-button glyphs (ui/src/scriptTable.mjs): one glyph per
 // button, its colour is what changes state, never the mark.
-const PLAY_ICON = lucide("play", 14, true);
+const PLAY_ICON = perso("play", 14);
 const WAVE_ICON = lucide("refresh-cw", 14);
 const UNDO_ICON = lucide("undo-2", 14);
 
@@ -80,14 +80,15 @@ function makeButton(id, data) {
 }
 
 /** A page, a fetch log and everything the table reaches out through. */
-function harness({ responses = {}, perso = false, duration = 30, job = null } = {}) {
+function harness({ responses = {}, perso = false, duration = 30, job = null,
+                   langs = { source: "Korean", target: "English" } } = {}) {
   const els = new Map();
   const $ = (id) => {
     if (!els.has(id)) els.set(id, bindClassList(makeEl(id)));
     return els.get(id);
   };
   const log = { calls: [], timeline: [], playhead: 0, played: [], shown: [],
-                reloads: 0, timers: [], seeks: [] };
+                reloads: 0, timers: [], seeks: [], records: [] };
 
   const real = { fetch: globalThis.fetch, document: globalThis.document,
                  setTimeout: globalThis.setTimeout };
@@ -122,7 +123,7 @@ function harness({ responses = {}, perso = false, duration = 30, job = null } = 
   video.duration = duration;
   const api = initScriptTableUi({
     $,
-    scriptLangNames: () => ({ source: "Korean", target: "English" }),
+    scriptLangNames: () => langs,
     isPersoJob: () => perso,
     renderTimeline: (lines, total) => log.timeline.push([lines.length, total]),
     paintPlayhead: () => { log.playhead += 1; },
@@ -134,6 +135,7 @@ function harness({ responses = {}, perso = false, duration = 30, job = null } = 
     askTranslator: (notice, pick) => { log.asked = { notice, pick }; },
     needModels: (detail, retry) => { log.needed = { detail, retry }; },
     onSeekLine: (start) => { log.seeks.push(start); },
+    record: (name, props) => { log.records.push([name, props]); },
   });
   return { $, api, log, video };
 }
@@ -259,6 +261,7 @@ test("a line the assembly cut short runs over by what was cut whatever its own n
   // One line above the table, singular for one line, with a way to jump there.
   const bar = box.children[0];
   assert.equal(bar.className, "sc-clipped");
+  assert.equal(bar.dataset.press, "script_clipped", "its press has a name (D45)");
   assert.match(bar.innerHTML, /1 line is cut off before it ends\. Shorten it, then remake the voice\./);
 
   const row = bindClassList(makeEl("row2"));
@@ -270,7 +273,7 @@ test("a line the assembly cut short runs over by what was cut whatever its own n
 });
 
 test("two or more cut-off lines say so in the plural, and a job with none says nothing", async (t) => {
-  const job = { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.2 }, { line: 2, cut_s: 0.1 }], clipped_count: 2 } };
+  const job = { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.6 }, { line: 2, cut_s: 0.5 }], clipped_count: 2 } };
   const h = harness({ job, responses: { [SCRIPT]: ok({ lines: [line(1), line(2)] }) } });
   t.after(h.log.restore);
   await h.api.renderScript("j1");
@@ -296,21 +299,21 @@ test("a job finished before clipped was recorded shows no notice", async (t) => 
 // meant to change.
 const ONE_ROW =
   '<div class="sc-row" data-line="7" data-start="1" data-end="2.5">\n' +
-  '    <label class="sc-n"><input class="sc-pick" type="checkbox" data-pick="7"\n' +
+  // Perso's row (owner, 2026-11-25): who and when over the original, an arrow, and play over the translation.
+  '    <div class="sc-who"><label class="sc-n"><input class="sc-pick" type="checkbox" data-pick="7" data-press="line_pick"\n' +
   '      aria-label="Choose line 7"><span>7</span></label>\n' +
-  '    <div><span class="spk-chip" title="Speaker 1" aria-label="Speaker 1"><b>A</b></span></div>\n' +
+  '    <span class="spk-chip" title="Speaker 1" aria-label="Speaker 1"><b class="s1">1</b><span>Speaker 1</span></span>\n' +
   '    <div class="sc-time"><span class="sc-t-a">00:00:01.0</span><span\n' +
-  '      class="sc-t-b"> – 00:00:02.5</span></div>\n' +
+  '      class="sc-t-b"> – 00:00:02.5</span></div></div>\n' +
   '    <div class="sc-src">안녕</div>\n' +
-  // Listen stands in its own column in front of the translation now, where
-  // the eye already is (user, 2026-09-11).
-  '    <button class="sc-listen" data-play="7" type="button"\n' +
   // The icons are written out rather than imported: a pin that reads the same
   // constant the code does could not notice the constant changing.
+  '    <span class="sc-arrow" aria-hidden="true"><svg class="pi" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.982 10.75-3.866-3.866 1.768-1.768L19.768 12l-6.884 6.884-1.768-1.768 3.866-3.866H6v-2.5z"/></svg></span>\n' +
+  '    <button class="sc-listen" data-play="7" type="button"\n' +
   '      title="Play this line in the video">' +
-  '<svg class="lu lu-fill" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>' +
+  '<svg class="pi" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20.252V3.749a1 1 0 0 1 1.507-.862l14.028 8.251a1 1 0 0 1 0 1.724L6.507 21.114A1 1 0 0 1 5 20.252"/></svg>' +
   '</button>\n' +
-  '    <div class="sc-dst" contenteditable="plaintext-only" spellcheck="false"\n' +
+  '    <div class="sc-dst" contenteditable="plaintext-only" spellcheck="false" data-press="line_text"\n' +
   '      data-line="7">Hello</div>\n' +
   // A line that fits wears a tick, not a dot (owner, 2026-10-22).
   '    <div class="sc-tools"><span class="sc-len sc-v-fit"><span class="sc-tick">' +
@@ -323,8 +326,7 @@ const ONE_ROW =
   '  </div>';
 
 test("a row is byte for byte the row the page drew before this file existed", async (t) => {
-  // 1.3s of voice, not the 1.2 it was: 1.2 of 1.5 sits exactly on the
-  // "more than a fifth short" line, and a pin should not rest on a tie.
+  // 1.3s of voice, 0.2 short of its 1.5: a line that fits.
   const h = harness({ responses: { [SCRIPT]: ok({ lines: [line(7, {
     start: 1, end: 2.5, slot: 1.5, estimated: 1.3, audio_sec: 1.3,
     source: "안녕", text: "Hello",
@@ -337,9 +339,8 @@ test("a row is byte for byte the row the page drew before this file existed", as
   // And the header above it, indentation included.
   assert.equal(html.slice(0, html.indexOf('<div class="sc-row" data-line')),
     '\n    <div class="sc-row head">\n' +
-    '      <label class="sc-h-n"><input class="sc-pick" type="checkbox" data-pick="all" aria-label="Choose every line">#</label><div class="sc-h-spk">Who</div><div class="sc-h-t">Time</div><div class="sc-h-src">Korean</div>\n' +
-    '      <div class="sc-h-dst">English</div>\n' +
-    '      <div class="sc-tools"><span><span class="sc-h-len">Original / Translated (s)</span><span class="sc-h-len-narrow">Length</span></span><span></span><span class="sc-h-voice">Voice</span></div>\n' +
+    '      <label class="sc-h-n"><input class="sc-pick" type="checkbox" data-pick="all" data-press="line_pick_all" aria-label="Choose every line"></label><div class="sc-h-src">Korean</div>\n' +
+    '      <div class="sc-h-dst">English</div><span class="sc-h-len">Original / Translated (s)</span>\n' +
     '    </div>\n    ');
 });
 
@@ -358,7 +359,7 @@ test("a line the translator left untranslated says so in its own empty cell, and
   const row2 = html.slice(html.indexOf('data-start="2"'));
 
   // Still editable, still empty -- the mark is not in the words.
-  assert.match(row2, /class="sc-dst" contenteditable="plaintext-only" spellcheck="false"\s+data-line="2" data-empty="Not translated"><\/div>/);
+  assert.match(row2, /class="sc-dst" contenteditable="plaintext-only" spellcheck="false" data-press="line_text"\s+data-line="2" data-empty="Not translated"><\/div>/);
   assert.match(row2, /<span class="sc-len"><\/span>/);
   assert.match(row2, /class="sc-listen sc-off" data-play="2" type="button" disabled\s+title="You can press it once the translation is written"/);
   assert.match(row2, /class="sc-wave sc-off" data-voice="2"\s+type="button" disabled title="You can press it once the translation is written"/);
@@ -376,18 +377,18 @@ test("with no length known yet the strip is drawn to the last line's end", async
   assert.deepEqual(h.log.timeline, [[2, 3]], "line 2 ends at 3s");
 });
 
-test("a job with no script says so, and a Perso dub says why", async (t) => {
+test("a job with no script says so, and a script the engine could not hand over says why, with Try again", async (t) => {
   const h = harness({ responses: { [SCRIPT]: ok({ lines: [] }) } });
   t.after(h.log.restore);
   await h.api.renderScript("j1");
   assert.match(h.$("scriptBox").innerHTML, /No script was recorded for this project\./);
   assert.deepEqual(h.log.timeline, [[0, 0]], "and the strip is emptied with it");
 
-  const p = harness({ perso: true, responses: { [SCRIPT]: () => { throw new Error("500"); } } });
+  const p = harness({ perso: true, responses: { [SCRIPT]: { ok: false, status: 503, json: async () => ({ detail: "Could not reach Perso for this project's script." }) } } });
   t.after(p.log.restore);
   await p.api.renderScript("j1");
-  assert.match(p.$("scriptBox").innerHTML,
-    /Perso dubbing arrives as a finished video, so this project has no script\./);
+  assert.match(p.$("scriptBox").innerHTML, /Could not reach Perso for this project/);
+  assert.doesNotMatch(p.$("scriptBox").innerHTML, /No script was recorded/);
 });
 
 test("an answer that arrives after another job was opened changes nothing on screen", async (t) => {
@@ -424,14 +425,14 @@ const TICK = '<span class="sc-tick"><svg class="lu" width="12" height="12" viewB
 
 test("the length gives the slot, then the voice in bold, and what is missed: over, well short, cut off -- a line that fits says no more", async (t) => {
   const len = (n, slot, sec) => line(n, { slot, estimated: sec, audio_sec: sec });
-  const job = { id: "j1", result: { clipped: [{ line: 7, cut_s: 0.3 }], clipped_count: 1 } };
+  const job = { id: "j1", result: { clipped: [{ line: 7, cut_s: 0.6 }], clipped_count: 1 } };
   const h = harness({ job, responses: { [SCRIPT]: ok({ lines: [
     len(1, 1.9, 2.5),    // 0.6 over
-    len(2, 3.0, 1.6),    // 1.4 short: more than a second
-    len(3, 4.7, 4.4),    // 0.3 short: inside both limits
-    len(4, 6.5, 6.0),    // 0.5 short: under a second, and under a fifth (1.3)
-    len(5, 10.0, 8.5),   // 1.5 short: more than a second, though under a fifth (2.0)
-    len(6, 4.0, 3.1),    // 0.9 short: under a second, but 22.5% of the slot
+    len(2, 3.0, 1.6),    // 1.4 short
+    len(3, 4.7, 4.4),    // 0.3 short: under half a second
+    len(4, 6.5, 6.0),    // 0.5 short: half a second is marked
+    len(5, 10.0, 8.5),   // 1.5 short
+    len(6, 4.0, 3.1),    // 0.9 short
     len(7, 2.0, 2.0),    // fits by its own numbers; the assembly cut it anyway
   ] }) } });
   t.after(h.log.restore);
@@ -444,14 +445,15 @@ test("the length gives the slot, then the voice in bold, and what is missed: ove
   assert.equal(lengthOf(html, 2),
     `<span class="sc-len sc-v-short">${DOT}<span class="sc-num">3.0 / <b>1.6</b>s · </span><span class="sc-diff">−1.4s</span></span>`);
   assert.equal(lengthOf(html, 3), `<span class="sc-len sc-v-fit">${TICK}<span class="sc-num">4.7 / <b>4.4</b>s</span></span>`);
-  assert.equal(lengthOf(html, 4), `<span class="sc-len sc-v-fit">${TICK}<span class="sc-num">6.5 / <b>6.0</b>s</span></span>`);
+  assert.equal(lengthOf(html, 4),
+    `<span class="sc-len sc-v-short">${DOT}<span class="sc-num">6.5 / <b>6.0</b>s · </span><span class="sc-diff">−0.5s</span></span>`);
   assert.equal(lengthOf(html, 5),
     `<span class="sc-len sc-v-short">${DOT}<span class="sc-num">10.0 / <b>8.5</b>s · </span><span class="sc-diff">−1.5s</span></span>`);
   assert.equal(lengthOf(html, 6),
     `<span class="sc-len sc-v-short">${DOT}<span class="sc-num">4.0 / <b>3.1</b>s · </span><span class="sc-diff">−0.9s</span></span>`);
-  // Cut off by 0.3s: over by that, as any line over its time is said.
+  // Cut off by 0.6s: over by that, as any line over its time is said.
   assert.equal(lengthOf(html, 7),
-    `<span class="sc-len sc-v-over">${DOT}<span class="sc-num">2.0 / <b>2.0</b>s · </span><span class="sc-diff">+0.3s</span></span>`);
+    `<span class="sc-len sc-v-over">${DOT}<span class="sc-num">2.0 / <b>2.0</b>s · </span><span class="sc-diff">+0.6s</span></span>`);
 });
 
 // The fit verdict's mark (the length-cell mockup's first option, owner 2026-10-22):
@@ -488,16 +490,15 @@ test("in Korean the unit is said once, after the voice's length, and the heading
   await h.api.renderScript("j1");
   const html = h.$("scriptBox").innerHTML;
 
-  // "Length" waits for the narrow table, which hides the two numbers.
-  assert.match(html, /<span class="sc-h-len">원본 \/ 번역 \(초\)<\/span><span class="sc-h-len-narrow">길이<\/span>/);
+  assert.match(html, /<span class="sc-h-len">원본 \/ 번역 \(초\)<\/span>/);
   assert.equal(lengthOf(html, 1),
     `<span class="sc-len sc-v-over">${DOT}<span class="sc-num">1.9 / <b>2.5</b>초 · </span><span class="sc-diff">+0.6초</span></span>`);
 });
 
-// A cut under a tenth of a second reads 0.0s: the assembly took nothing
-// anybody hears, so it is no cut (owner, 2026-10-22).
-test("a cut under a tenth of a second is no cut: the line keeps its tick and nothing is said above the table", async (t) => {
-  const job = { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.04 }], clipped_count: 1 } };
+// A cut under half a second is no cut, as a line under half a second over
+// its time is not over (owner, 2026-12-03; a tenth of a second before).
+test("a cut under half a second is no cut: the line keeps its tick and nothing is said above the table", async (t) => {
+  const job = { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.4 }], clipped_count: 1 } };
   const h = harness({ job, responses: { [SCRIPT]: ok({ lines: [line(1), line(2)] }) } });
   t.after(h.log.restore);
   const box = h.$("scriptBox");
@@ -507,7 +508,7 @@ test("a cut under a tenth of a second is no cut: the line keeps its tick and not
   assert.deepEqual(box.children, [], "no notice");
 });
 
-test("in Korean a cut of 0.3s reads +0.3초 by the red dot, never 잘림, and the notice counts and finds that line alone", async (t) => {
+test("in Korean a cut of 0.6s reads +0.6초 by the red dot, never 잘림, and the notice counts and finds that line alone", async (t) => {
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true,
     json: async () => JSON.parse(readFileSync(new URL("../../static/i18n/ui.ko.json", import.meta.url), "utf8")) });
@@ -515,8 +516,8 @@ test("in Korean a cut of 0.3s reads +0.3초 by the red dot, never 잘림, and th
   globalThis.fetch = real;
   setLanguage("ko");
   t.after(() => setLanguage("en"));
-  // Line 1 lost 0.04s, which is nothing; line 2 lost 0.3s.
-  const job = { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.04 }, { line: 2, cut_s: 0.3 }], clipped_count: 2 } };
+  // Line 1 lost 0.4s, under the half second that is marked; line 2 lost 0.6s.
+  const job = { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.4 }, { line: 2, cut_s: 0.6 }], clipped_count: 2 } };
   const h = harness({ job, responses: { [SCRIPT]: ok({ lines: [line(1), line(2)] }) } });
   t.after(h.log.restore);
   const box = h.$("scriptBox");
@@ -525,7 +526,7 @@ test("in Korean a cut of 0.3s reads +0.3초 by the red dot, never 잘림, and th
 
   assert.equal(lengthOf(html, 1), `<span class="sc-len sc-v-fit">${TICK}<span class="sc-num">1.0 / <b>0.9</b>초</span></span>`);
   assert.equal(lengthOf(html, 2),
-    `<span class="sc-len sc-v-over">${DOT}<span class="sc-num">1.0 / <b>0.9</b>초 · </span><span class="sc-diff">+0.3초</span></span>`);
+    `<span class="sc-len sc-v-over">${DOT}<span class="sc-num">1.0 / <b>0.9</b>초 · </span><span class="sc-diff">+0.6초</span></span>`);
   assert.doesNotMatch(html, /잘림/);
   const bar = box.children[0];
   assert.equal(bar.className, "sc-clipped");
@@ -542,25 +543,27 @@ test("in Korean a cut of 0.3s reads +0.3초 by the red dot, never 잘림, and th
 
 // -- the fit rule, which the timeline shares ----------------------------------
 
-test("lineOverBy forgives a hair over the slot and trusts the server before a voice exists", () => {
-  assert.equal(lineOverBy({ audio_sec: 1.04, slot: 1, fits: false }), 0, "0.04s is within tolerance");
-  assert.equal(lineOverBy({ audio_sec: 1.4, slot: 1, fits: true }).toFixed(1), "0.4");
+test("lineOverBy forgives under half a second over the slot and trusts the server before a voice exists", () => {
+  assert.equal(lineOverBy({ audio_sec: 1.4, slot: 1, fits: false }), 0, "0.4s is under half a second");
+  assert.equal(lineOverBy({ audio_sec: 3.1, slot: 2.6, fits: true }).toFixed(1), "0.5", "half a second is over, float noise or not");
   // No voice on disk: the estimate is only consulted when the server already
   // said the line does not fit.
   assert.equal(lineOverBy({ audio_sec: null, estimated: 9, slot: 1, fits: true }), 0);
   assert.equal(lineOverBy({ audio_sec: null, estimated: 9, slot: 1, fits: false }), 8);
 });
 
-test("lineVerdict: over by what was cut off before anything else, then over, then short by more than a second or a fifth", () => {
+test("lineVerdict: over by what was cut off before anything else, then over, then short, each from half a second", () => {
   const v = (slot, sec, clipped) => lineVerdict({ line: 1, slot, estimated: sec, audio_sec: sec, fits: true }, clipped);
-  assert.deepEqual(v(2, 3, new Map([[1, 0.4]])), { kind: "over", by: 0.4 }, "the cut, not its own 1.0 over");
-  assert.deepEqual(v(2, 1.9, new Map([[1, 0.4]])), { kind: "over", by: 0.4 }, "cut off, though it fits by its own numbers");
+  assert.deepEqual(v(2, 3, new Map([[1, 0.6]])), { kind: "over", by: 0.6 }, "the cut, not its own 1.0 over");
+  assert.deepEqual(v(2, 1.9, new Map([[1, 0.6]])), { kind: "over", by: 0.6 }, "cut off, though it fits by its own numbers");
   assert.equal(v(1.9, 2.5).kind, "over");
   assert.equal(v(1.9, 2.5).by.toFixed(1), "0.6");
   assert.equal(v(3, 1.6).kind, "short");
   assert.equal(v(3, 1.6).by.toFixed(1), "1.4");
-  assert.deepEqual(v(5, 4), { kind: "fit", by: 0 }, "exactly a second and exactly a fifth short: neither is more");
-  assert.deepEqual(v(1, 1.04), { kind: "fit", by: 0 }, "a hair over is lineOverBy's to forgive");
+  assert.equal(v(5, 4).kind, "short", "a second short of five was a fit under the old fifth");
+  assert.equal(v(2, 1.5).kind, "short", "half a second short");
+  assert.deepEqual(v(2, 1.6), { kind: "fit", by: 0 }, "0.4 short");
+  assert.deepEqual(v(1, 1.4), { kind: "fit", by: 0 }, "0.4 over is lineOverBy's to forgive");
 });
 
 // -- editing a line -----------------------------------------------------------
@@ -772,6 +775,8 @@ test("remaking a line posts to that line's voice endpoint and rebuilds the scree
   // The video was rebuilt in place, so the player has to go back for it.
   assert.equal(h.log.reloads, 1);
   assert.equal(h.$("scriptSaving").textContent, "Line 1 done");
+  // Every remake leaves a record, a free model's too (owner, 2026-11-27).
+  assert.deepEqual(h.log.records, [["lines_remade", { what: "voice", mode: "local", lines: 1, outcome: "done" }]]);
   h.log.runTimers();
   assert.equal(h.$("scriptSaving").textContent, "");
 });
@@ -791,6 +796,7 @@ test("a remake the server refuses says why and gives the button back", async (t)
   assert.equal(h.$("scriptSaving").textContent, "No cloned voice for this speaker.");
   assert.equal(btn.disabled, false, "so it can be tried again");
   assert.equal(h.log.reloads, 0, "and the video was not rebuilt");
+  assert.deepEqual(h.log.records, [["lines_remade", { what: "voice", mode: "local", lines: 1, outcome: "failed", reason: "unknown" }]]);
   // No second fetch of the script: the table on screen is still the truth.
   assert.deepEqual(h.log.calls, [`GET ${SCRIPT}`, "POST /api/dub/jobs/j1/script/1/voice"]);
 });
@@ -952,7 +958,7 @@ test("a read-only Perso script cannot be typed into until its bar is pressed", a
 // -- the pane head's three buttons ---------------------------------------------
 
 test("Translate again sends the chosen lines, changes words only and says how many changed", async (t) => {
-  const h = harness({ responses: {
+  const h = harness({ job: { id: "j1", translator: "hunyuan", tts: "qwen3" }, responses: {
     [SCRIPT]: ok({ lines: [line(1), line(2), line(3)] }),
     "/api/dub/jobs/j1/retranslate": ok({ changed: [{ line: 2, was: "Hello 2", text: "Hi 2" }] }),
   } });
@@ -963,7 +969,10 @@ test("Translate again sends the chosen lines, changes words only and says how ma
 
   await h.api.retranslate("j1", [2, 3]);
   assert.ok(h.log.calls.includes('POST /api/dub/jobs/j1/retranslate {"lines":[2,3]}'));
-  assert.equal(h.$("scriptSaving").textContent, "1 line translated again. Press Remake voices to hear it.");
+  assert.equal(h.$("scriptSaving").textContent, "1 line translated again. Press Apply changes to hear it.");
+  // Asked for 2, 1 came out different: the record counts the lines asked for, by the model that did them.
+  assert.deepEqual(h.log.records, [["lines_remade",
+    { what: "translate", mode: "local", lines: 2, outcome: "done", translator: "hunyuan" }]]);
   assert.equal(h.log.reloads, 0, "no voice was made, so the video is the one it was");
   assert.equal(h.log.calls.filter((c) => c === `GET ${SCRIPT}`).length, 2, "the table is drawn again");
 
@@ -973,7 +982,7 @@ test("Translate again sends the chosen lines, changes words only and says how ma
 });
 
 test("the Translate again button sends the ticked lines, or the lines that do not fit when none is ticked", async (t) => {
-  const h = harness({ job: { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.4 }] } }, responses: {
+  const h = harness({ job: { id: "j1", result: { clipped: [{ line: 1, cut_s: 0.6 }] } }, responses: {
     // Line 1 was cut off by the assembly, line 2 runs half a second past its
     // slot, line 3 fits.
     [SCRIPT]: ok({ lines: [line(1), line(2, { audio_sec: 1.5 }), line(3)] }),
@@ -987,7 +996,7 @@ test("the Translate again button sends the ticked lines, or the lines that do no
   await h.api.renderScript("j1");
   // Both kinds of red line, the cut-off one and the one over its time.
   assert.match(h.$("retranslateBtn").title,
-    /only the lines whose length does not fit \(marked red\) are translated again\.$/);
+    /only the lines that run over their time are translated again\.$/);
 
   await h.$("retranslateBtn").fire("click");
   assert.ok(h.log.calls.includes('POST /api/dub/jobs/j1/retranslate {"lines":[1,2]}'));
@@ -1013,7 +1022,7 @@ test("with every line fitting and none ticked, Translate again rests until a lin
   h.$("scriptBox").qs[".sc-pick"] = [tick];
   await h.api.renderScript("j1");
   assert.equal(h.$("retranslateBtn").disabled, true);
-  assert.match(h.$("retranslateBtn").title, /No line's length is off \(marked red\)\. Select the lines you want translated again\.$/);
+  assert.match(h.$("retranslateBtn").title, /No line runs over its time\. Select the lines you want translated again\.$/);
 
   tick.checked = true;
   await tick.listeners.change.at(-1)();
@@ -1043,7 +1052,7 @@ test("Translate again says what it does and which lines it will translate", asyn
   h.$("scriptBox").qs[".sc-pick"] = ticks;
   await h.api.renderScript("j1");
   const does = "Translates again with the same translator, so each line fits the time it has. The voices stay as they are.";
-  assert.equal(h.$("retranslateBtn").title, `${does} No line's length is off (marked red). Select the lines you want translated again.`);
+  assert.equal(h.$("retranslateBtn").title, `${does} No line runs over its time. Select the lines you want translated again.`);
   ticks[0].checked = true;
   await ticks[0].listeners.change.at(-1)();
   assert.equal(h.$("retranslateBtn").title, `${does} Only the selected line is translated again.`);
@@ -1181,9 +1190,22 @@ test("a Nightingale dubbing says it cannot be edited line by line, with no butto
   assert.doesNotMatch(h.$("scriptBox").innerHTML, /data-speaker=/);
 });
 
+test("a free-plan dubbing says first that it cannot be edited or downloaded, with no button", async (t) => {
+  const h = harness({ perso: true, responses: {
+    [SCRIPT]: ok({ readonly: true, free_plan: true, lines: [line(1)],
+                   perso_edit: { available: true, reason: "", nightingale: false,
+                                 retranslate_available: null, working: null, unfetched: true } }),
+  } });
+  t.after(h.log.restore);
+  await h.api.renderScript("j1");
+  const bar = h.$("scriptBox").children[0];
+  assert.equal(bar.children.length, 1);
+  assert.equal(bar.children[0].textContent, "A free plan cannot edit this dubbing, and it cannot be downloaded.");
+});
+
 const changed = (n) => line(n, { voice_stale: true, edited: true });
 
-test("Remake voices counts the changed lines, and rests without a number at none", async (t) => {
+test("Apply changes counts the changed lines, and rests without a number at none", async (t) => {
   const h = harness({ responses: { [SCRIPT]: ok({ lines: [line(1), line(2)] }) } });
   t.after(h.log.restore);
   await h.api.renderScript("j1");
@@ -1192,12 +1214,11 @@ test("Remake voices counts the changed lines, and rests without a number at none
   // Resting, it says what would let it be pressed (B9).
   assert.equal(btn.title, "You can press it after you change a line's words or translate again.");
   assert.equal(h.$("remakeVoicesCount").textContent, "");
-  assert.ok(btn.classList.contains("btn-outline"));
   assert.equal(h.$("scriptChanged").hidden, true);
   assert.doesNotMatch(h.$("scriptBox").innerHTML, /Words changed/);
   // Not a Perso project: All at once rests, and says why.
   assert.equal(h.$("allAtOnceBtn").disabled, true);
-  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with the Perso API.");
+  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with High quality (credits).");
 });
 
 test("changed lines say Words changed, the strip counts them and one press remakes them all", async (t) => {
@@ -1212,19 +1233,18 @@ test("changed lines say Words changed, the strip counts them and one press remak
   assert.equal(html.match(/data-note="Words changed"/g).length, 2);
   // This computer's project keeps each line's own voice button.
   assert.equal(html.match(/class="sc-wave stale"/g).length, 2);
-  assert.match(html, /<span class="sc-h-voice">Voice<\/span>/);
   const btn = h.$("remakeVoicesBtn");
   assert.equal(btn.disabled, false);
   assert.equal(btn.title, "Makes new voices for the lines whose words changed and puts them in the video. "
     + "The other lines stay as they are.");
-  assert.ok(btn.classList.contains("btn-primary"));
   assert.equal(h.$("remakeVoicesCount").textContent, " (2)");
   assert.equal(h.$("scriptChanged").hidden, false);
-  assert.equal(h.$("scriptChanged").innerHTML, "<b>2 lines changed.</b> Press Remake voices to hear them in the video.");
+  assert.equal(h.$("scriptChanged").innerHTML, "<b>2 lines changed.</b> Press Apply changes to hear them in the video.");
 
   await btn.fire("click");
   assert.ok(h.log.calls.includes("POST /api/dub/jobs/j1/voices/stale"), "one press, no second");
-  assert.equal(h.$("scriptSaving").textContent, "2 lines remade");
+  assert.equal(h.$("applyStatus").textContent, "2 lines remade");
+  assert.deepEqual(h.log.records, [["lines_remade", { what: "voice", mode: "local", lines: 2, outcome: "done" }]]);
   assert.equal(h.log.reloads, 1);
   assert.equal(btn.disabled, true);
   assert.equal(h.$("remakeVoicesCount").textContent, "");
@@ -1236,10 +1256,10 @@ test("one changed line reads in the singular", async (t) => {
   t.after(h.log.restore);
   await h.api.renderScript("j1");
   assert.equal(h.$("remakeVoicesCount").textContent, " (1)");
-  assert.equal(h.$("scriptChanged").innerHTML, "<b>1 line changed.</b> Press Remake voices to hear it in the video.");
+  assert.equal(h.$("scriptChanged").innerHTML, "<b>1 line changed.</b> Press Apply changes to hear it in the video.");
 });
 
-test("a Remake voices the server refuses says why and gives the button back", async (t) => {
+test("a Apply changes the server refuses says why and gives the button back", async (t) => {
   const h = harness({ responses: {
     [SCRIPT]: ok({ lines: [changed(1)] }),
     "/api/dub/jobs/j1/voices/stale": bad("The voice engine is not running. Quit and reopen PersoDub."),
@@ -1247,7 +1267,8 @@ test("a Remake voices the server refuses says why and gives the button back", as
   t.after(h.log.restore);
   await h.api.renderScript("j1");
   await h.$("remakeVoicesBtn").fire("click");
-  assert.equal(h.$("scriptSaving").textContent, "The voice engine is not running. Quit and reopen PersoDub.");
+  assert.equal(h.$("applyStatus").textContent, "The voice engine is not running. Quit and reopen PersoDub.");
+  assert.deepEqual(h.log.records, [["lines_remade", { what: "voice", mode: "local", lines: 1, outcome: "failed", reason: "unknown" }]]);
   assert.equal(h.$("remakeVoicesBtn").disabled, false);
   assert.equal(h.log.reloads, 0);
 });
@@ -1277,19 +1298,18 @@ test("a Perso project's lines have no voice button, and its strip says to remake
   await h.api.renderScript("j1");
   const html = h.$("scriptBox").innerHTML;
   assert.doesNotMatch(html, /sc-wave/);
-  assert.doesNotMatch(html, /sc-h-voice/);
   assert.equal(html.match(/data-note="Words changed"/g).length, 2);
   // Revert sits where the voice button was, at the row's end.
   assert.match(html, /<span class="sc-len[^"]*">[^]*?<\/span><span><\/span><button class="sc-undo" data-undo="1"/);
   assert.equal(h.$("remakeVoicesCount").textContent, " (2)");
-  assert.equal(h.$("scriptChanged").innerHTML, "<b>2 lines changed.</b> Remake voices when you are done.");
+  assert.equal(h.$("scriptChanged").innerHTML, "<b>2 lines changed.</b> Apply changes when you are done.");
   assert.equal(h.$("allAtOnceBtn").disabled, false);
   assert.equal(h.$("allAtOnceBtn").title, "Perso makes the translation and voice of every line again.");
   assert.deepEqual(h.$("scriptBox").children, [], "and no bar over the table");
   assert.equal(h.api.countStale(), 0);
 });
 
-test("Remake voices on a Perso project asks twice, names no price, and sends every changed line", async (t) => {
+test("Apply changes on a Perso project goes at one press with no word of credits, said under the button, and sends every changed line", async (t) => {
   const h = harness({ perso: true, responses: {
     [SCRIPT]: ok({ lines: [changed(1), line(2), changed(3)],
                    perso_edit: { ...PERSO_ON, nightingale: false } }),
@@ -1300,15 +1320,29 @@ test("Remake voices on a Perso project asks twice, names no price, and sends eve
   await h.api.renderScript("j1");
   const btn = h.$("remakeVoicesBtn");
   await btn.fire("click");
-  assert.equal(h.$("scriptSaving").textContent, "Perso makes new voices for 2 lines. It may use credits. Press again to go ahead.");
-  assert.ok(!h.log.calls.some((c) => c.startsWith("POST")), "the first press spends nothing");
-  await btn.fire("click");
+  assert.equal(h.$("scriptSaving").textContent, "", "nothing at the foot of the script pane");
   // changed_only: a line the agent voiced meanwhile is not sent again.
   const sent = '{"confirm":true,"changed_only":true}';
   assert.ok(h.log.calls.includes(`POST /api/dub/jobs/j1/perso/script/1/voice ${sent}`));
   assert.ok(h.log.calls.includes(`POST /api/dub/jobs/j1/perso/script/3/voice ${sent}`));
-  assert.equal(h.$("scriptSaving").textContent, "2 lines remade. 3 credits used.");
+  assert.equal(h.$("applyStatus").textContent, "2 lines remade. 3 credits used.");
   assert.equal(h.log.reloads, 1);
+});
+
+test("the credits a remake says it used are the sum to 2 decimals, never float noise", async (t) => {
+  const sum = async (costs) => {
+    const lines = costs.map((_, i) => changed(i + 1));
+    const responses = { [SCRIPT]: ok({ lines, perso_edit: { ...PERSO_ON, nightingale: false } }) };
+    costs.forEach((credits, i) => { responses[`/api/dub/jobs/j1/perso/script/${i + 1}/voice`] = ok({ credits }); });
+    const h = harness({ perso: true, responses });
+    t.after(h.log.restore);
+    await h.api.renderScript("j1");
+    const btn = h.$("remakeVoicesBtn");
+    await btn.fire("click");
+    return h.$("applyStatus").textContent;
+  };
+  assert.equal(await sum([0.48, 0.48, 0.36]), "3 lines remade. 1.32 credits used.");
+  assert.equal(await sum([2, 3]), "2 lines remade. 5 credits used.");
 });
 
 test("a line Perso reworded says so under it, with the user's words on hover", async (t) => {
@@ -1325,7 +1359,7 @@ test("a line Perso reworded says so under it, with the user's words on hover", a
   assert.equal(html.match(/data-note=/g).length, 1);
   // Revert, the way back, is on that line.
   assert.match(html, /data-undo="1"/);
-  // Not a line waiting for its voice: Remake voices rests.
+  // Not a line waiting for its voice: Apply changes rests.
   assert.equal(h.$("remakeVoicesCount").textContent, "");
 });
 
@@ -1338,21 +1372,34 @@ test("what Perso refuses part way is said, and the lines it did voice are drawn"
   t.after(h.log.restore);
   await h.api.renderScript("j1");
   await h.$("remakeVoicesBtn").fire("click");
-  await h.$("remakeVoicesBtn").fire("click");
-  assert.equal(h.$("scriptSaving").textContent, "Perso credits are used up. Recharge to continue.");
+  assert.equal(h.$("applyStatus").textContent, "Perso credits are used up. Recharge to continue.");
   assert.equal(h.log.reloads, 1);
   assert.equal(h.$("remakeVoicesBtn").disabled, false);
 });
 
-test("a Perso voice that cannot remake one line sends Remake voices to All at once", async (t) => {
+test("Perso's failed-remake notice is drawn as the app sent it: one line when Perso gave nothing, two when it gave words or a code", async (t) => {
+  const FIRST = "Perso could not finish this job. Press it again in a moment.";
+  for (const [detail, shown] of [[FIRST, FIRST], [FIRST + "\nSentence is locked (VT4001)", FIRST + "\nSentence is locked (VT4001)"],
+                                 [FIRST + "\nError code VT4001", FIRST + "\nError code VT4001"]]) {
+    const h = harness({ perso: true, responses: {
+      [SCRIPT]: ok({ lines: [changed(1)], perso_edit: { ...PERSO_ON, nightingale: false } }),
+      "/api/dub/jobs/j1/perso/script/1/voice": answer(502, detail),
+    } });
+    t.after(h.log.restore);
+    await h.api.renderScript("j1");
+    await h.$("remakeVoicesBtn").fire("click");
+    assert.equal(h.$("applyStatus").textContent, shown);
+  }
+});
+
+test("a Perso voice that cannot remake one line sends Apply changes to All at once", async (t) => {
   const h = harness({ perso: true, responses: {
     [SCRIPT]: ok({ lines: [changed(1)], perso_edit: { ...PERSO_ON, nightingale: true } }),
   } });
   t.after(h.log.restore);
   await h.api.renderScript("j1");
   await h.$("remakeVoicesBtn").fire("click");
-  await h.$("remakeVoicesBtn").fire("click");
-  assert.equal(h.$("scriptSaving").textContent,
+  assert.equal(h.$("applyStatus").textContent,
     "This Perso voice remakes every line together. Use All at once.");
   assert.ok(!h.log.calls.some((c) => c.startsWith("POST")));
 });
@@ -1380,7 +1427,7 @@ test("a Perso dub's speaker chip is a button; a second press changes that line's
   h.$("scriptBox").qs["[data-speaker]"] = [btn];
   await h.api.renderScript("j1");
   const html = h.$("scriptBox").innerHTML;
-  assert.match(html, /<button type="button" class="spk-chip" data-speaker="1"/);
+  assert.match(html, /<button type="button" class="spk-chip" data-speaker="1"[^>]*><b class="s1">1<\/b><span>Speaker 1<\/span><svg class="pi" width="14"/);
 
   await btn.fire("click");
   assert.equal(h.$("scriptSaving").textContent, "Perso gives line 1 a new voice. Uses credits. Press again.");
@@ -1410,7 +1457,7 @@ test("a Perso dub voiced on this computer is edited like this computer's own", a
 
   assert.match(box.innerHTML, /class="sc-wave" data-voice="1"/, "its lines keep their voice button");
   assert.equal(h.$("allAtOnceBtn").disabled, true);
-  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with the Perso API.");
+  assert.equal(h.$("allAtOnceBtn").title, "Only for projects dubbed with High quality (credits).");
   await btn.fire("click");
   assert.ok(h.log.calls.includes("POST /api/dub/jobs/j1/script/1/voice"));
 });
@@ -1441,11 +1488,14 @@ test("All at once says what it costs, starts on the second press and draws what 
   assert.equal(btn.disabled, true);
   assert.equal(h.log.reloads, 0, "nothing is drawn while Perso works");
 
-  live = { ...live, working: null };
+  assert.deepEqual(h.log.records, [["tool_started", { tool: "proofread", from: "dub" }]], "the paid press is a record");
+  live = { ...live, working: null, spent: 12.4 };
   await settle(h);
   await going;
   assert.equal(h.log.reloads, 1);
   assert.equal(h.log.calls.filter((c) => c === `GET ${SCRIPT}`).length, 2);
+  // And its end, with what Perso took.
+  assert.deepEqual(h.log.records[1], ["tool_finished", { tool: "proofread", outcome: "done", credits: 12 }]);
 });
 
 test("All at once on a project Perso has nothing to go over says so and spends nothing", async (t) => {
@@ -1598,7 +1648,7 @@ test("All at once with changed lines Perso has not voiced says to remake them fi
   const btn = h.$("allAtOnceBtn");
   await btn.fire("click");
   await btn.fire("click");
-  assert.equal(h.$("scriptSaving").textContent, "2 lines changed. Remake voices first.");
+  assert.equal(h.$("scriptSaving").textContent, "2 lines changed. Apply changes first.");
   assert.equal(btn.disabled, false);
   assert.ok(!h.log.calls.some((c) => c.startsWith("POST")));
 });
@@ -1643,6 +1693,8 @@ test("an All at once under way when the script is opened is waited for", async (
   live = { ...live, working: null };
   await settle(h);
   assert.equal(h.log.reloads, 1);
+  // Its end is a record once, whoever started it; no start, since no press here did.
+  assert.deepEqual(h.log.records, [["tool_finished", { tool: "proofread", outcome: "done" }]]);
 });
 
 test("an All at once asked for and never fetched says so, and the press fetches it", async (t) => {
@@ -1734,22 +1786,23 @@ test("a revert the server could not do says so in the status line", async (t) =>
   assert.equal(h.$("scriptSaving").textContent, "Could not revert line 1. Try again.");
 });
 
-// B15: what translated the script, grey beside its count, from the job on screen.
-test("the pane's head names what translated the script, with its model", async (t) => {
+// B15: what translated the script, from the job on screen. Perso's head has
+// its model as a chip after the translation's language (owner, 2026-11-25
+// night: the head as Perso's), each language behind its flag.
+test("the head names the two languages behind their flags, and what translated the script as a chip", async (t) => {
   const job = { id: "j1", translator: "chatgpt", translator_model: "gpt-5.6-luna" };
-  const h = harness({ responses: { [SCRIPT]: ok({ lines: [line(1), line(2)] }) }, job });
+  const h = harness({ responses: { [SCRIPT]: ok({ lines: [line(1), line(2)] }) }, job,
+                      langs: { source: "Korean", target: "English", sourceFlag: "\u{1F1F0}\u{1F1F7}", targetFlag: "\u{1F1FA}\u{1F1F8}" } });
   t.after(h.log.restore);
   await h.api.renderScript("j1");
   assert.equal(h.$("scriptCount").textContent, "2 lines");
-  assert.equal(h.$("scriptModel").textContent, "Translation ChatGPT (gpt-5.6-luna)");
+  const head = () => h.$("scriptBox").innerHTML.split('<div class="sc-row" data-line')[0];
+  assert.ok(head().includes('<div class="sc-h-src"><span class="sc-flag" aria-hidden="true">\u{1F1F0}\u{1F1F7}</span>Korean</div>'));
+  assert.ok(head().includes('<div class="sc-h-dst"><span class="sc-flag" aria-hidden="true">\u{1F1FA}\u{1F1F8}</span>English<em class="sc-h-model" title="ChatGPT (gpt-5.6-luna)">ChatGPT (gpt-5.6-luna)</em></div>'));
   // Another job's record says nothing about this script.
   job.id = "j2";
   await h.api.renderScript("j1");
-  assert.equal(h.$("scriptModel").textContent, "");
-  job.id = "j1";
-  await h.api.renderScript("j1");
-  h.api.reset();
-  assert.equal(h.$("scriptModel").textContent, "");
+  assert.ok(!head().includes("sc-h-model"));
 });
 
 test("the translator's name takes the particle Korean reads it with", async (t) => {
@@ -1765,7 +1818,7 @@ test("the translator's name takes the particle Korean reads it with", async (t) 
   globalThis.fetch = real;
   setLanguage("ko");
   await h.api.renderScript("j1");
-  assert.equal(h.$("scriptModel").textContent, "번역 Hunyuan 1.8B");
+  assert.ok(h.$("scriptBox").innerHTML.includes('<em class="sc-h-model" title="Hunyuan 1.8B">Hunyuan 1.8B</em>'));
   h.api.retranslate("j1", [1]);
   assert.equal(h.$("scriptSaving").textContent, "Hunyuan으로 1줄 번역 중…");
   h.api.retranslate("j1", null, "chatgpt", true);

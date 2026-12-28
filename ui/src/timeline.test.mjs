@@ -16,9 +16,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { initTimelineUi, TL_LABEL_PX, TL_PPS, fmtRuler, labelEvery } from "./timeline.mjs";
+import { initTimelineUi, TL_LABEL_PX, TL_PPS, fmtRuler, fmtTimecode, labelEvery, laneScrollTop, waveSvg } from "./timeline.mjs";
 import { getDraft, setDraft, clearDraft } from "./draft.mjs";
-import { modKey } from "./format.mjs";
 
 function makeEl(id) {
   const el = {
@@ -83,12 +82,12 @@ function makeHandle(side) {
 }
 
 // A film strip of twelve frames and a second of sound at 25 values a second.
-const STRIP = { width: 69 * 12 };
+const STRIP = { width: 320 * 12 };
 const WAVE = { rate: 25, duration: 10, peaks: Array.from({ length: 250 }, (_, i) => (i % 5) / 4) };
 
 /** A page, the calls the strip reaches out through, and the globals it reads. */
 function harness({ room = 600, innerHeight = 900, innerWidth = 1600,
-                   stored = {}, media = null, own = false, join = null } = {}) {
+                   stored = {}, media = null, own = false, join = null, fetchJson = null, moveLine = null } = {}) {
   const els = new Map();
   const $ = (id) => {
     if (!els.has(id)) els.set(id, makeEl(id));
@@ -167,10 +166,11 @@ function harness({ room = 600, innerHeight = 900, innerWidth = 1600,
     toggleDonePlay: () => { log.toggled += 1; },
     markClippedNames: () => { log.clipped += 1; },
     loadImage: async (url) => { log.fetched.push(url); return STRIP; },
-    fetchJson: async (url) => { log.fetched.push(url); return WAVE; },
+    fetchJson: async (url) => { log.fetched.push(url); return fetchJson ? fetchJson(url) : WAVE; },
     ownSubtitles: () => own,
     getJoin: () => (typeof join === "function" ? join() : join),
     changeJoinVideo: () => { log.swapped = (log.swapped || 0) + 1; },
+    getMoveLine: () => moveLine,
   });
   return { $, api, log, video, subStyle, box: $("timeline") };
 }
@@ -198,23 +198,15 @@ const LINES = [
 // purpose.
 const ONE_LINE_TRACK = [
   '<div class="tl-inner" style="width:600px">',
-  '    <div class="tl-ruler" style="--tl-step:23.10px"><span style="left:0.0px">00:00</span><span style="left:231.0px">00:03</span><span style="left:462.0px">00:06</span></div>',
-  '    <div class="tl-lanes"><div class="tl-lane tl-lane-video"><div class="tl-vclip" style="left:0;width:462.0px">',
-  '      <div class="tl-vcap"><b>00:06</b></div>',
-  '      ',
-  '      <div class="tl-wave"></div></div></div>',
-  '    <div class="tl-lane tl-lane-org"><button type="button" class="tl-blk tl-org" tabindex="-1"',
-  '    data-start="0" data-end="2"',
-  '    style="left:0.0px;width:154.0px"',
-  '    title="안녕">안녕</button></div>',
-  '    <div class="tl-lane tl-lane-dub"><button type="button" class="tl-blk tl-voice tl-short tl-s1"',
-  '    data-start="0" data-end="2"',
+  '    <div class="tl-ruler" style="--tl-step:15.40px"><span style="left:0.0px">00:00:00</span><span style="left:154.0px">00:00:02</span><span style="left:308.0px">00:00:04</span><span style="left:462.0px">00:00:06</span></div>',
+  '    <div class="tl-lanes"><div class="tl-lane tl-lane-wave"><div class="tl-wave" style="width:462.0px"></div></div><div class="tl-lane tl-lane-spk tl-s1"><button type="button" class="tl-blk tl-voice tl-short tl-s1"',
+  '    data-start="0" data-end="2" data-press="timeline_line"',
   '    style="left:0.0px;width:154.0px"',
   '    title="Hello">Hello<i class="tl-vlen" style="width:60.0%"></i></button></div>',
-  '    <div class="tl-lane tl-lane-caps"><div class="tl-cap" data-idx="0"',
+  '    <div class="tl-lane tl-lane-caps"><div class="tl-cap" data-idx="0" data-press="timeline_subtitle"',
   '      style="left:0.0px;width:154.0px"',
-  '      title="Hello"><span class="tl-hdl l"></span><span',
-  '      class="tl-cap-txt">Hello</span><span class="tl-hdl r"></span></div></div></div>',
+  '      title="Hello"><span class="tl-hdl l" data-press="timeline_subtitle_start"></span><span',
+  '      class="tl-cap-txt">Hello</span><span class="tl-hdl r" data-press="timeline_subtitle_end"></span></div></div></div>',
   '    <div class="tl-playhead" id="timelinePlayhead"><i></i></div>',
   '  </div>',
 ].join("\n");
@@ -231,6 +223,114 @@ test("a finished job's strip is pinned byte for byte", (t) => {
   assert.equal(h.$("timelineTrack").innerHTML, ONE_LINE_TRACK);
 });
 
+// -- the redesign (owner, 2026-11-24): no picture lane, a lane per speaker ---
+
+const SPOKEN = [
+  { ...LINES[0], speaker: "SPEAKER_01" },   // speaks first, so it is Speaker 1
+  { ...LINES[1], speaker: "SPEAKER_00" },
+  { ...LINES[2], speaker: "SPEAKER_01" },
+];
+const lanesOf = (track) => track.split('<div class="tl-lane ').slice(1);
+
+test("a finished job stacks the waveform, a lane per speaker, then the captions", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.api.renderTimeline(SPOKEN, 30);
+  const html = h.box.innerHTML;
+  const track = h.$("timelineTrack").innerHTML;
+
+  const names = ["Audio", "Speaker 1", "Speaker 2", "Captions"].map((n) => html.indexOf(`<span>${n}</span>`));
+  assert.ok(names.every((i) => i > 0), "every lane is named");
+  assert.deepEqual([...names].sort((a, b) => a - b), names);
+  for (const gone of ["<span>Video</span>", "<span>Original</span>", "<span>Translated</span>", "tl-lane-video", "tl-film", "tl-wv"]) {
+    assert.ok(!html.includes(gone), gone);
+  }
+  const lanes = lanesOf(track);
+  assert.equal(lanes.length, 4, "the waveform, two speakers and the captions");
+  assert.ok(lanes[0].startsWith("tl-lane-wave"));
+  assert.ok(lanes[1].startsWith("tl-lane-spk tl-s1"));
+  // The lane's badge is the speaker's number, the script pill's own (owner, 2026-11-25).
+  assert.ok(html.includes('<b class="tl-spk">1</b><span>Speaker 1</span>') && html.includes('<b class="tl-spk">2</b><span>Speaker 2</span>'));
+  assert.equal((lanes[1].match(/class="tl-blk /g) || []).length, 2, "Speaker 1 says lines 1 and 3");
+  assert.ok(lanes[1].includes('data-start="5"') && lanes[1].includes(">Hello<"), "the translated words, nothing of the original");
+  assert.ok(!lanes[1].includes("안녕"));
+  assert.ok(lanes[2].startsWith("tl-lane-spk tl-s2") && lanes[2].includes('data-start="2"'));
+  assert.ok(lanes[3].startsWith("tl-lane-caps"));
+});
+
+test("lines no speaker was found for are all Speaker 1's", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.api.renderTimeline(LINES, 30);
+  const lanes = lanesOf(h.$("timelineTrack").innerHTML);
+  assert.equal(lanes.length, 3);
+  assert.equal((lanes[1].match(/class="tl-blk /g) || []).length, 3);
+  assert.ok(h.box.innerHTML.includes("<span>Speaker 1</span>"));
+});
+
+test("the waveform lane draws the sound the player is on, fetched once", async (t) => {
+  const h = harness({ media: { kind: "dubbed", id: "j 1", name: "cat-talk.mp4" } });
+  t.after(h.log.restore);
+  h.api.renderTimeline(SPOKEN, 10);
+  assert.deepEqual(h.log.fetched, ["/api/media/dubbed/j%201/waveform"]);
+  await settle();
+  const lanes = lanesOf(h.$("timelineTrack").innerHTML);
+  assert.ok(lanes[0].includes('<div class="tl-wave" style="width:770.0px"><i data-wave="0" style="left:0.0px;width:770.0px"><svg viewBox="0 0 250 100"'));
+  assert.ok(!lanes[1].includes("<svg"), "the speakers' lanes are words, no waves");
+  h.api.redraw();
+  assert.equal(h.log.fetched.length, 1, "asked once");
+});
+
+// M2 (2026-11-25): a stopped job has no sound to draw yet; it is asked for
+// again once the job has finished.
+test("a waveform that could not be fetched is asked for again at the next draw", async (t) => {
+  let ready = false;
+  const h = harness({ media: { kind: "dubbed", id: "j1", name: "a.mp4" },
+    fetchJson: async () => { if (!ready) throw new Error("404"); return WAVE; } });
+  t.after(h.log.restore);
+  h.api.renderTimeline(SPOKEN, 10);
+  await settle();
+  assert.ok(!lanesOf(h.$("timelineTrack").innerHTML)[0].includes("<svg"));
+  ready = true;
+  h.api.redraw();
+  assert.equal(h.log.fetched.length, 2, "asked again");
+  await settle();
+  assert.ok(lanesOf(h.$("timelineTrack").innerHTML)[0].includes("<svg"));
+});
+
+test("a job made from the person's own subtitles shows its waveform and the captions", async (t) => {
+  const h = harness({ own: true, media: { kind: "job", id: "j1", name: "a.mp4" } });
+  t.after(h.log.restore);
+  h.api.renderTimeline(LINES, 10);
+  await settle();
+  const html = h.box.innerHTML;
+  assert.ok(html.indexOf("<span>Audio</span>") > 0 && html.indexOf("<span>Audio</span>") < html.indexOf("<span>Captions</span>"));
+  const lanes = lanesOf(h.$("timelineTrack").innerHTML);
+  assert.equal(lanes.length, 2);
+  assert.ok(lanes[0].startsWith("tl-lane-wave") && lanes[0].includes('<svg viewBox="0 0 250 100"'));
+});
+
+test("the line being spoken is scrolled into view when its speaker's lane is below or above the view", () => {
+  const view = { top: 100, bottom: 250 };
+  assert.equal(laneScrollTop({ top: 300, bottom: 330 }, view, 0), 80, "below: down just far enough");
+  assert.equal(laneScrollTop({ top: 50, bottom: 80 }, view, 120), 70, "above: up just far enough");
+  assert.equal(laneScrollTop({ top: 120, bottom: 150 }, view, 40), null, "in view: left alone");
+});
+
+test("the ruler writes hours, minutes and seconds, and the clock says where the playhead is to a tenth", (t) => {
+  assert.equal(fmtRuler(3), "00:00:03");
+  assert.equal(fmtRuler(754), "00:12:34");
+  assert.equal(fmtRuler(3723), "01:02:03");
+  assert.equal(fmtTimecode(25.43), "00:00:25.4");
+  assert.equal(fmtTimecode(3723.96), "01:02:04.0");
+
+  const h = harness();
+  t.after(h.log.restore);
+  h.video.currentTime = 25.43;
+  h.api.renderTimeline(LINES, 30);
+  assert.ok(h.box.innerHTML.includes('<span class="tl-clock" id="timelineClock">00:00:25.4</span>'));
+});
+
 test("the toolbar carries the legend, the clock, fit, zoom and the fold; the names carry an icon each", (t) => {
   const h = harness();
   t.after(h.log.restore);
@@ -242,15 +342,15 @@ test("the toolbar carries the legend, the clock, fit, zoom and the fold; the nam
   assert.ok(html.includes('<span><i class="tl-sw-over"></i>Over time</span>'));
   assert.ok(html.indexOf('<span><i class="tl-sw-short"></i>Much shorter</span>')
     > html.indexOf('<span><i class="tl-sw-over"></i>Over time</span>'), "and after it, Much shorter");
-  assert.ok(html.includes('<span class="tl-clock" id="timelineClock">00:00:00.0 / 00:00:30.0</span>'));
+  assert.ok(html.includes('<span class="tl-clock" id="timelineClock">00:00:00.0</span>'));
   for (const id of ["tlZoomFit", "tlZoomOut", "tlZoomLevel", "tlZoomIn", "timelineFold", "tlSubEye"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
   assert.ok(html.indexOf('id="tlZoomFit"') < html.indexOf('id="tlZoomOut"'), "fit, zoom out, slider, zoom in");
   assert.ok(html.indexOf('id="tlZoomLevel"') < html.indexOf('id="tlZoomIn"'));
   assert.ok(!html.includes('id="tlSplit"'), "a finished job has no cut tools");
-  // The four lanes, in the mockup's order: Video, Original, Translated, Captions.
-  const names = ["Video", "Original", "Translated", "Captions"].map((n) => html.indexOf(`<span>${n}</span>`));
+  // The lanes: one per speaker, then Captions.
+  const names = ["Speaker 1", "Captions"].map((n) => html.indexOf(`<span>${n}</span>`));
   assert.ok(names.every((i) => i > 0), "every lane is named");
   assert.deepEqual([...names].sort((a, b) => a - b), names);
   assert.equal(h.box.classes.has("tl-draftmode"), false);
@@ -276,11 +376,9 @@ test("three lines land where their seconds are, and a long voice runs red past i
   assert.ok(track.includes('<button type="button" class="tl-blk tl-voice tl-novoice tl-s1"\n' +
                            '    data-start="5" data-end="6"'));
   assert.ok(track.includes('title="Third">Third</button>'));
-  assert.equal((track.match(/class="tl-blk tl-org"/g) || []).length, 3,
-    "the original line is drawn under every one of them");
-  assert.equal((track.match(/tabindex="-1"/g) || []).length, 3, "only the Translated blocks are tab stops");
+  assert.equal((track.match(/tabindex="-1"/g) || []).length, 0, "every line's block is a tab stop, one per line");
   // The subtitle lane draws one block per line, over the same seconds.
-  assert.ok(track.includes('<div class="tl-cap" data-idx="2"\n' +
+  assert.ok(track.includes('<div class="tl-cap" data-idx="2" data-press="timeline_subtitle"\n' +
                            '      style="left:385.0px;width:77.0px"'));
 });
 
@@ -291,8 +389,8 @@ test("a voice much shorter than its slot is orange, as in the table, its foot as
     audio_sec: sec, text: `L${line}`, source: "원문", fits: true });
 
   h.api.renderTimeline([
-    voice(1, 0, 3.0, 1.6),     // 1.4 short: more than a second
-    voice(2, 3, 4.0, 3.1),     // 0.9 short: more than a fifth of the slot
+    voice(1, 0, 3.0, 1.6),     // 1.4 short
+    voice(2, 3, 4.0, 3.1),     // 0.9 short
     voice(3, 7, 4.7, 4.4),     // 0.3 short: fits
     voice(4, 12, 1.9, 2.5),    // 0.6 over
   ], 30);
@@ -324,19 +422,22 @@ test("each speaker wears a colour on the top edge of their lines", (t) => {
   const many = Array.from({ length: 7 }, (_, i) => ({ ...LINES[0], line: i + 1, start: i * 2, end: i * 2 + 2, speaker: `S${i}` }));
   h.api.renderTimeline(many, 30);
   const again = h.$("timelineTrack").innerHTML;
-  assert.equal((again.match(/tl-s1"/g) || []).length, 2);
+  assert.equal((again.match(/tl-voice tl-s1"/g) || []).length, 2);
   assert.ok(again.includes("tl-s6"));
 });
 
-test("the ruler labels every 3 seconds at zoom 1 and thins out as the strip shrinks", (t) => {
+// A label wherever there is 120px for one (owner, 2026-11-26: zoomed in, the
+// ruler has to say finer times, and it stood at every 2 seconds with room to
+// spare): every 2 seconds at zoom 1, every second from about 1.6 times, and
+// then half seconds and fifths, written to the tenth.
+test("the ruler labels every 2 seconds at zoom 1, finer as the strip is zoomed in, and thins out as it shrinks", (t) => {
   assert.equal(TL_PPS, 77);
   assert.equal(TL_LABEL_PX, 58, "the trim bar's ruler is ruled by the same number");
-  assert.equal(labelEvery(77), 3);
-  assert.equal(labelEvery(77 * 8), 1);
-  assert.equal(labelEvery(10), 30);
-  assert.equal(fmtRuler(3), "00:03");
-  assert.equal(fmtRuler(754), "12:34");
-  assert.equal(fmtRuler(3723), "1:02:03");
+  assert.equal(labelEvery(77), 2);
+  assert.equal(labelEvery(120), 1);
+  assert.equal(labelEvery(240), 0.5);
+  assert.equal(labelEvery(77 * 8), 0.2);
+  assert.equal(labelEvery(10), 15);
 
   const h = harness({ room: 200 });
   t.after(h.log.restore);
@@ -346,10 +447,15 @@ test("the ruler labels every 3 seconds at zoom 1 and thins out as the strip shri
   h.box.fire("click", evt({ "#tlZoomFit": {} }));
   const track = h.$("timelineTrack").innerHTML;
   assert.match(track, /class="tl-inner" style="width:200px"/);
-  assert.ok(track.includes('style="left:0.0px;width:8.0px"\n    title="안녕"'));
-  assert.equal(labelEvery(4), 60, "a label every minute at 4px a second");
-  assert.ok(track.includes('<span style="left:0.0px">00:00</span>'));
-  assert.ok(track.includes("--tl-step:24.00px"), "and ten small ticks between two");
+  assert.ok(track.includes('style="left:0.0px;width:8.0px"\n    title="Hello"'));
+  assert.equal(labelEvery(4), 30, "a label every half minute at 4px a second");
+  assert.ok(track.includes('<span style="left:0.0px">00:00:00</span>'));
+  assert.ok(track.includes("--tl-step:12.00px"), "and ten small ticks between two");
+  // Zoomed all the way in, 616px a second: a label every fifth of a second, to the tenth.
+  for (let i = 0; i < 20; i++) h.box.fire("click", evt({ "#tlZoomIn": {} }));   // from 4px a second up to the ceiling
+  const close = h.$("timelineTrack").innerHTML;
+  assert.ok(close.includes('<span style="left:0.0px">00:00:00.0</span><span style="left:123.2px">00:00:00.2</span><span style="left:246.4px">00:00:00.4</span>'));
+  assert.ok(close.includes('<span style="left:616.0px">00:00:01.0</span>'), "no drift from adding fifths up");
 });
 
 test("a line too short to draw is still wide enough to see and to grab", (t) => {
@@ -363,7 +469,7 @@ test("a line too short to draw is still wide enough to see and to grab", (t) => 
   // Two hundredths of a second is 1.5px at this scale. A block is never thinner
   // than 3, and a subtitle block -- which has two handles to take hold of --
   // never thinner than 8.
-  assert.equal((track.match(/width:3\.0px/g) || []).length, 2, "original and translated");
+  assert.equal((track.match(/width:3\.0px/g) || []).length, 1, "the line's block");
   assert.ok(track.includes('style="left:0.0px;width:8.0px"'));
 });
 
@@ -441,68 +547,42 @@ test("the strip is drawn again when the video's real length arrives, and wears t
   const h = harness();
   t.after(h.log.restore);
   h.api.renderTimeline(LINES, 6);
-  assert.ok(h.$("timelineTrack").innerHTML.includes("<b>00:06</b>"));
+  assert.ok(!h.$("timelineTrack").innerHTML.includes(">00:00:30<"));
 
   h.api.paintTimeline(1.5, 30, "00:00:01.5 / 00:00:30.0");
 
-  assert.equal(h.$("timelineClock").textContent, "00:00:01.5 / 00:00:30.0");
-  assert.ok(h.$("timelineTrack").innerHTML.includes("<b>00:30</b>"), "redrawn to 30 seconds");
+  assert.equal(h.$("timelineClock").textContent, "00:00:01.5");
+  assert.ok(h.$("timelineTrack").innerHTML.includes(">00:00:30<"), "redrawn to 30 seconds");
   assert.equal(h.$("timelinePlayhead").style.left, "115.5px", "1.5s at 77px a second");
 
   // Nothing to paint on an empty strip.
   h.api.renderTimeline([], 0);
   h.api.paintTimeline(2, 30, "later");
-  assert.equal(h.$("timelineClock").textContent, "00:00:01.5 / 00:00:30.0");
+  assert.equal(h.$("timelineClock").textContent, "00:00:01.5");
 });
 
 // -- the video lane's pictures -------------------------------------------------
 
-test("the video lane shows the file's name, then its film strip and waveform once they arrive", async (t) => {
-  const h = harness({ media: { kind: "job", id: "j 1", name: "cat-talk.mp4" } });
-  t.after(h.log.restore);
-  h.api.renderTimeline(LINES, 10);
-  let track = h.$("timelineTrack").innerHTML;
-  // Until they arrive: the plain clip colour, the name and the length.
-  assert.ok(track.includes('<div class="tl-vcap">cat-talk.mp4<b>00:10</b></div>'));
-  assert.ok(track.includes('<div class="tl-film"></div>'));
-  assert.ok(track.includes('<div class="tl-wave"></div>'));
-  assert.deepEqual(h.log.fetched, ["/api/media/job/j%201/filmstrip", "/api/media/job/j%201/waveform"]);
-
-  await settle();
-  track = h.$("timelineTrack").innerHTML;
-  // Twelve 69px frames for 770px of video: a frame box every 69px.
-  assert.ok(track.includes("--strip:url('/api/media/job/j%201/filmstrip');--strip-w:828.0px"));
-  assert.equal((track.match(/<i style="left:/g) || []).length, 12);
-  assert.ok(track.includes('<i style="left:69.0px;width:69.0px;background-position:-69.0px 0"></i>'));
-  // One bar per waveform value: 250 for ten seconds.
-  assert.ok(track.includes('<svg viewBox="0 0 250 100" preserveAspectRatio="none"'));
-  assert.equal((track.match(/h0\.6V100z/g) || []).length, 250);
-  // Asked once, whatever is drawn after.
-  h.api.redraw();
-  assert.equal(h.log.fetched.length, 2);
-});
-
 // An audio project (ui/src/mediaKind.mjs) has sound and no frames.
-test("an audio project's first lane is named Audio and shows the waveform alone, with no film strip asked for", async (t) => {
+test("an audio project's strip is a dubbing's: the Audio lane with its waveform, and no film strip asked for", async (t) => {
   const h = harness({ media: { kind: "job", id: "j1", name: "talk.wav", media: "audio" } });
   t.after(h.log.restore);
   h.api.renderTimeline(LINES, 10);
   const names = h.box.innerHTML;
-  assert.ok(names.includes('<div class="tl-name tl-name-video">'), "the same lane, in the same place");
+  assert.ok(names.includes('<div class="tl-name tl-name-wave">'));
   assert.ok(names.includes("<span>Audio</span>") && !names.includes("<span>Video</span>"));
   // The lanes under it are a dubbing's as ever.
-  assert.ok(names.includes("<span>Original</span>") && names.includes("<span>Translated</span>") && names.includes("<span>Captions</span>"));
+  assert.ok(names.includes("<span>Speaker 1</span>") && names.includes("<span>Captions</span>"));
   assert.deepEqual(h.log.fetched, ["/api/media/job/j1/waveform"]);
   await settle();
   const track = h.$("timelineTrack").innerHTML;
-  assert.ok(track.includes('<div class="tl-vcap">talk.wav<b>00:10</b></div>'));
   assert.ok(!track.includes("tl-film") && !track.includes("filmstrip"));
-  assert.ok(track.includes('<div class="tl-wave"><svg viewBox="0 0 250 100" preserveAspectRatio="none"'));
+  assert.match(track, /<div class="tl-lane tl-lane-wave"><div class="tl-wave" style="width:770\.0px"><i data-wave="0"[^>]*><svg viewBox="0 0 250 100" preserveAspectRatio="none"/);
   assert.ok(track.includes('class="tl-lane tl-lane-caps"'), "the subtitle lane stays");
   assert.deepEqual(h.log.fetched, ["/api/media/job/j1/waveform"]);
 });
 
-test("an audio draft's lane is named Audio too, and its clips are waveform alone", async (t) => {
+test("an audio draft's lane is named Audio, its clips are waveform alone, and no strip asks for its frames", async (t) => {
   clearDraft();
   const h = harness({ room: 850 });
   t.after(h.log.restore);
@@ -515,7 +595,13 @@ test("an audio draft's lane is named Audio too, and its clips are waveform alone
   assert.deepEqual(h.log.fetched, [`/api/media/download/${DRAFT.downloadId}/waveform`]);
   const track = h.$("timelineTrack").innerHTML;
   assert.ok(track.includes('class="tl-vclip tl-cut') && !track.includes("tl-film"));
-  assert.ok(track.includes('<div class="tl-wave"><svg'));
+  assert.ok(track.includes('<div class="tl-wave"><i data-wave="0"'));
+  // The Erase strip draws frames, and sound alone has none to ask for.
+  globalThis.document.body.dataset.screen = "erase";
+  h.api.showErase(AREA);
+  await settle();
+  assert.ok(!h.log.fetched.some((url) => url.includes("filmstrip")));
+  assert.ok(!h.$("timelineTrack").innerHTML.includes("tl-film"));
 });
 
 // -- the toolbar's own controls ---------------------------------------------
@@ -553,6 +639,44 @@ test("zoom steps around the playhead, fits the whole video, and stops at the end
   assert.equal(h.$("tlZoomIn").disabled, true);
 });
 
+// Premiere's Alt and wheel: the strip zooms a little at a time around the
+// pointer, not in the buttons' steps around the playhead (owner, 2026-11-26:
+// "Ctrl and the wheel must zoom freely; see Premiere"). A trackpad's pinch
+// arrives as a wheel with Ctrl held, so it is the same road.
+// Premiere's own key only (owner, 2026-11-26: "if it is Alt, Alt; not both"):
+// Alt (the Mac's Option) with the wheel zooms; Ctrl or Cmd with it does nothing here.
+test("Alt with the wheel zooms freely around the pointer; Ctrl or Cmd with it and the bare wheel do not", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.api.renderTimeline(LINES, 30);
+  const track = h.$("timelineTrack");
+  track.scrollLeft = 100;
+  const zoom = () => h.$("tlZoomLevel").getAttribute("aria-valuetext");
+
+  for (const over of [{}, { ctrlKey: true }, { metaKey: true }]) {
+    const other = evt({}, { ...over, deltaY: -100, clientX: 200 });
+    h.box.fire("wheel", other);
+    assert.equal(zoom(), "×1", JSON.stringify(over));
+    assert.ok(!other.prevented, "left to the page");
+  }
+
+  // One notch in: e^(100/400), about 1.28 times. The moment under the pointer
+  // (300px into the strip, 200px into the view) stays under it.
+  const f = Math.exp(0.25);
+  const inn = evt({}, { altKey: true, deltaY: -100, clientX: 200 });
+  h.box.fire("wheel", inn);
+  assert.ok(inn.prevented, "and the window does not zoom its page");
+  assert.equal(zoom(), "×1.3");
+  assert.ok(Math.abs(track.scrollLeft - (300 * f - 200)) < 0.01, String(track.scrollLeft));
+
+  // Small steps add up, and out again lands where it began.
+  for (let i = 0; i < 10; i++) h.box.fire("wheel", evt({}, { altKey: true, deltaY: 10, clientX: 200 }));
+  assert.equal(zoom(), "×1");
+  assert.ok(Math.abs(track.scrollLeft - 100) < 0.01, String(track.scrollLeft));
+  h.box.fire("wheel", evt({}, { altKey: true, deltaY: 100000, clientX: 200 }));
+  assert.equal(zoom(), "×0.2", "never past Fit");
+});
+
 // Fit used to zoom around the playhead like the other zoom buttons: with the
 // playhead near the end, the strip was left scrolled and the browser clamped it
 // to the 80px tail, so the first seconds and the first line were cut off.
@@ -569,8 +693,8 @@ test("Fit shows the whole video from 00:00, the end inside the room, wherever th
   h.box.fire("click", evt({ "#tlZoomFit": {} }));
   assert.equal(track.scrollLeft, 0, "the strip starts at 00:00");
   assert.match(track.innerHTML, /class="tl-inner" style="width:600px"/, "nothing left to scroll");
-  assert.match(track.innerHTML, /<span style="left:0.0px">00:00<\/span>/);
-  const end = +track.innerHTML.match(/tl-vclip" style="left:0;width:([\d.]+)px/)[1];
+  assert.match(track.innerHTML, /<span style="left:0.0px">00:00:00<\/span>/);
+  const end = +track.innerHTML.match(/<span style="left:([\d.]+)px">00:00:30<\/span>/)[1];
   assert.ok(end <= 600 - 40, `the video's end (${end}px) sits inside the room with a margin`);
 
   // Scrolled by hand afterwards, Fit brings the start back at the same zoom,
@@ -788,7 +912,7 @@ test("on a finished job a press on an empty part of a lane moves the playhead, a
   assert.equal(h.video.currentTime, 0, "nor a subtitle block, whose ends are trimmed");
 });
 
-test("a block plays its own line -- the Original lane in the film as it came in", async (t) => {
+test("a block plays its own line, in the dub", async (t) => {
   const h = harness();
   t.after(h.log.restore);
   h.api.renderTimeline(LINES, 30);
@@ -798,17 +922,12 @@ test("a block plays its own line -- the Original lane in the film as it came in"
 
   h.box.fire("click", evt({ ".tl-blk": bar }));
   await Promise.resolve();
-  assert.deepEqual(h.log.shown, ["dubbed"], "a Translated block is the dub");
+  assert.deepEqual(h.log.shown, ["dubbed"]);
   assert.deepEqual(h.log.played, [["doneVideo", 5, 6]]);
-
-  bar.classes.add("tl-org");
-  h.box.fire("click", evt({ ".tl-blk": bar }));
-  await Promise.resolve();
-  assert.deepEqual(h.log.shown, ["dubbed", "original"]);
 
   // A press on a trim handle is a trim, not a way into the video.
   h.box.fire("click", evt({ ".tl-hdl": {}, ".tl-blk": bar }));
-  assert.equal(h.log.shown.length, 2);
+  assert.equal(h.log.shown.length, 1);
 });
 
 // -- the keyboard ----------------------------------------------------------
@@ -844,6 +963,9 @@ test("the keyboard plays, restarts and zooms -- and only on the finished screen"
   assert.equal(zoom(), "×1.5");
   h.log.fireDoc("keydown", key("0"));
   assert.equal(zoom(), "×0.2", "0 fits the whole video");
+  h.log.fireDoc("keydown", key("+"));
+  h.log.fireDoc("keydown", key("\\"));
+  assert.equal(zoom(), "×0.2", "and so does Premiere's backslash");
 
   // A space in the middle of a sentence stays a space; so does one pressed with
   // a modifier, or while an IME is still settling a syllable.
@@ -912,7 +1034,7 @@ test("before a video is imported, one row says what to do; an imported one is on
   setDraft(DRAFT);
   html = h.box.innerHTML;
   assert.ok(!track().includes("Drop videos"));
-  assert.ok(html.includes('<span>Video</span>'), "the Video lane alone");
+  assert.ok(html.includes('<span>Audio</span>'), "the waveform lane alone");
   assert.ok(!html.includes('<span>Original</span>'));
   // One clip, the whole video: 770px, less the 2px that shows where clips meet.
   assert.ok(h.$("timelineTrack").innerHTML.includes('class="tl-vclip tl-cut" data-i="0"\n      style="left:0.0px;width:768.0px"'));
@@ -932,14 +1054,14 @@ test("an empty new project's player says the clock handed in, not the last draft
   h.api.showDraft();
   // The clock the player last painted (the harness's getClock), on both clocks.
   assert.equal(h.$("videoTime").textContent, "00:00:00.0 / 00:00:30.0");
-  assert.equal(h.$("timelineClock").textContent, "00:00:00.0 / 00:00:30.0");
+  assert.equal(h.$("timelineClock").textContent, "00:00:00.0", "no video, no time");
 });
 
 test("split, select, delete, undo and redo -- and the draft is told every time", async (t) => {
   const h = drafting();
   t.after(h.log.restore);
-  await settle();   // the film strip and waveform of the held video
-  assert.ok(h.log.fetched.includes("/api/media/download/d1/filmstrip"));
+  await settle();   // the waveform of the held video
+  assert.ok(h.log.fetched.includes("/api/media/download/d1/waveform"));
 
   h.video.currentTime = 3.4;
   h.api.paintTimeline(3.4, 10, "clock");
@@ -982,6 +1104,36 @@ test("split, select, delete, undo and redo -- and the draft is told every time",
   h.box.fire("click", evt({ ".tl-cut": { dataset: { i: "0" } } }));
   h.box.fire("click", evt({}));
   assert.ok(!h.$("timelineTrack").innerHTML.includes(" sel"));
+});
+
+// The cut keys are Premiere's (owner, 2026-11-26): Cmd/Ctrl+K is its Add Edit,
+// Q and W its ripple trims of what is before and after the playhead. Cmd/Ctrl+B,
+// the key these tools had first, still splits.
+test("Q deletes what is left of the playhead and W what is right, as Premiere's ripple trims; Cmd/Ctrl+K splits", (t) => {
+  const h = drafting();
+  t.after(h.log.restore);
+  globalThis.document.body.dataset.screen = "new";
+  h.$("timeline").offsetWidth = 1200;
+  h.video.currentTime = 4;
+  h.api.paintTimeline(4, 10, "clock");
+
+  // In a field a q is a q, and with a modifier it is someone else's key.
+  h.log.fireDoc("keydown", key("q", { target: { closest: () => ({}) } }));
+  h.log.fireDoc("keydown", key("q", { metaKey: true }));
+  assert.deepEqual(getDraft().ranges, [[0, 10]]);
+
+  h.log.fireDoc("keydown", key("q"));
+  assert.deepEqual(getDraft().ranges, [[4, 10]]);
+  h.video.currentTime = 8;
+  h.api.paintTimeline(8, 10, "clock");
+  h.log.fireDoc("keydown", key("W"));
+  assert.deepEqual(getDraft().ranges, [[4, 8]], "Caps Lock or not");
+
+  h.video.currentTime = 6;
+  const pressed = key("k", { ctrlKey: true });
+  h.log.fireDoc("keydown", pressed);
+  assert.equal(pressed.prevented, true);
+  assert.equal((h.$("timelineTrack").innerHTML.match(/class="tl-vclip tl-cut/g) || []).length, 2);
 });
 
 test("Cmd/Ctrl+B splits at the playhead too, gated the same as the other cut keys", (t) => {
@@ -1033,14 +1185,36 @@ test("the cut tools and the zoom buttons carry a fast tooltip, not the slow nati
   t.after(h.log.restore);
   const html = h.box.innerHTML;
   assert.ok(!/\btitle="/.test(html.slice(0, html.indexOf("tl-clock"))), "no slow native tooltip on the toolbar");
-  assert.ok(html.includes(`id="tlUndo" type="button" data-tip="Undo" data-tip-key="${modKey()}+Z" aria-label="Undo"`));
-  assert.ok(html.includes(`id="tlSplit" type="button" data-tip="Split at playhead" data-tip-key="${modKey()}+B" aria-label="Split at playhead"`),
-    "the new shortcut shows in the tooltip");
-  assert.ok(html.includes('id="tlDelLeft" type="button" data-tip="Delete left of playhead" aria-label="Delete left of playhead"'),
-    "no shortcut of its own, so no data-tip-key");
-  assert.ok(html.includes('id="tlZoomFit" type="button" data-tip="Fit the whole video" data-tip-key="0" aria-label="Fit the whole video"'));
-  assert.ok(html.includes('id="tlZoomOut" type="button" data-tip="Zoom out" data-tip-key="-" aria-label="Zoom out"'));
-  assert.ok(html.includes('id="tlZoomIn" type="button" data-tip="Zoom in" data-tip-key="+" aria-label="Zoom in"'));
+  // The tip says what the button does. The keys are listed in Settings, not here (owner, 2026-11-30).
+  assert.ok(!html.includes("data-tip-key"));
+  assert.ok(html.includes('id="tlUndo" type="button" data-tip="Undo" aria-label="Undo"'));
+  assert.ok(html.includes('id="tlSplit" type="button" data-tip="Split at playhead" aria-label="Split at playhead"'));
+  assert.ok(html.includes('id="tlDelLeft" type="button" data-tip="Delete left of playhead" aria-label="Delete left of playhead"'));
+  assert.ok(html.includes('id="tlDelRight" type="button" data-tip="Delete right of playhead" aria-label="Delete right of playhead"'));
+  assert.ok(html.includes('id="tlZoomFit" type="button" data-tip="Fit the whole video" aria-label="Fit the whole video"'));
+  assert.ok(html.includes('id="tlZoomOut" type="button" data-tip="Zoom out" aria-label="Zoom out"'));
+  assert.ok(html.includes('id="tlZoomIn" type="button" data-tip="Zoom in" aria-label="Zoom in"'));
+});
+
+// D73: a Korean input source sends the jamo on the key, not the letter.
+test("the cut keys work under a Korean input source, by the key's place", (t) => {
+  const h = drafting();
+  t.after(h.log.restore);
+  globalThis.document.body.dataset.screen = "new";
+  h.$("timeline").offsetWidth = 1200;
+  const cuts = () => (h.$("timelineTrack").innerHTML.match(/class="tl-vclip tl-cut/g) || []).length;
+  h.video.currentTime = 4;
+  h.api.paintTimeline(4, 10, "clock");
+  const before = cuts();
+  h.log.fireDoc("keydown", key("ㅏ", { metaKey: true, code: "KeyK" }));
+  assert.equal(cuts(), before + 1, "Cmd+K cuts when the key comes as ㅏ");
+  h.log.fireDoc("keydown", key("ㅋ", { metaKey: true, code: "KeyZ" }));
+  assert.equal(cuts(), before, "Cmd+Z undoes when the key comes as ㅋ");
+  h.log.fireDoc("keydown", key("ㅂ", { code: "KeyQ" }));
+  assert.deepEqual(getDraft().ranges, [[4, 10]], "Q drops what is left of the playhead when the key comes as ㅂ");
+  // A letter of another alphabet that is not on a letter key stays what it is.
+  h.log.fireDoc("keydown", key("ㅈ", { code: "" }));
+  assert.deepEqual(getDraft().ranges, [[4, 10]]);
 });
 
 test("delete left and right trim the clip under the playhead", (t) => {
@@ -1074,7 +1248,7 @@ test("a draft plays its kept parts only, and the clocks count kept time", (t) =>
   // The playhead and both clocks: 8.4s of the video is 5.0s kept, of 6.6.
   h.api.paintTimeline(8.4, 10, "00:00:08.4 / 00:00:10.0");
   assert.equal(h.$("timelinePlayhead").style.left, "385.0px");
-  assert.equal(h.$("timelineClock").textContent, "00:00:05.0 / 00:00:06.6");
+  assert.equal(h.$("timelineClock").textContent, "00:00:05.0");
   assert.equal(h.$("videoTime").textContent, "00:00:05.0 / 00:00:06.6");
 
   // Playing into the cut-away part jumps over it...
@@ -1139,7 +1313,7 @@ test("a new video starts a fresh list; the draft's own echo keeps a split a spli
 
 const AREA = { strip: "draft", locked: false, lane: { text: "Erase · 00:10", cls: "", pct: 0 } };
 
-test("the Erase tab draws the draft with the same tools, and an Erase lane as long as what is kept", (t) => {
+test("the Erase tab draws the whole video as one strip, edge to edge, and frames the part to erase", (t) => {
   const h = drafting();
   t.after(h.log.restore);
   globalThis.document.body.dataset.screen = "erase";
@@ -1150,9 +1324,11 @@ test("the Erase tab draws the draft with the same tools, and an Erase lane as lo
     assert.ok(html.includes(`id="${id}"`), `${id} is on the Erase tab too`);
   }
   assert.ok(html.includes("<span>Video</span>") && html.includes("<span>Erase</span>"));
-  // One block under the clips, 770px of kept video less the 2px seam.
+  assert.ok(!html.includes("<span>Audio</span>"), "an erase works on the picture, so the lane is the picture");
+  // No zoom to press here: 10s fill the 850px there are, with no tail, less the 2px seam.
   const track = () => h.$("timelineTrack").innerHTML;
-  assert.match(track(), /<div class="tl-lane tl-lane-erase"><div class="et-seg"\n      style="left:0;width:768.0px;--pct:0%">Erase · 00:10<\/div><\/div>/);
+  assert.match(track(), /<div class="tl-inner" style="width:850px">/);
+  assert.match(track(), /<div class="tl-lane tl-lane-erase"><div class="et-seg"\n      style="left:0.0px;width:848.0px;--pct:0%"><i class="et-hdl l"><\/i>Erase · 00:10<i class="et-hdl r"><\/i><\/div><\/div>/);
   assert.ok(track().includes('id="timelinePlayhead"'));
 
   // Cut here: the draft is told, as on the Dubbing tab, and Space still plays.
@@ -1161,9 +1337,17 @@ test("the Erase tab draws the draft with the same tools, and an Erase lane as lo
   assert.equal(h.$("tlDelLeft").disabled, false);
   h.box.fire("click", evt({ "#tlDelLeft": {} }));
   assert.deepEqual(getDraft().ranges, [[4, 10]]);
+  // The strip is still the whole video, one clip; the block frames 4s to 10s of it.
+  assert.equal((track().match(/tl-vclip/g) || []).length, 1);
+  assert.ok(track().includes('style="left:0.0px;width:848.0px"'));
+  assert.ok(track().includes('style="left:340.0px;width:508.0px;--pct:0%"'));
   h.log.fireDoc("keydown", key(" "));
   assert.equal(h.log.toggled, 1);
   h.log.fireDoc("keydown", key("z", { metaKey: true }));
+  assert.deepEqual(getDraft().ranges, [[0, 10]]);
+  // One stretch only (owner, 2026-11-27): nothing splits it here, not the tool, not its key.
+  h.box.fire("click", evt({ "#tlSplit": {} }));
+  h.log.fireDoc("keydown", key("k", { metaKey: true }));
   assert.deepEqual(getDraft().ranges, [[0, 10]]);
 
   // The lane's words change as the erase counts up: the track alone is redrawn.
@@ -1197,7 +1381,7 @@ test("while an erase runs the cuts are locked, but the playhead and playback are
   assert.deepEqual(getDraft().ranges, [[0, 10]]);
   // The playhead: a press on the ruler still goes there, and Space still plays.
   h.box.qs1[".tl-inner"] = { getBoundingClientRect: () => ({ left: 0 }) };
-  h.box.fire("pointerdown", evt({ ".tl-ruler": {} }, { clientX: 154 }));
+  h.box.fire("pointerdown", evt({ ".tl-ruler": {} }, { clientX: 170 }));   // 10s across 850px
   assert.ok(Math.abs(h.video.currentTime - 2) < 1e-9);
   h.log.fireDoc("keydown", key(" "));
   assert.equal(h.log.toggled, 1);
@@ -1241,10 +1425,11 @@ test("an erase job's strip is its own video, and giving the strip back restores 
                     locked: true, lane: { text: "Erased", cls: "ok", pct: 0 } });
   await settle();
   assert.ok(h.log.fetched.includes("/api/media/job/E1/filmstrip"));
+  assert.ok(!h.$("timelineTrack").innerHTML.includes("et-hdl"), "a finished erase has no ends to drag");
   assert.ok(!h.$("timelineTrack").innerHTML.includes("Drop videos"));
-  // Its time is the strip's own: 3s of the video is 3s along.
+  // Its time is the strip's own: 3s of the video is 3s along, 8s filling the 600px there are.
   h.api.paintTimeline(3, 8, "clock");
-  assert.equal(h.$("timelinePlayhead").style.left, `${(3 * TL_PPS).toFixed(1)}px`);
+  assert.equal(h.$("timelinePlayhead").style.left, "225.0px");
   // Leaving the tab: the finished job's lanes, as they were.
   h.api.showErase(null);
   assert.ok(h.box.innerHTML.includes("Voice length"));
@@ -1295,7 +1480,7 @@ test("remembered pane sizes come back, clamped to the window as it stands now", 
   const h = laidOut({
     "persodub.layout.timelineHeight": "300",
     "persodub.layout.sidebarW": "999",     // saved on a much wider window
-    "persodub.layout.videoWidth": "400",
+    "persodub.layout.videoWidth2": "400",
     "persodub.layout.agentWidth": "400",
   });
   t.after(h.log.restore);
@@ -1348,7 +1533,7 @@ test("a grip drag sizes the pane below the line, and remembers what ended up on 
   still.$("gripPanes").fire("pointerdown", evt({}, { clientX: 500 }));
   still.$("gripPanes").fire("pointermove", { clientX: 500 });
   still.$("gripPanes").fire("pointerup", {});
-  assert.equal(still.log.stored.has("persodub.layout.videoWidth"), false);
+  assert.equal(still.log.stored.has("persodub.layout.videoWidth2"), false);
 });
 
 // The owner's complaint (2026-09-30): the Erase tab came up with panels of
@@ -1366,7 +1551,7 @@ test("the Erase tab's and the running video's grips size the same one width", (t
     assert.equal(h.$("doneMain").style["--video-flex"], "0 0 520px", `${grip} starts from its own panel's width`);
     h.$(pane).offsetWidth = 520;
     h.$(grip).fire("pointerup", {});
-    assert.equal(h.log.stored.get("persodub.layout.videoWidth"), "520", "and is remembered under the one key");
+    assert.equal(h.log.stored.get("persodub.layout.videoWidth2"), "520", "and is remembered under the one key");
     for (const id of ["videoPane", "runPane", "erasePane"]) {
       assert.equal(h.$(id).style.flex, undefined, `${id} carries no width of its own`);
     }
@@ -1392,7 +1577,7 @@ test("the grip left of its pane counts the drag the other way round", (t) => {
   h.$("gripPanes").fire("pointerup", {});
 
   // Stacked, a basis would be the video's height: nothing is written.
-  const stacked = laidOut({ "persodub.layout.videoWidth": "400" });
+  const stacked = laidOut({ "persodub.layout.videoWidth2": "400" });
   t.after(stacked.log.restore);
   stacked.$("doneMain").classes.add("stacked");
   stacked.api.fitLayout();
@@ -1458,34 +1643,9 @@ test("a new draft's video starts at zoom 1; a cut on the same video keeps the zo
   assert.equal(zoom(), "×1");
 });
 
-test("a long video's film strip keeps every frame its own size and draws only the part near the view", async (t) => {
-  // 1,000 seconds at zoom 1 is 77,000px: boxes widened to fit a cap of 400
-  // stretched every frame sideways (owner, 2026-10-14). Now a box is always
-  // 69px, and only a screen either side of the view is in the page.
-  const h = harness({ media: { kind: "job", id: "long", name: "long.mp4" } });
-  t.after(h.log.restore);
-  h.api.renderTimeline(LINES, 1000);
-  await settle();
-  let track = h.$("timelineTrack").innerHTML;
-  assert.ok(track.includes("--strip-w:828.0px"), "the strip image at its own size");
-  const boxes = track.match(/<i style="left:[0-9.]+px;width:69\.0px;/g) || [];
-  assert.equal(boxes.length, Math.ceil(1200 / 69), "the view (600px) and the screen after it");
-  assert.ok(!/width:(?!69\.0px)[0-9.]+px;background-position/.test(track), "no box wider than a frame");
-
-  // Scrolled to the middle, the boxes there are drawn and the first ones let go.
-  const el = h.$("timelineTrack");
-  el.scrollLeft = 38500;
-  const film = { dataset: { film: "0" }, innerHTML: "" };
-  el.qs[".tl-film[data-film]"] = [film];
-  h.box.fire("scroll", { target: el });
-  for (const frame of h.log.frames.splice(0)) frame();   // the queued animation frame
-  assert.ok(film.innerHTML.startsWith('<i style="left:37881.0px;width:69.0px;'), film.innerHTML.slice(0, 60));
-  assert.equal((film.innerHTML.match(/<i /g) || []).length, Math.ceil((38500 + 1200) / 69) - Math.floor((38500 - 600) / 69));
-});
-
 // A video with the user's own subtitles (kind "captions") has no voices: the
 // strip is the video and the captions, with no voice lanes and no legend.
-test("a video with its own subtitles shows the video and captions lanes only, and no voice legend", (t) => {
+test("a video with its own subtitles shows the sound and captions lanes only, and no voice legend", (t) => {
   const h = harness({ own: true });
   t.after(h.log.restore);
   h.api.renderTimeline(LINES, 30);
@@ -1494,7 +1654,7 @@ test("a video with its own subtitles shows the video and captions lanes only, an
                       "tl-lane-org", "tl-lane-dub", "tl-voice", "tl-org"]) {
     assert.ok(!html.includes(gone), gone);
   }
-  assert.ok(html.includes("<span>Video</span>") && html.includes("<span>Captions</span>"));
+  assert.ok(html.includes("<span>Audio</span>") && html.includes("<span>Captions</span>"));
   assert.equal((html.match(/class="tl-cap"/g) || []).length, 3, "the three lines on the captions lane");
   assert.ok(html.includes('id="timelineClock"') && html.includes('id="tlSubEye"'));
   // A dubbing's strip is as it was.
@@ -1502,17 +1662,380 @@ test("a video with its own subtitles shows the video and captions lanes only, an
   t.after(d.log.restore);
   d.api.renderTimeline(LINES, 30);
   const dub = d.box.innerHTML + d.$("timelineTrack").innerHTML;
-  for (const kept of ["Voice length", "<span>Original</span>", "<span>Translated</span>", "tl-lane-org", "tl-lane-dub"]) {
+  for (const kept of ["Voice length", "<span>Audio</span>", "<span>Speaker 1</span>", "tl-lane-spk", "tl-voice"]) {
     assert.ok(dub.includes(kept), kept);
   }
+});
+
+// Handed no length (a player that has not read its video's yet), the strip
+// keeps the one it has.
+test("a moment with no length handed in keeps the strip's own length", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.api.renderTimeline(LINES, 300);
+  h.api.paintTimeline(12, 0, "00:00:12.0 / 00:01:00.0");
+  assert.ok(h.$("timelineTrack").innerHTML.includes('style="width:23180px"'), "still 5 minutes at 77px a second");
+  assert.equal(h.$("timelineClock").textContent, "00:00:12.0");
+});
+
+// Owner, 2026-11-25: the dubbing's strip shows the sound as Erase subtitles'
+// does. Bars a value wide read as a wave only from far off (Erase shows the
+// whole video); zoomed in to the lines they were blocks. One outline reads as
+// a wave at any zoom.
+// Owner, 2026-11-27: the wave stands on a middle line, the same above as below,
+// as the dubbing tool beside ours draws it (shape only, colours ours), and
+// silence is a thin line through the middle.
+test("the sound is one filled outline about its middle line, a point a value", () => {
+  const wave = { rate: 2, peaks: [0.5, 1, 0.01, 0.2] };
+  assert.equal(waveSvg(wave, 0, 2),
+    '<svg viewBox="0 0 4 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50L0.5 25.0L1.5 0.0L2.5 49.0L3.5 40.0L4 50L3.5 60.0L2.5 51.0L1.5 100.0L0.5 75.0z"/></svg>');
+  // A piece of it: only its own values, from its own start.
+  assert.equal(waveSvg(wave, 0.5, 1),
+    '<svg viewBox="0 0 1 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50L0.5 0.0L1 50L0.5 100.0z"/></svg>');
+  assert.equal(waveSvg(null, 0, 1), "");
+  assert.equal(waveSvg(wave, 5, 6), "");
+  // Drawn into fewer pixels than it has values: the loudest of each group, a
+  // point a pixel at most.
+  assert.equal(waveSvg(wave, 0, 2, 2),
+    '<svg viewBox="0 0 2 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50L0.5 0.0L1.5 40.0L2 50L1.5 60.0L0.5 100.0z"/></svg>');
+  assert.equal(waveSvg(wave, 0, 2, 4000), waveSvg(wave, 0, 2), "more room than values: every value");
+});
+
+// Zoomed in, Premiere's wave shows more of the sound; this one was the same
+// 25 values a second pulled wide (owner, 2026-11-26). The server answers 200
+// a second now, and the strip draws as many as there are pixels for -- of the
+// part on show and a screen either side, so five minutes zoomed all the way
+// in is still a few thousand points, and a scroll draws the next part.
+test("the wave is drawn finer the closer the zoom, and only where the strip is looked at", async (t) => {
+  const long = { rate: 200, duration: 300, peaks: Array.from({ length: 60000 }, (_, i) => (i % 7) / 6) };
+  const h = harness({ media: { kind: "dubbed", id: "j1", name: "a.mp4" }, fetchJson: async () => long });
+  t.after(h.log.restore);
+  h.api.renderTimeline(SPOKEN, 300);
+  await settle();
+  const wave = () => h.$("timelineTrack").innerHTML.match(/<i data-wave="0" style="([^"]*)"><svg viewBox="0 0 (\d+) 100"/).slice(1);
+  // 77px a second: three screens of 600 are 23.4s, 4676 values, two to a pixel.
+  assert.deepEqual(wave(), ["left:0.0px;width:1800.0px", "2338"]);
+  // All the way in, 616px a second: the same 1800px are 2.9s, and every one of their 585 values.
+  for (let i = 0; i < 6; i++) h.box.fire("click", evt({ "#tlZoomIn": {} }));
+  assert.deepEqual(wave(), ["left:0.0px;width:1800.0px", "585"]);
+
+  // Scrolled eleven screens on: the part there, drawn into the wave that is on the page.
+  const track = h.$("timelineTrack");
+  const el = makeEl("wave");
+  el.dataset.wave = "0";
+  track.qs["i[data-wave]"] = [el];
+  track.scrollLeft = 6700;
+  h.box.fire("scroll", { target: track });
+  h.log.frames.splice(0).forEach((fn) => fn());
+  assert.equal(el.style.left, "6000.0px");
+  assert.equal(el.style.width, "1800.0px");
+  assert.match(el.innerHTML, /^<svg viewBox="0 0 585 100"/);
+  // A scroll inside the same screen draws nothing again.
+  el.innerHTML = "kept";
+  track.scrollLeft = 6900;
+  h.box.fire("scroll", { target: track });
+  h.log.frames.splice(0).forEach((fn) => fn());
+  assert.equal(el.innerHTML, "kept");
+});
+
+// What other subtitle erasers show under the video is its frames (HitPaw's
+// strip, read 2026-11-26): an erase works on the picture, and the frames are
+// how the scene with the subtitles is found. The Dubbing tab keeps the sound
+// (owner, 2026-11-24).
+test("on the Erase tab the clips are the video's frames; before a dub they stay its sound", async (t) => {
+  const h = drafting();
+  t.after(h.log.restore);
+  await settle();
+  assert.ok(h.$("timelineTrack").innerHTML.includes("tl-wave") && !h.$("timelineTrack").innerHTML.includes("tl-film"));
+  globalThis.document.body.dataset.screen = "erase";
+  h.api.showErase(AREA);
+  await settle();
+  const track = h.$("timelineTrack").innerHTML;
+  assert.ok(h.log.fetched.includes("/api/media/download/d1/filmstrip"));
+  // Twelve frames in the strip, each drawn whole at the lane's height: 320 x 180 at 44 tall is 78.2 wide,
+  // one thin line of scenes as HitPaw's is (owner, 2026-11-27).
+  assert.match(track, /<div class="tl-film" data-film="0" style="--strip:url\('\/api\/media\/download\/d1\/filmstrip'\);--strip-w:938\.7px"><i style="left:0\.0px;width:78\.2px;background-position:-0\.0px 0"><\/i><i style="left:78\.2px;width:78\.2px;background-position:-78\.2px 0"><\/i>/);
+  assert.ok(track.includes('<div class="tl-lane tl-lane-video tl-lane-film">'));
+  assert.ok(h.box.innerHTML.includes('<div class="tl-name tl-name-video tl-name-film">'));
+  assert.ok(!track.includes("tl-wave"));
+});
+
+// Owner, 2026-11-27: "let me stretch it too; fixed is awkward".
+test("the line over Erase subtitles' strip drags the strip taller, its film with it, remembered apart from the timeline", async (t) => {
+  const h = drafting();
+  t.after(h.log.restore);
+  await settle();
+  globalThis.document.body.dataset.screen = "erase";
+  t.after(() => { delete globalThis.document.body.dataset.screen; });
+  h.api.showErase(AREA);
+  await settle();
+  h.$("timeline").offsetHeight = 72;
+  const grip = h.$("gripTimeline");
+  grip.fire("pointerdown", evt({}, { clientY: 500 }));
+  grip.fire("pointermove", { clientY: 452 });
+  assert.equal(h.$("timeline").style["--erase-h"], "120px");
+  assert.equal(h.$("timeline").style["--film-h"], "92px");
+  assert.equal(h.$("timeline").style.height, undefined, "the timeline's own height is not this line's here");
+  // 320 x 180 frames at 92 tall are 163.6 wide.
+  assert.ok(h.$("timelineTrack").innerHTML.includes("width:163.6px"));
+  // Never thinner than it starts.
+  grip.fire("pointermove", { clientY: 900 });
+  assert.equal(h.$("timeline").style["--erase-h"], "72px");
+  grip.fire("pointermove", { clientY: 452 });
+  h.$("timeline").offsetHeight = 120;
+  grip.fire("pointerup", {});
+  assert.equal(h.log.stored.get("persodub.layout.eraseStripHeight"), "120");
+  assert.equal(h.log.stored.has("persodub.layout.timelineHeight"), false);
+});
+
+/** Press one end of the Erase lane's block. */
+function grabEraseEnd(h, side, clientX = 100) {
+  const seg = makeEl("seg");
+  const hdl = makeHandle(side);
+  hdl.closest = () => seg;
+  const e = evt({ ".et-hdl": hdl, ".tl-lanes": {} }, { clientX });
+  h.box.fire("pointerdown", e);
+  return { seg, hdl, tip: seg.children[0], e };
+}
+
+// HitPaw and VMEG set when the erase works by the ends of a bar (read
+// 2026-11-26). The strip is the whole video and the bar frames the part to
+// erase: an end pulled in cuts, pulled back out gives back, as far as the video goes.
+test("the Erase lane's ends are dragged to say where the erase starts and stops", (t) => {
+  const h = drafting();
+  t.after(h.log.restore);
+  globalThis.document.body.dataset.screen = "erase";
+  h.api.showErase(AREA);
+  h.video.currentTime = 0;
+
+  let g = grabEraseEnd(h, "l");
+  assert.equal(h.video.currentTime, 0, "a press on an end is not a jump of the playhead");
+  g.hdl.fire("pointermove", { clientX: 270 });        // two seconds in, at 85px a second
+  assert.equal(g.tip.textContent, "2.0s – 10.0s");
+  assert.equal(g.seg.style.left, "170.0px");
+  assert.equal(g.seg.style.width, "678.0px");
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[2, 10]]);
+  assert.equal(g.tip.removed, true);
+
+  // Back out again by one second: what was cut comes back.
+  g = grabEraseEnd(h, "l");
+  g.hdl.fire("pointermove", { clientX: 15 });
+  assert.equal(g.tip.textContent, "1.0s – 10.0s");
+  assert.equal(g.seg.style.left, "85.0px", "the frame's own left edge moves back out over the strip");
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[1, 10]]);
+
+  // The right end, and never past the video's own end or its other end.
+  g = grabEraseEnd(h, "r");
+  g.hdl.fire("pointermove", { clientX: 100 - 255 });
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[1, 7]]);
+  g = grabEraseEnd(h, "r");
+  g.hdl.fire("pointermove", { clientX: 5000 });
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[1, 10]]);
+  g = grabEraseEnd(h, "l");
+  g.hdl.fire("pointermove", { clientX: 5000 });
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[9.8, 10]]);
+
+  // One step of history each, like any cut.
+  h.log.fireDoc("keydown", key("z", { metaKey: true }));
+  assert.deepEqual(getDraft().ranges, [[1, 10]]);
+
+  // A press that goes nowhere changes nothing.
+  g = grabEraseEnd(h, "r");
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[1, 10]]);
+
+  // While an erase runs there are no ends to drag.
+  h.api.showErase({ strip: { media: { kind: "job", id: "E1", name: "x" }, duration: 10 }, locked: true,
+                    lane: { text: "Erasing 35%", cls: "now", pct: 35 } });
+  assert.ok(!h.$("timelineTrack").innerHTML.includes("et-hdl"));
+});
+
+// An end pulled out to the video's end is the video's end, not its length to a tenth: otherwise a video that is
+// 10.016 s long came back as 10.0 s, "cut" a hair, and the erase card stopped saying "Whole video" (checklist E25).
+test("the Erase lane's ends dragged back out to the video's ends give the whole video again", (t) => {
+  const h = drafting();
+  t.after(h.log.restore);
+  setDraft({ ...DRAFT, duration: 10.016 });
+  globalThis.document.body.dataset.screen = "erase";
+  h.api.showErase(AREA);
+  let g = grabEraseEnd(h, "r");
+  g.hdl.fire("pointermove", { clientX: 100 - 255 });
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[0, 7]]);
+  g = grabEraseEnd(h, "r");
+  g.hdl.fire("pointermove", { clientX: 5000 });
+  g.hdl.fire("pointerup", {});
+  assert.deepEqual(getDraft().ranges, [[0, 10.016]]);
+});
+
+// Kapwing, Subtitle Edit and Aegisub move a subtitle by its block (read
+// 2026-11-26). On a video with the person's own subtitles the whole block is
+// dragged to another time, its length kept; a dub's subtitles stay with their
+// voices and keep only their ends.
+test("a burn-in project's subtitle block is dragged whole to another time", (t) => {
+  const h = harness({ own: true });
+  t.after(h.log.restore);
+  h.api.renderTimeline(LINES, 30);
+  const press = (clientX = 100) => {
+    const blk = makeEl("cap");
+    blk.dataset.idx = "1";                               // line 2, 2s – 4s
+    h.box.fire("pointerdown", evt({ ".tl-cap": blk }, { clientX }));
+    return blk;
+  };
+  let blk = press();
+  blk.fire("pointermove", { clientX: 102 });
+  assert.equal(blk.classes.has("trimming"), false, "two pixels is a press, not a drag");
+  blk.fire("pointermove", { clientX: 177 });           // one second later
+  assert.equal(blk.classes.has("trimming"), true);
+  assert.equal(blk.style.left, "231.0px");
+  assert.equal(blk.children[0].textContent, "3.0s – 5.0s");
+  blk.fire("pointerup", {});
+  assert.deepEqual(h.subStyle.cues, { 2: { start: 3, end: 5 } });
+  assert.equal(h.log.saved, 1);
+  assert.equal(h.log.updated, 1);
+  assert.equal(blk.classes.has("trimming"), false);
+
+  // Never before the video starts or past its end, and the length stays.
+  blk = press();
+  blk.fire("pointermove", { clientX: -5000 });
+  blk.fire("pointerup", {});
+  assert.deepEqual(h.subStyle.cues[2], { start: 0, end: 2 });
+  blk = press();
+  blk.fire("pointermove", { clientX: 9000 });
+  blk.fire("pointerup", {});
+  assert.deepEqual(h.subStyle.cues[2], { start: 28, end: 30 });
+
+  // A press alone saves nothing.
+  blk = press();
+  blk.fire("pointerup", {});
+  assert.equal(h.log.saved, 3);
+});
+
+test("a dub's subtitle block is not dragged whole: its subtitles stay with their voices", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.api.renderTimeline(LINES, 30);
+  const blk = makeEl("cap");
+  blk.dataset.idx = "1";
+  h.box.fire("pointerdown", evt({ ".tl-cap": blk }, { clientX: 100 }));
+  assert.equal(blk.listeners.pointermove, undefined);
+  assert.deepEqual(h.subStyle.cues, {});
+});
+
+test("a voice made from text is dragged to its second on the timeline, and the click that ends the drag plays nothing", (t) => {
+  const moved = [];
+  const h = harness({ moveLine: (line, start) => moved.push([line, start]) });
+  t.after(h.log.restore);
+  h.api.renderTimeline(LINES, 30);
+  assert.equal(h.box.classes.has("tl-moves"), true);
+  const pps = 77;   // this harness's scale: 30 s at the usual zoom, as the subtitle's drag above
+  const press = (clientX = 100) => {
+    const blk = makeEl("blk");
+    blk.dataset.start = "2"; blk.dataset.end = "4";        // line 2
+    blk.parentElement = makeEl("lane");
+    h.box.fire("pointerdown", evt({ ".tl-voice": blk }, { clientX }));
+    return blk;
+  };
+  let blk = press();
+  blk.fire("pointermove", { clientX: 102 });
+  blk.fire("pointerup", {});
+  assert.deepEqual(moved, [], "two pixels is a press, not a drag");
+  h.box.fire("click", evt({ ".tl-blk": blk }));
+  assert.equal(h.log.shown.length, 1, "and a press still plays the line");
+
+  blk = press();
+  blk.fire("pointermove", { clientX: 100 + pps });       // one second later
+  assert.equal(blk.classes.has("trimming"), true);
+  assert.equal(blk.style.left, (3 * pps).toFixed(1) + "px");
+  blk.fire("pointerup", {});
+  assert.deepEqual(moved, [[2, { start: 3 }]]);
+  assert.equal(blk.classes.has("applying") && !blk.classes.has("trimming"), true, "greyed until the video is written again");
+  assert.equal(blk.dataset.press, "timeline_voice_move", "the click that ends the drag is recorded as the drag, once");
+  blk.fire("click", {});
+  assert.equal(blk.dataset.press, "timeline_line", "and a press after it is the line's");
+  h.box.fire("click", evt({ ".tl-blk": blk }));
+  assert.equal(h.log.shown.length, 1, "the click that ends a drag is not a press");
+
+  // Never before the video starts, nor past its end.
+  blk = press();
+  blk.fire("pointermove", { clientX: -9000 });
+  blk.fire("pointerup", {});
+  blk = press();
+  blk.fire("pointermove", { clientX: 90000 });
+  blk.fire("pointerup", {});
+  assert.deepEqual(moved.slice(1), [[2, { start: 0 }], [2, { start: 29.9 }]]);
+
+  // By its right edge the block is made longer or shorter, its start where it was: line 2's take
+  // is 3 s, so it is heard for no less than 1.5 s (twice as fast) and no more than 6 s (half).
+  moved.length = 0;
+  const edge = (to) => {
+    const b = makeEl("blk");
+    b.dataset.start = "2"; b.dataset.end = "4";
+    b.parentElement = makeEl("lane");
+    b.rect = { left: 2 * pps, right: 5 * pps };
+    h.box.fire("pointerdown", evt({ ".tl-voice": b }, { clientX: 5 * pps - 2 }));   // two pixels inside its right edge
+    b.fire("pointermove", { clientX: 5 * pps - 2 + to * pps });
+    return b;
+  };
+  blk = edge(1);
+  assert.equal(blk.style.width, (4 * pps).toFixed(1) + "px");
+  assert.equal(blk.style.left, undefined, "its start stays");
+  blk.fire("pointerup", {});
+  blk = edge(-9); blk.fire("pointerup", {});
+  blk = edge(9); blk.fire("pointerup", {});
+  blk = edge(0.05); blk.fire("pointerup", {});   // back at its own pace: nothing to keep
+  assert.deepEqual(moved, [[2, { seconds: 4 }], [2, { seconds: 1.5 }], [2, { seconds: 6 }]]);
+
+  // A block too narrow to have a middle (one past the video's end is 8 px) is moved by its edge too.
+  moved.length = 0;
+  const thin = makeEl("blk");
+  thin.dataset.start = "2"; thin.dataset.end = "4"; thin.parentElement = makeEl("lane");
+  thin.rect = { left: 100, right: 108 };
+  h.box.fire("pointerdown", evt({ ".tl-voice": thin }, { clientX: 106 }));
+  thin.fire("pointermove", { clientX: 106 - pps });
+  thin.fire("pointerup", {});
+  assert.deepEqual(moved, [[2, { start: 1 }]]);
+  // One just wide enough to be paced is still moved by its middle: its pace is the last third (12 px wide and
+  // taken by its middle, a block past the video's end changed pace and stayed where it was; checklist K30, 2026-12-19).
+  moved.length = 0;
+  const narrow = (x) => {
+    const b = makeEl("blk");
+    b.dataset.start = "2"; b.dataset.end = "4"; b.parentElement = makeEl("lane");
+    b.rect = { left: 100, right: 112 };
+    h.box.fire("pointerdown", evt({ ".tl-voice": b }, { clientX: x }));
+    b.fire("pointermove", { clientX: x - pps });
+    b.fire("pointerup", {});
+  };
+  narrow(106);
+  narrow(110);
+  assert.deepEqual(moved, [[2, { start: 1 }], [2, { seconds: 2 }]]);
+  // One at a time: no drag begins while the block before is still being written.
+  h.box.qs1[".tl-voice.applying"] = thin;
+  const second = makeEl("blk");
+  h.box.fire("pointerdown", evt({ ".tl-voice": second }, { clientX: 100 }));
+  assert.equal(second.captured.length, 0);
+
+  // Any other job's blocks stay where they are.
+  const still = harness();
+  t.after(still.log.restore);
+  still.api.renderTimeline(LINES, 30);
+  assert.equal(still.box.classes.has("tl-moves"), false);
+  const fixed = makeEl("blk");
+  still.box.fire("pointerdown", evt({ ".tl-voice": fixed }, { clientX: 100 }));
+  assert.equal(fixed.captured.length, 0);
 });
 
 // -- what every strip without a brought-in video draws, pinned -----------------
 // A video brought into an audio project adds lanes to the same closure that
 // draws a finished video job, a plain audio job, a draft and the Erase strip.
 // Those four are pinned whole -- the head, the names, the track, the playhead
-// and the tools' states -- to what they drew before the brought-in video's
-// lanes were added (timeline.pins.json). WRITE_PINS=1 writes the file afresh
+// and the tools' states -- so the brought-in video's lanes change none of
+// them (timeline.pins.json). WRITE_PINS=1 writes the file afresh
 // from what is drawn now, for a change to one of them that is meant.
 const PINS_FILE = new URL("./timeline.pins.json", import.meta.url);
 const PINS = existsSync(PINS_FILE) ? JSON.parse(readFileSync(PINS_FILE, "utf8")) : {};
@@ -1520,10 +2043,7 @@ const written = {};
 function pinned(name, h) {
   const tools = Object.fromEntries(["tlUndo", "tlRedo", "tlSplit", "tlDelLeft", "tlDelRight", "tlDelete"]
     .map((id) => [id, [h.$(id).disabled, h.$(id).dataset.tip ?? null]]));
-  // The shortcut key's name is the computer's (Cmd or Ctrl): pinned as "Mod",
-  // so the file reads the same wherever the tests run.
-  const anyKey = (html) => html.replaceAll(`${modKey()}+`, "Mod+");
-  const seen = { box: anyKey(h.box.innerHTML), track: anyKey(h.$("timelineTrack").innerHTML),
+  const seen = { box: h.box.innerHTML, track: h.$("timelineTrack").innerHTML,
                  head: h.$("timelinePlayhead").style.left ?? null, clock: h.$("timelineClock").textContent, tools };
   if (process.env.WRITE_PINS) { written[name] = seen; return; }
   assert.deepEqual(seen, PINS[name], name);
@@ -1622,9 +2142,10 @@ test("a brought-in video is a Video lane over the Audio lane, each its kept part
   const h = joining({ ranges: { video: [[0, 4], [6, 10]] } });
   t.after(h.log.restore);
   const html = h.box.innerHTML;
-  const names = ["Video", "Audio", "Original", "Translated", "Captions"].map((n) => html.indexOf(`<span>${n}</span>`));
+  const names = ["Video", "Audio", "Speaker 1", "Captions"].map((n) => html.indexOf(`<span>${n}</span>`));
   assert.ok(names.every((i) => i > 0), "every lane is named");
   assert.deepEqual([...names].sort((a, b) => a - b), names, "Video over Audio, then the lines");
+  assert.ok(!html.includes("tl-name-wave"), "the sound's lane is its clips, not the whole wave beside them");
   assert.ok(html.includes('<div class="tl-name tl-name-join">'));
   assert.ok(html.includes('<button class="tl-swap" id="tlJoinSwap" type="button">Change the video</button>'));
   // The picture's two kept parts, one after the other, a seam between them.
@@ -1633,8 +2154,9 @@ test("a brought-in video is a Video lane over the Audio lane, each its kept part
   assert.ok(track.includes('class="tl-vclip tl-cut tl-jclip" data-lane="video" data-i="0"\n      style="left:0.0px;width:306.0px"'));
   assert.ok(track.includes('class="tl-vclip tl-cut tl-jclip" data-lane="video" data-i="1"\n      style="left:308.0px;width:306.0px"'));
   assert.equal((track.match(/class="tl-seam"/g) || []).length, 1);
-  // The sound: one part, its name and how long it plays.
-  assert.ok(track.includes('class="tl-vclip tl-cut tl-jclip" data-lane="audio" data-i="0"\n      style="left:0.0px;width:614.0px"><div class="tl-vcap">talk.wav<b>00:08</b></div>'));
+  // The sound: one part, drawn as a draft's clip is, in the lane under the picture's.
+  assert.ok(track.includes('</div><div class="tl-lane tl-lane-video"><div class="tl-vclip tl-cut tl-jclip" data-lane="audio" data-i="0"\n      style="left:0.0px;width:614.0px"><div class="tl-wave"></div></div></div>'));
+  assert.ok(!track.includes("tl-lane-wave"));
   assert.match(track, /class="tl-inner" style="width:696px"/, "8 s at 77px, and the tail");
   // The picture's frames come from the brought-in video; the sound's loudness as today.
   assert.ok(h.log.fetched.includes("/api/media/join/j1/filmstrip?v=1"));
@@ -1643,38 +2165,43 @@ test("a brought-in video is a Video lane over the Audio lane, each its kept part
   await settle();
   track = tr(h);
   assert.ok(track.includes("--strip:url('/api/media/join/j1/filmstrip?v=1')"));
-  assert.ok(track.includes('<div class="tl-wave"><svg'));
+  // All 8 s of the sound in its 616px: its 200 values.
+  assert.match(track, /<div class="tl-wave"><i data-wave="0" style="left:0\.0px;width:616\.0px"><svg viewBox="0 0 200 100"/);
   // The lines lie on the sound's time: nothing cut, so where they always were.
-  assert.ok(track.includes('data-start="5" data-end="6"\n    style="left:385.0px;width:77.0px"'));
+  assert.ok(track.includes('data-start="5" data-end="6" data-press="timeline_line"\n    style="left:385.0px;width:77.0px"'));
 });
 
-test("with speed the audio lane and every line are narrower by the speed, and a line keeps its own times", (t) => {
+test("with speed the audio lane and every line are narrower by the speed, and a line keeps its own times", async (t) => {
   const h = joining({ tempo: 2 });
   t.after(h.log.restore);
-  const track = tr(h);
-  assert.ok(track.includes('data-lane="audio" data-i="0"\n      style="left:0.0px;width:306.0px"><div class="tl-vcap">talk.wav<b>00:04</b></div>'));
-  assert.ok(track.includes('class="tl-blk tl-org" tabindex="-1"\n    data-start="5" data-end="6"\n    style="left:192.5px;width:38.5px"'));
-  assert.ok(track.includes('<div class="tl-cap" data-idx="2"\n      style="left:192.5px;width:38.5px"'));
+  let track = tr(h);
+  assert.ok(track.includes('data-lane="audio" data-i="0"\n      style="left:0.0px;width:306.0px"><div class="tl-wave">'));
+  assert.ok(track.includes('class="tl-blk tl-voice tl-novoice tl-s1"\n    data-start="5" data-end="6" data-press="timeline_line"\n    style="left:192.5px;width:38.5px"'));
+  assert.ok(track.includes('<div class="tl-cap" data-idx="2" data-press="timeline_subtitle"\n      style="left:192.5px;width:38.5px"'));
   // Line 2's voice runs a second past its slot: half a second of red at 2x.
   assert.ok(track.includes('<span class="tl-spill" style="left:154.0px;width:38.5px"'));
+  // The wave is the same 8 s of sound, in half the room.
+  await settle();
+  track = tr(h);
+  assert.match(track, /<i data-wave="0" style="left:0\.0px;width:308\.0px"><svg viewBox="0 0 200 100"/);
 });
 
 test("a line whose sound was cut away is not drawn, and one that straddles a cut is clipped to what is kept", (t) => {
   const h = joining({ ranges: { audio: [[0, 1.5], [3, 8]] } });
   t.after(h.log.restore);
   let track = tr(h);
-  assert.ok(track.includes('data-start="0" data-end="2"\n    style="left:0.0px;width:115.5px"'), "line 1 loses its last half second");
-  assert.ok(track.includes('data-start="2" data-end="4"\n    style="left:115.5px;width:77.0px"'), "line 2 its first second");
-  assert.ok(track.includes('data-start="5" data-end="6"\n    style="left:269.5px;width:77.0px"'), "line 3 moves 1.5 s earlier");
+  assert.ok(track.includes('data-start="0" data-end="2" data-press="timeline_line"\n    style="left:0.0px;width:115.5px"'), "line 1 loses its last half second");
+  assert.ok(track.includes('data-start="2" data-end="4" data-press="timeline_line"\n    style="left:115.5px;width:77.0px"'), "line 2 its first second");
+  assert.ok(track.includes('data-start="5" data-end="6" data-press="timeline_line"\n    style="left:269.5px;width:77.0px"'), "line 3 moves 1.5 s earlier");
   // Captions follow the same sound, and are not pulled by their ends here.
-  assert.ok(track.includes('<div class="tl-cap" data-idx="1"\n      style="left:115.5px;width:77.0px"'));
+  assert.ok(track.includes('<div class="tl-cap" data-idx="1" data-press="timeline_subtitle"\n      style="left:115.5px;width:77.0px"'));
   assert.ok(!track.includes("tl-hdl"));
 
   const g = joining({ ranges: { audio: [[0, 1.5], [4.5, 8]] } });
   t.after(g.log.restore);
   track = tr(g);
   assert.ok(!track.includes('data-start="2" data-end="4"'), "line 2 is all cut away");
-  assert.equal((track.match(/class="tl-blk tl-org"/g) || []).length, 2);
+  assert.equal((track.match(/class="tl-blk tl-voice/g) || []).length, 2);
   assert.equal((track.match(/class="tl-cap"/g) || []).length, 2);
 });
 
@@ -1750,6 +2277,16 @@ test("one undo stack over both lanes, and Cmd+Z, Cmd+B and Delete work on the pi
   h.box.fire("click", evt({ ".tl-ruler": {} }));
   assert.ok(!tr(h).includes(" sel"));
   assert.equal(h.$("tlSplit").dataset.tip !== NO_LANE, true);
+  // A draft's other keys reach the picked lane too: Q and W trim to the playhead, Cmd+K splits.
+  h.join.seek(1);
+  h.log.fireDoc("keydown", key("q"));
+  assert.deepEqual(h.join.log.sets.at(-1).audio, [[1, 3]]);
+  h.join.seek(1);
+  h.log.fireDoc("keydown", key("w"));
+  assert.deepEqual(h.join.log.sets.at(-1).audio, [[1, 2]]);
+  h.join.seek(0.5);
+  h.log.fireDoc("keydown", key("k", { metaKey: true }));
+  assert.equal((tr(h).match(/data-lane="audio"/g) || []).length, 2);
 });
 
 // The audio speed: a small button beside the Audio lane's name and the menu
@@ -1760,7 +2297,7 @@ const speedCell = (now) => '<div class="tl-name tl-name-video"><svg/><span>Audio
   + `<button class="tl-spd-btn" id="tlSpeed" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Audio speed ${now}×">${now}×<svg/></button>`
   + '<span class="tl-spd-menu" id="tlSpeedMenu" role="menu" aria-label="Audio speed" hidden>'
   + SPEED_STEPS.map(([x, words], i) => `<button type="button" id="tlSpeed${i}" data-tempo="${x}" role="menuitemradio" aria-checked="${x === now}">${words}<svg/></button>`).join("")
-  + '</span></span></div><div class="tl-name tl-name-org">';
+  + '</span></span></div><div class="tl-name tl-name-spk tl-s1">';
 // The page as the strip's HTML leaves it: the menu shut. Hands back a press
 // on the button, and what is open.
 function speedMenu(h) {
@@ -1780,12 +2317,12 @@ test("Audio speed is a small button beside the Audio lane's name that says the s
   // After the picture's name and its Change the video, in the names.
   assert.ok(html.indexOf('id="tlJoinSwap"') < html.indexOf('id="tlSpeed"'));
   assert.ok(html.indexOf('<div class="tl-names">') < html.indexOf('id="tlJoinSwap"'));
-  // Nothing of the head's switch is left: the tools, then the pill, then the clock.
+  // Nothing of the head's switch is left: the clock, the tools, then the pill.
   const head = html.slice(html.indexOf('<div class="tl-head">'), html.indexOf('<div class="tl-body">'));
   assert.doesNotMatch(head, /tlSpeed|data-tempo|Audio speed/);
   assert.doesNotMatch(html, /tl-speed|export-seg|radiogroup|role="radio"/);
   assert.match(head, /id="tlDelete"[^]*?<\/button><\/span><span class="tl-pill warn" id="tlJoinPill"/);
-  assert.ok(head.indexOf('id="tlJoinPill"') < head.indexOf('id="timelineClock"'));
+  assert.ok(head.indexOf('id="timelineClock"') < head.indexOf('id="tlUndo"'));
 });
 
 test("the speed button opens its menu; a step chosen sets the speed, shuts the menu and takes part in undo", (t) => {
@@ -1915,7 +2452,7 @@ test("the playhead, the ruler and a press on a lane read joined time, and the pl
   h.video.currentTime = 7;
   h.api.paintTimeline(7, 8, "00:00:02.0 / 00:00:10.0");
   assert.equal(h.$("timelinePlayhead").style.left, "154.0px");
-  assert.equal(h.$("timelineClock").textContent, "00:00:02.0 / 00:00:10.0");
+  assert.equal(h.$("timelineClock").textContent, "00:00:02.0", "and so is the strip's clock");
   // A press on a lane's empty stretch goes there too.
   h.box.fire("pointerdown", evt({ ".tl-lanes": {} }, { clientX: 231 }));
   assert.equal(h.join.log.seeks.at(-1), 3);
@@ -1978,7 +2515,7 @@ test("a video that comes in or is changed is shown whole from 00:00, and a cut o
   h.api.attach();
   h.api.renderTimeline(LINES, 8);
   const track = h.$("timelineTrack");
-  assert.ok(track.innerHTML.includes('<div class="tl-vclip" style="left:0;width:616.0px">'), "the audio project at the usual scale");
+  assert.ok(track.innerHTML.includes('<div class="tl-lane tl-lane-wave"><div class="tl-wave" style="width:616.0px">'), "the audio project at the usual scale");
   h.box.fire("click", evt({ "#tlZoomIn": {} }));
   track.scrollLeft = 90;
   h.box.fire("scroll", { target: track });

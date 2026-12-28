@@ -13,6 +13,7 @@
 // the dub-progress poll).
 import { gb, modelStatusLine, dubStartDialog, overallProgress, downloadStopped, allReady, groupModels } from "./modelsUi.mjs";
 import { t } from "./i18n.mjs";
+import { record as recordStep } from "./events.mjs";
 
 /** The desktop app's "Connection problem, retrying (2/3)" (or "Folder is
  * blocked, retrying (2/3)") in the page's language. The shell sends it in
@@ -39,7 +40,7 @@ export function retryLine(detail) {
  *        does not have to guess which member has a caller off the page.
  */
 export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = () => {}, onRowsChanged, shell = null, keepPolling = () => false, ramOk = () => true,
-                              askToDelete = async () => false }) {
+                              askToDelete = async () => false, record = recordStep }) {
   // Every element this file names is required markup (index.html always has
   // it), so nothing here null-checks what $ returns -- same as
   // ui/src/settingsDialog.mjs. A missing id is a broken page, and a crash on
@@ -64,8 +65,8 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
   // 2026-10-22, 1-2 가). Read when asked, in the language of the moment.
   const BASE_PROGRAMS = {
     engine: () => ({ title: t("Delete Python + PyTorch?"),
-                     line: t("Without it, local models cannot separate audio, transcribe or make voices.") }),
-    "ollama-runtime": () => ({ title: t("Delete Ollama?"), line: t("Without it, local models cannot translate.") }),
+                     line: t("Without it, Free (on your PC) cannot separate the background, transcribe or make voices.") }),
+    "ollama-runtime": () => ({ title: t("Delete Ollama?"), line: t("Without it, Free (on your PC) cannot translate.") }),
   };
 
   // Any other Remove takes two presses: the first turns the button into the
@@ -235,6 +236,19 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
   }
 
   function anyDownloading() { return modelRows.some((m) => m.state === "downloading"); }
+  // The model downloads started from this page, each until it ends (2026-12-09): the end is a row's state at a later
+  // poll. `true` once the row was seen on its way, so a row still "paused" from an earlier try is not read as this one failing.
+  const downloadsHere = new Map();
+  function noteDownloads() {
+    for (const [id, seen] of [...downloadsHere]) {
+      const state = (modelRows.find((m) => m.id === id) || {}).state;
+      if (state === "downloading") downloadsHere.set(id, true);
+      const outcome = state === "ready" ? "done" : state === "paused" && seen ? "failed" : null;
+      if (!outcome) continue;
+      downloadsHere.delete(id);
+      record("model_download", { model: id, outcome });
+    }
+  }
   // Polls while anything is on its way, while a dub waits on downloads, and
   // while the page says so (Settings open: its rows went stale on screen
   // while a model finished behind them, Windows 2026-09-07). A paint that
@@ -245,6 +259,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     const tick = async () => {
       try {
         await fetchModels();
+        noteDownloads();
         repaint();
       } catch (e) {
         console.error("models poll:", e);
@@ -266,6 +281,10 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
         // desktop app's to install) is said here.
         const body = await r.json().catch(() => null);
         showPackError(`${(row && row.name) || id}: ${t(String((body && body.detail) || t("The download could not start.")))}`);
+        record("model_download", { model: id, outcome: "not_started" });
+      } else {
+        downloadsHere.set(id, false);
+        record("model_download", { model: id, outcome: "started" });
       }
     } catch { /* poll shows it */ }
     startPolling();
@@ -290,6 +309,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
   async function cancelModel(id) {
     const row = modelRow(id);
     if (row && row.role === "pack") { await cancelPack(id); return; }
+    if (downloadsHere.delete(id)) record("model_download", { model: id, outcome: "cancelled" });
     try { await fetch(`/api/models/${id}/cancel`, { method: "POST" }); } catch { /* poll shows it */ }
     startPolling();
   }
@@ -373,6 +393,11 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn btn-outline model-btn";
+        // Which model and what the press does, in its name: every row's was model_btn (G39, 2026-11-29).
+        const verb = (packBusy && packBusy.id === m.id) || m.state === "downloading" ? "cancel"
+          : (packFailed && packFailed.id === m.id) || m.state === "paused" ? "resume"
+          : m.state === "ready" ? "remove" : "download";
+        btn.dataset.press = `model_${verb}_${m.id}`;
         if (m.comes_with) {
           // Part of a pack (Demucs, in Python + PyTorch): listed with its
           // stage, with nothing of its own to download or remove.

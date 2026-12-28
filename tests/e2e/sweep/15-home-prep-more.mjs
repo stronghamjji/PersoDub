@@ -1,17 +1,17 @@
 // More of Home and the Before dubbing screen, the rows of the coverage list
-// the home and prep areas leave open: the two GitHub buttons and Send
-// feedback (window.open stood in for, so no browser opens), the sidebar's
-// tools, the Erase card, a card renamed and named back, the Dub Agent card's
+// the home and prep areas leave open: the left menu's
+// pages, the Erase page, a card renamed and named back, the Dub Agent's
 // chips, the way back to the last project, a video dropped on the timeline,
 // High quality, the download lines under the stage fields, the download
 // dialog's buttons, split / delete / redo, the raw log and the original video
-// while a dub runs, the result card, Settings' Discard question and the Dub
+// while a dub runs, Settings' Discard question and the Dub
 // Agent's model picker. Every dub started here runs on this computer and is
 // stopped at once; every pick is put back; only what this run made, named
 // e2e-dub-home2-*, is deleted at the end.
 import { copyFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { shown, pressable, isOpen, isClosed, onHome, textOf, sleep, Skip } from "../lib/cdp.mjs";
+import { dubFromHome, eraseFromHome, openHomePage, openAdvanced, closeHomeAgent } from "../lib/home.mjs";
 
 export const area = "home2";
 
@@ -21,7 +21,7 @@ const AGENT_KEY = "persodub.assistantChoice";
 async function toHome(app) {
   const dialog = await app.js(`document.querySelector(".modal-overlay.open")?.id || ""`);
   if (dialog) throw new Error(`#${dialog} is open; the step starts with no dialog in the way`);
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
 }
 
@@ -78,9 +78,10 @@ const card = () => ({ name: (document.querySelector("#draftPartCard .vc-name")?.
                       src: document.querySelector("#doneVideo").getAttribute("src") || "" });
 
 // The prep screen with this run's copy of the video on it: the one already
-// up, or a new project from Home's Dubbing card.
+// up, or a new project from Home's Dubbing page. Its Advanced options open,
+// which the stage lists and the models rows are in.
 async function ensurePrep(app, ctx) {
-  if (await app.inPage(onPrep)) return "kept";
+  if (await app.inPage(onPrep)) { await openAdvanced(app); return "kept"; }
   if (!("h2Choices" in ctx.state)) ctx.state.h2Choices = await app.js(`localStorage.getItem(${JSON.stringify(CHOICES_KEY)})`);
   if (!ctx.state.h2Video) {
     ctx.state.h2File = `e2e-dub-home2-${ctx.stamp}.mp4`;
@@ -88,9 +89,7 @@ async function ensurePrep(app, ctx) {
     copyFileSync(ctx.video, ctx.state.h2Video);
   }
   await toHome(app);
-  await app.click("#homeDubCard");
-  await app.waitFor("the Dubbing tab's Import block", 10000, shown, "#dubbingZone .import-head");
-  await app.feed("#dubbingZone .import-head", ctx.state.h2Video);
+  await dubFromHome(app, ctx.state.h2Video);
   const ready = await app.waitFor("the Before dubbing card with Start lit", 120000, () => {
     const s = document.querySelector("#dubbingImportStatus");
     if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
@@ -99,13 +98,16 @@ async function ensurePrep(app, ctx) {
   if (ready !== "ready") throw new Error(`the import was ${ready}`);
   const c = await app.inPage(card);
   if (c.name !== ctx.state.h2File || c.len !== "00:10") throw new Error(`the video card reads "${c.name}" "${c.len}"`);
+  await openAdvanced(app);
   return "new";
 }
 
 async function restoreChoices(app, ctx) {
-  if (!("h2Choices" in ctx.state)) return;
-  await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; },
-                   CHOICES_KEY, ctx.state.h2Choices);
+  for (const [key, was] of [[CHOICES_KEY, "h2Choices"]]) {
+    if (!(was in ctx.state)) continue;
+    await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; },
+                     key, ctx.state[was]);
+  }
 }
 
 // A stage's pick list: opened by its button, a press on the option.
@@ -127,6 +129,11 @@ async function pickStage(app, id, value) {
 const choices = () => ({ mode: document.querySelector("#dubModeSelect").value, sep: document.querySelector("#sepSelect").value,
                          stt: document.querySelector("#sttSelect").value, translator: document.querySelector("#translateSelect").value,
                          quality: document.querySelector("#qualitySelect").value });
+// A kit whose saved speech-to-text is Perso API starts every new dubbing on it:
+// the step moves it to Whisper itself, so it runs and spends nothing.
+async function toWhisper(app) {
+  if ((await app.js(`document.querySelector("#sttSelect").value`)) === "perso") { await app.choose("#sttSelect", "local"); await new Promise((r) => setTimeout(r, 600)); }
+}
 function assertNoCredits(c) {
   if (c.mode !== "local" || c.sep === "perso" || c.stt === "perso") throw new Error(`the choices would spend Perso credits: ${JSON.stringify(c)}`);
 }
@@ -154,6 +161,7 @@ async function startDub(app) {
   }
 }
 async function startOnly(app) {
+  await toWhisper(app);
   assertNoCredits(await app.inPage(choices));
   await app.click("#draftStartBtn");
   const started = await app.waitFor("the dub to start", 60000, () => {
@@ -212,31 +220,25 @@ async function stopDub(app, id) {
 }
 
 // ---- the Dub Agent column on Home ------------------------------------------
-// Home has no close for it: the Dubbing tab's pane button folds it, and Home
-// hides the column again when it is come back to (50-settings does the same).
-async function closeAgent(app, wasOpen) {
-  if (!(await app.inPage(shown, "#agentStrip"))) return;
-  await app.click("#homeNavDub");
-  await app.waitFor("the Dubbing tab", 10000, shown, "#homeBtn");
-  if (!wasOpen && (await app.inPage(() => document.body.classList.contains("agent-open")))) await app.click("#paneAgent");
-  await app.click("#homeBtn");
-  await app.waitFor("Home", 10000, onHome);
-  await app.waitFor("the panel to close", 5000, () => !document.querySelector("#agentStrip").getClientRects().length);
-}
+const closeAgent = closeHomeAgent;   // lib/home.mjs: Home has no close for it
 
 const lines = (s) => String(s || "").split("\n").filter((l) => l.trim()).length;
 
 export const steps = [
-  { name: "H1-H5 GitHub and Send feedback", looks: [".home-side", "#settingsOverlay"],
+  { name: "H1-H5 GitHub and Send feedback", looks: [".home-side", "#settingsOverlay", "#feedbackOverlay"],
     async run(app) {
       await toHome(app);
+      // A build with an address to send feedback to opens its form; one without opens the issues page (ui/src/app.mjs openFeedback).
+      const form = await app.inPage(() => !!(window.persodubShell?.inquiry && window.persodubShell?.sendInquiry));
       // Every press lands in a list instead of the system browser.
-      await app.js(`(() => { window.__e2eOpen = window.open; window.__e2eUrls = [];
-        window.open = (u) => { window.__e2eUrls.push(String(u)); return null; }; return true; })()`);
-      let urls;
-      try {
+      const urls = await app.opened(async () => {
         await app.click("#homeGhName");
         await app.click("#homeFeedback");
+        if (form) {
+          await app.waitFor("the feedback form", 5000, isOpen, "#feedbackOverlay");
+          await app.click("#feedbackClose");
+          await app.waitFor("Close to shut the feedback form", 5000, isClosed, "#feedbackOverlay");
+        }
         await app.click("#homeNavSettings");
         await app.waitFor("the Settings dialog", 10000, isOpen, "#settingsOverlay");
         await app.click("#settingsTab-about");
@@ -244,80 +246,76 @@ export const steps = [
         await app.click("#brandBtn");
         await app.click("#settingsCancelBtn");
         await app.waitFor("Settings to close", 5000, isClosed, "#settingsOverlay");
-      } finally {
-        urls = await app.js(`(() => { const u = window.__e2eUrls || []; if (window.__e2eOpen) window.open = window.__e2eOpen;
-          delete window.__e2eOpen; delete window.__e2eUrls; return u; })()`);
-      }
+      });
       const back = await app.js(`String(window.open).includes("e2eUrls") ? "still stood in for" : "restored"`);
       if (back !== "restored") throw new Error("window.open was not put back");
-      if (urls.length !== 3) throw new Error(`3 presses opened ${urls.length} address(es): ${urls.join(", ")}`);
-      const [gh, fb, brand] = urls;
+      const want = form ? 2 : 3;
+      if (urls.length !== want) throw new Error(`the presses opened ${urls.length} address(es), not ${want}: ${urls.join(", ")}`);
+      const gh = urls[0], brand = urls.at(-1), fb = form ? "" : urls[1];
       if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(gh)) throw new Error(`the GitHub button opened "${gh}"`);
       if (brand !== gh) throw new Error(`Settings > About's logo opened "${brand}", Home's GitHub button "${gh}"`);
-      if (fb !== `${gh}/issues`) throw new Error(`${app.tr("Send feedback")} opened "${fb}", not ${gh}/issues`);
-      return `${app.tr("PersoDub on GitHub")} → ${gh}; About logo → same; ${app.tr("Send feedback")} → ${fb}; window.open restored`;
+      if (!form && fb !== `${gh}/issues`) throw new Error(`${app.tr("Send feedback")} opened "${fb}", not ${gh}/issues`);
+      return `${app.tr("PersoDub on GitHub")} → ${gh}; About logo → same; ${app.tr("Send feedback")} → ${form ? "its form, closed unsent" : fb}; window.open restored`;
     } },
 
-  { name: "H2 sidebar tools", looks: [".home-side", "#leftTabs", "#homeBannerLink"],
+  { name: "H2 menu pages", looks: [".home-side", "#homePageErase", "#homePageCap", "#homePageSave"],
     async run(app) {
       await toHome(app);
       const said = [];
-      // Burn in subtitles: an empty new project on its tab, asking for a video and a .srt.
-      await app.click("#homeNavCaptions");
-      const burn = await app.waitFor("the Burn in subtitles tab", 10000, () => {
-        const b = document.querySelector('#leftTabs [data-tab="captions"]');
-        return b.classList.contains("on") && b.getAttribute("aria-selected") === "true" && !document.querySelector("#tabCaptions").hidden
-          && !document.querySelector("#capAlone").hidden && document.querySelector("#capSrtZone").getClientRects().length > 0
-          && document.body.dataset.screen;
-      });
-      said.push(`${app.tr("Burn in subtitles")} → its tab on, video and .srt asked for (screen ${burn})`);
-      await app.click("#homeBtn");
-      await app.waitFor("Home", 10000, onHome);
-      await app.click("#homeNavErase");
-      await app.waitFor("the Erase tab", 10000, () => document.body.dataset.screen === "erase"
-        && document.querySelector('#leftTabs [data-tab="erase"]').classList.contains("on")
-        && document.querySelector("#eraseDrop").getClientRects().length > 0);
-      said.push(`${app.tr("Erase subtitles")} → screen erase, erase tab on, drop zone shown`);
-      await app.click("#homeBtn");
-      await app.waitFor("Home", 10000, onHome);
-      // The link field's blinks, counted as the mark going on.
-      await app.js(`(() => { const row = document.querySelector("#homeBannerLink"); window.__e2eBlinks = 0;
-        window.__e2eObs = new MutationObserver(() => { const on = row.classList.contains("ask");
-          if (on && !window.__e2eAsk) window.__e2eBlinks += 1; window.__e2eAsk = on; });
-        window.__e2eAsk = false; window.__e2eObs.observe(row, { attributeFilter: ["class"] }); return true; })()`);
-      let got;
-      try {
-        await app.click("#homeNavSave");
-        await sleep(1500);
-        got = await app.inPage(() => ({ blinks: window.__e2eBlinks, still: document.querySelector("#homeBannerLink").classList.contains("ask"),
-          focused: document.activeElement === document.querySelector("#linkInput"),
-          card: document.querySelector("#linkCard").hidden ? "" : document.querySelector("#linkCard").textContent.trim() }));
-      } finally {
-        await app.js(`(() => { window.__e2eObs && window.__e2eObs.disconnect(); delete window.__e2eObs; delete window.__e2eBlinks; delete window.__e2eAsk; return true; })()`);
-      }
-      // The line under the cards put away: a typed space taken out again empties it.
-      await app.type("#linkInput", " ");
-      await rawKey(app, "Backspace", "Backspace", 8);
-      await app.waitFor("the line under the cards to go", 5000, () => document.querySelector("#linkCard").hidden && !document.querySelector("#linkInput").value);
-      if (got.blinks !== 1 || got.still || !got.focused) throw new Error(`${app.tr("Save video")}: ${got.blinks} blink(s), mark left ${got.still}, caret in the field ${got.focused}`);
-      const want = app.tr("Paste a link and the video is fetched to this computer. Then Download saves it.");
-      if (got.card !== want) throw new Error(`the line under the cards reads "${got.card}"`);
-      said.push(`${app.tr("Save video")} → link field blinked ${got.blinks} time, caret in it, line "${got.card}" (emptied again)`);
+      const on = (sel) => app.inPage((s) => !document.querySelector(s).disabled, sel);
+      // The link field takes a typed address; its press into the page is the input event the page listens for.
+      const typeLink = async (sel, text) => { await emptyField(app, sel); await app.type(sel, text); };
+      // Erase subtitles: a file box and a link field; Next is dim until one is given.
+      await openHomePage(app, "erase");
+      await app.waitFor("the file box", 5000, shown, "#homeEraseZone");
+      if (await on("#homeEraseNext")) throw new Error("Erase subtitles' Next is lit with no video given");
+      await typeLink("#homeEraseLink", "not a link");
+      if (await on("#homeEraseNext")) throw new Error("Erase subtitles' Next is lit for text that is not a link");
+      await typeLink("#homeEraseLink", "https://example.com/video");
+      if (!(await on("#homeEraseNext"))) throw new Error("Erase subtitles' Next stays dim with a link given");
+      await emptyField(app, "#homeEraseLink");
+      if (await on("#homeEraseNext")) throw new Error("Erase subtitles' Next stays lit after the link was emptied");
+      said.push(`${app.tr("Erase subtitles")} → file box + link field; Next dim → dim for "not a link" → lit for a link → dim once emptied`);
+      // Burn in subtitles: a video (file or link) and a subtitle file; a video alone is not enough.
+      await openHomePage(app, "cap");
+      await app.waitFor("both file boxes", 5000, () => ["#homeCapZone", "#homeCapSrtZone"].every((s) => document.querySelector(s).getClientRects().length > 0));
+      if (await on("#homeCapNext")) throw new Error("Burn in subtitles' Next is lit with nothing given");
+      await typeLink("#homeCapLink", "https://example.com/video");
+      if (await on("#homeCapNext")) throw new Error("Burn in subtitles' Next is lit for a video and no subtitle file");
+      await emptyField(app, "#homeCapLink");
+      said.push(`${app.tr("Burn in subtitles")} → video box, link field, ${app.tr("Choose an .srt file")}; Next dim with nothing and with a link and no .srt`);
+      // Save video from a link: Save takes only a link; Enter on other text does nothing.
+      await openHomePage(app, "save");
+      await app.waitFor("the link field and Save", 5000, () => ["#homeSaveLink", "#homeSaveGo"].every((s) => document.querySelector(s).getClientRects().length > 0));
+      await typeLink("#homeSaveLink", "not a link");
+      await app.key("Enter");
+      await app.click("#homeSaveGo");
+      await sleep(1000);
+      const after = await app.inPage(() => ({ screen: document.body.dataset.screen, dialog: document.querySelector(".modal-overlay.open")?.id || "",
+                                              value: document.querySelector("#homeSaveLink").value }));
+      await emptyField(app, "#homeSaveLink");
+      if (after.screen !== "home" || after.dialog) throw new Error(`Save with text that is not a link went to screen ${after.screen}${after.dialog ? `, #${after.dialog} open` : ""}`);
+      said.push(`${app.tr("Save video from a link")} → link field + ${app.tr("Save")}; Enter and Save on "${after.value}" did nothing (still Home)`);
+      await openHomePage(app, "dub");
       return said.join("; ");
     } },
 
-  { name: "H12 Erase card", looks: ["#homeEraseCard", "#eraseDrop"],
-    async run(app) {
+  { name: "H12 Erase page", looks: ["#homePageErase", "#eraseDrop", "#eraseVideo"],
+    async run(app, ctx) {
       await toHome(app);
-      await app.click("#homeEraseCard");
-      const hint = await app.waitFor("the Erase tab", 10000, () => document.body.dataset.screen === "erase"
+      const file = join(ctx.out, `e2e-dub-home2-erase-${ctx.stamp}.mp4`);
+      copyFileSync(ctx.video, file);
+      await eraseFromHome(app, file);
+      const got = await app.waitFor("the Erase tab with the video", 30000, () => document.body.dataset.screen === "erase"
         && document.querySelector('#leftTabs [data-tab="erase"]').classList.contains("on")
-        && document.querySelector("#eraseDrop").getClientRects().length > 0
-        && document.querySelector("#eraseDrop").textContent.replace(/\s+/g, " ").trim().slice(0, 60));
-      await app.shot("home2-erase-card");
-      await app.click("#homeBtn");
+        && /\/api\/downloads\/[^/]+\/video/.test(document.querySelector("#eraseVideo").getAttribute("src") || "")
+        && { video: document.querySelector("#eraseVideo").getAttribute("src"), title: document.querySelector("#topbarTitle").textContent.trim() });
+      await app.shot("home2-erase-page");
+      const left = await app.inPage(() => ({ file: document.querySelector("#homeEraseFile").textContent.trim(), next: !document.querySelector("#homeEraseNext").disabled }));
+      await app.click("#topbarBackHome");
       await app.waitFor("Home", 10000, onHome);
-      return `${app.tr("Erase subtitles")} card → screen erase, erase tab on, #eraseDrop "${hint}…"; ${app.tr("Home")}`;
+      if (left.file || left.next) throw new Error(`the Erase page kept its video after Next: "${left.file}", Next ${left.next ? "lit" : "dim"}`);
+      return `${app.tr("Erase subtitles")} page + ${basename(file)} + ${app.tr("Next")} → screen erase, erase tool on, #eraseVideo ${got.video.replace(/^\/api\/downloads\/[^/]+/, "/api/downloads/<id>")}; the page emptied; ${app.tr("Home")}`;
     } },
 
   { name: "H15 rename a card and back", looks: ["#projectsGrid", "#projectCardMenu"],
@@ -359,20 +357,26 @@ export const steps = [
       return `"${pick.name}" (job ${pick.id}, ${n} language(s)) → ${app.tr("Rename")} "${temp}" + Enter: card and GET title the same → named back "${pick.name}"`;
     } },
 
-  { name: "H9 Dub Agent chips", looks: ["#homeAgentCard", "#agentStrip"],
+  { name: "H9 Dub Agent chips", looks: ["#homeAgentChips", "#agentStrip"],
     async run(app) {
       await toHome(app);
       const wasOpen = await app.inPage(() => document.body.classList.contains("agent-open"));
-      const chips = await app.inPage(() => [...document.querySelectorAll("#homeAgentCard .home-chip")].map((c) => c.dataset.prompt));
-      if (chips.length !== 3) throw new Error(`the Dub Agent card has ${chips.length} chips, not 3`);
       const said = [];
       try {
+        // Both ways to the agent open its column on Home: the menu's Bangul and the header's Ask Bangul.
+        for (const opener of ["#homeNavAgent", "#homeAgentBtn"]) {
+          await app.click(opener);
+          await app.waitFor(`the Dub Agent column from ${opener}`, 5000, shown, "#agentStrip");
+          if (opener === "#homeNavAgent") await closeAgent(app, wasOpen);
+        }
+        const chips = await app.inPage(() => [...document.querySelectorAll("#homeAgentChips .home-chip")].map((c) => c.dataset.prompt));
+        // Six of them (ui/src/indexHtml.test.mjs: agentChipFolder ... agentChipErase).
+        if (chips.length !== 6) throw new Error(`the Dub Agent has ${chips.length} example chips, not 6`);
         for (let i = 0; i < chips.length; i++) {
           const before = await app.inPage(() => document.querySelectorAll("#assistantLog > *").length);
-          await app.click(`#homeAgentCard .home-chip:nth-of-type(${i + 1})`);
+          await app.click(`#homeAgentChips .home-chip:nth-of-type(${i + 1})`);
           const want = app.tr(chips[i]);
-          const v = await app.waitFor(`the box to hold chip ${i + 1}'s words`, 5000, (w) => document.querySelector("#agentStrip").getClientRects().length > 0
-            && document.querySelector("#assistantInput").value === w && w, want);
+          const v = await app.waitFor(`the box to hold chip ${i + 1}'s words`, 5000, (w) => document.querySelector("#assistantInput").value === w && w, want);
           await sleep(1000);
           const after = await app.inPage(() => document.querySelectorAll("#assistantLog > *").length);
           if (after !== before) throw new Error(`chip ${i + 1} put ${after - before} new row(s) in the conversation: it sent`);
@@ -381,11 +385,11 @@ export const steps = [
       } finally {
         // The box emptied again, then the column put away as it was.
         if (await app.inPage(shown, "#assistantInput")) await emptyField(app, "#assistantInput");
-        await closeAgent(app, wasOpen).catch((e) => { if (said.length === chips.length) throw e; });
+        await closeAgent(app, wasOpen).catch((e) => { if (said.length === 6) throw e; });
       }
       const left = await app.inPage(() => document.querySelector("#assistantInput").value);
       if (left) throw new Error(`the agent's box still holds "${left}"`);
-      return `3 chips, each → #agentStrip on, box = ${said.join(", ")}, 0 new rows (not sent); box emptied, column closed`;
+      return `menu Bangul and header Ask Bangul each open #agentStrip; 6 chips, each → box = ${said.join(", ")}, 0 new rows (not sent); box emptied, column closed`;
     } },
 
   { name: "H17 reopen the last project", looks: ["#topbarForward", "#projectsGrid"],
@@ -398,7 +402,7 @@ export const steps = [
       await app.click(`#projectsGrid .proj-card[data-job="${job.id}"]`);
       const title = await app.waitFor("the finished screen", 15000, (id) => document.body.dataset.screen === "done" && document.body.dataset.jobId === id
         && document.querySelector("#topbarTitle").textContent.trim(), job.id);
-      await app.click("#homeBtn");
+      await app.click("#topbarBackHome");
       await app.waitFor("Home", 10000, onHome);
       const fwd = await app.waitFor("the way back on the top bar", 5000, () => document.querySelector("#topbarForward").getClientRects().length > 0
         && document.querySelector("#topbarForwardName").textContent.trim());
@@ -406,7 +410,7 @@ export const steps = [
       await app.shot("home2-topbar-forward");
       await app.click("#topbarForward");
       await app.waitFor("the same project", 15000, (id) => document.body.dataset.screen === "done" && document.body.dataset.jobId === id, job.id);
-      await app.click("#homeBtn");
+      await app.click("#topbarBackHome");
       await app.waitFor("Home", 10000, onHome);
       return `opened ${job.id} "${title}" → ${app.tr("Home")}: #topbarForward shown, "${fwd}" → pressed: data-jobId ${job.id} again → ${app.tr("Home")}`;
     } },
@@ -469,7 +473,7 @@ export const steps = [
       const was = await app.inPage(() => document.querySelector("#sepSelect").value);
       try {
         await pickStage(app, "sepSelect", "roformer");
-        const hints = await app.waitFor("the line under Voice separation", 5000, () => {
+        const hints = await app.waitFor("the line under Background separation", 5000, () => {
           const all = ["sepModelHint", "sttModelHint", "translateModelHint", "voiceModelHint"].map((id) => {
             const el = document.querySelector(`#${id}`);
             return { id, text: el.hidden ? "" : (el.querySelector("span")?.textContent || el.textContent).trim() };
@@ -486,6 +490,7 @@ export const steps = [
         const sum = shownLines.reduce((n, h) => n + Number(h.text.match(/([\d.]+)\s*GB/)[1]), 0)
           + (paused ? Number((sep.bytes / 1e9).toFixed(1)) : 0);
         await app.shot("home2-roformer-line");
+        await toWhisper(app);
         assertNoCredits(await app.inPage(choices));
         await app.click("#draftStartBtn");
         const d = await app.waitFor("the download dialog", 30000, () => {
@@ -518,6 +523,7 @@ export const steps = [
       const was = await app.inPage(() => document.querySelector("#sepSelect").value);
       try {
         await pickStage(app, "sepSelect", "roformer");
+        await toWhisper(app);
         assertNoCredits(await app.inPage(choices));
         await app.click("#draftStartBtn");
         await app.waitFor("the download dialog", 30000, isOpen, "#modelsNeededOverlay");
@@ -531,7 +537,7 @@ export const steps = [
         if (b.perso !== voiceMissing) throw new Error(`Use Perso API is ${b.perso ? "shown" : "hidden"} with the voice parts ${voiceMissing ? "missing" : "ready"}`);
         if (!b.download) throw new Error("Download is not shown");
         return `RoFormer missing, voice parts ${voiceMissing ? "missing" : "ready"}: ${app.tr("Download")} shown, ${app.tr("Hide")} hidden (shows only once a download runs), `
-          + `${app.tr("Use Perso API")} ${b.perso ? "shown" : "hidden"} → ${app.tr("Cancel")}. NOT PRESSED: Hide needs a download into the kit's models folder, `
+          + `${app.tr("Use High quality (credits)")} ${b.perso ? "shown" : "hidden"} → ${app.tr("Cancel")}. NOT PRESSED: Hide needs a download into the kit's models folder, `
           + "Use Perso API is not offered while the voice parts are here";
       } finally {
         if (await app.inPage(onPrep)) await pickStage(app, "sepSelect", was);
@@ -671,15 +677,15 @@ export const steps = [
       await app.waitFor("the key window", 5000, isOpen, "#keyOverlay");
       const perso = await read();
       await app.key("Escape");
-      await app.waitFor("Local model back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
+      await app.waitFor("Free (on your PC) back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
         && document.querySelector("#dubModeSelect").value === "local");
       const back = await read();
       await restoreChoices(app, ctx);
       const want = app.tr("Dubbed video, subtitles and audio files");
       if (!local.on || local.m !== want || local.k !== app.tr("What you get")) throw new Error(`the result card: ${JSON.stringify(local)}`);
-      if (perso.m !== want || back.m !== want) throw new Error(`the card changed: Perso "${perso.m}", back "${back.m}"`);
+      if (perso.m !== want || back.m !== want) throw new Error(`the card changed: with the key window open "${perso.m}", back "${back.m}"`);
       await toHome(app);
-      return `#draftResult shown: "${local.k}" / "${local.m}"; ${app.tr("Perso API")} (key window, no key) and ${app.tr("Local model")} again: the same words`;
+      return `#draftResult shown: "${local.k}" / "${local.m}"; ${app.tr("High quality (credits)")} (key window, no key) and ${app.tr("Free (on your PC)")} again: the same words`;
     } },
 
   { name: "G10 Settings' discard question", looks: ["#settingsDiscardOverlay", "#settingsOverlay"],
@@ -771,9 +777,7 @@ export const steps = [
       };
       let note, codexOut = false;
       try {
-        await app.inPage(() => { document.querySelector("#homeAgentOpen").scrollIntoView({ block: "center" }); return true; });
-        await sleep(400);
-        await app.click("#homeAgentOpen");
+        await app.click("#homeAgentBtn");
         await app.waitFor("the Dub Agent panel", 5000, shown, "#agentStrip");
         await app.waitFor("the model picker", 20000, shown, "#assistantModelBtn");
         const label0 = await app.inPage(textOf, "#assistantModelLabel");

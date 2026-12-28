@@ -72,7 +72,8 @@ def test_get_reports_unset_keys(tmp_path, monkeypatch):
     assert body.pop("workspace") == state.WORKSPACE
     assert body == {"gemini_key_set": False, "perso_key_set": False,
                     "gemini_api_key": None, "perso_api_key": None,
-                    "perso_space_seq": None, "share_usage": True, "ui_language": "auto"}
+                    "perso_space_seq": None, "share_usage": True, "outside_chat_approval": True,
+                    "ui_language": "auto"}
 
 
 def test_get_carries_the_utm_tagged_signup_link(tmp_path, monkeypatch):
@@ -110,8 +111,8 @@ def test_get_returns_saved_key_values(tmp_path, monkeypatch):
 
 
 def test_get_reports_pinned_space_seq(tmp_path, monkeypatch):
-    _kit(tmp_path, monkeypatch, BASE + "PERSO_SPACE_SEQ=114\n")
-    assert client.get("/api/settings").json()["perso_space_seq"] == "114"
+    _kit(tmp_path, monkeypatch, BASE + "PERSO_SPACE_SEQ=123\n")
+    assert client.get("/api/settings").json()["perso_space_seq"] == "123"
 
 
 def test_rejects_non_local_host_header(tmp_path, monkeypatch):
@@ -145,6 +146,25 @@ def test_rejects_cross_origin_writes(tmp_path, monkeypatch):
     assert "otherport" not in (kit / "kit.env").read_text(encoding="utf-8")
 
 
+def test_a_write_from_outside_leaves_one_log_line_with_no_query_or_body(caplog):
+    caplog.set_level("INFO", logger="persodub.api.outside")
+    seen = []
+    for method, path, headers in (
+        ("POST", "/api/dub/jobs/none/cancel?secret=q1", {"X-PersoDub-Outside": "1"}),
+        ("GET", "/api/setup", {"X-PersoDub-Outside": "1"}),
+        ("POST", "/api/dub/jobs/none/cancel", {}),
+        ("POST", "/api/outside/asks", {"X-PersoDub-Outside": "1"}),
+    ):
+        r = client.request(method, path, headers=headers, json={"body": "b1"} if method == "POST" else None)
+        seen.append((r.status_code, r.text))
+    lines = [r.getMessage() for r in caplog.records if r.name == "persodub.api.outside"]
+    assert lines == ["OUTSIDE CALL POST /api/dub/jobs/none/cancel"]
+    # The header gives no right and takes none.
+    a = client.post("/api/dub/jobs/none/cancel", json={})
+    b = client.post("/api/dub/jobs/none/cancel", json={}, headers={"X-PersoDub-Outside": "1"})
+    assert (a.status_code, a.text) == (b.status_code, b.text)
+
+
 def test_get_without_kit_dir_says_unavailable(monkeypatch):
     monkeypatch.delenv("PERSODUB_KIT_DIR", raising=False)
     assert client.get("/api/settings").status_code == 503
@@ -165,12 +185,61 @@ def test_post_writes_keys_and_backs_up(tmp_path, monkeypatch):
     assert "g123" not in r.text.replace("gemini_key_set", "")  # value not echoed
 
 
+def test_a_write_swaps_kit_env_whole_so_a_reader_never_sees_it_half_written(tmp_path, monkeypatch):
+    # An empty or cut kit.env reads as "Approve in the Claude chat: on", even for a user who saved it off.
+    saved_off = "PERSODUB_OUTSIDE_CHAT=0\n" + BASE
+    kit = _kit(tmp_path, monkeypatch, saved_off)
+    seen = []
+    real_replace = os.replace
+
+    def look_before_the_swap(src, dst):
+        seen.append((kit / "kit.env").read_text(encoding="utf-8"))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", look_before_the_swap)
+    settings_env.write_values({"DUB_MODE": "local"})
+    assert seen == [saved_off]
+    assert (kit / "kit.env").read_text(encoding="utf-8") == update_env_text(saved_off, {"DUB_MODE": "local"})
+    assert sorted(p.name for p in kit.iterdir()) == ["kit.env", "kit.env.bak"]
+    if os.name != "nt":
+        assert (kit / "kit.env").stat().st_mode & 0o777 == 0o600
+
+
+def test_a_swap_windows_refuses_writes_kit_env_in_place_and_leaves_no_temp_file(tmp_path, monkeypatch):
+    # Windows will not replace a file a reader (the page's poll, a virus scanner) has open at that moment.
+    kit = _kit(tmp_path, monkeypatch, BASE)
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(PermissionError("in use")))
+    settings_env.write_values({"DUB_MODE": "local"})
+    assert (kit / "kit.env").read_text(encoding="utf-8") == update_env_text(BASE, {"DUB_MODE": "local"})
+    assert sorted(p.name for p in kit.iterdir()) == ["kit.env", "kit.env.bak"]
+    if os.name != "nt":
+        assert (kit / "kit.env").stat().st_mode & 0o777 == 0o600
+
+
+def test_any_other_error_of_the_swap_still_raises_and_leaves_kit_env_and_no_temp_file(tmp_path, monkeypatch):
+    kit = _kit(tmp_path, monkeypatch, BASE)
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(OSError("disk")))
+    with pytest.raises(OSError, match="disk"):
+        settings_env.write_values({"DUB_MODE": "local"})
+    assert (kit / "kit.env").read_text(encoding="utf-8") == BASE
+    assert sorted(p.name for p in kit.iterdir()) == ["kit.env", "kit.env.bak"]
+
+
+def test_the_temp_file_carries_the_process_id_so_the_shells_writer_never_shares_it(tmp_path, monkeypatch):
+    _kit(tmp_path, monkeypatch, BASE)
+    seen = []
+    real_replace = os.replace
+    monkeypatch.setattr(os, "replace", lambda src, dst: (seen.append(os.path.basename(src)), real_replace(src, dst)))
+    settings_env.write_values({"DUB_MODE": "local"})
+    assert seen == ["kit.env.%d.tmp" % os.getpid()]
+
+
 def test_post_omitted_field_changes_nothing_but_empty_clears(tmp_path, monkeypatch):
     # None/omitted = leave alone; "" = clear the saved value. Without the
     # clear path, a mistyped key or stale workspace pin could never be
     # removed from the app (review 2026-08-07, HIGH-4).
     kit = _kit(tmp_path, monkeypatch,
-               BASE + "GEMINI_API_KEY=keepme\nPERSO_API_KEY=keepme2\nPERSO_SPACE_SEQ=114\n")
+               BASE + "GEMINI_API_KEY=keepme\nPERSO_API_KEY=keepme2\nPERSO_SPACE_SEQ=123\n")
     r = client.post("/api/settings", json={"gemini_api_key": "", "perso_api_key": None,
                                            "perso_space_seq": ""})
     assert r.status_code == 200
@@ -194,10 +263,10 @@ def test_post_rejects_control_characters_in_keys(tmp_path, monkeypatch):
 
 def test_post_writes_space_seq(tmp_path, monkeypatch):
     kit = _kit(tmp_path, monkeypatch, BASE)
-    r = client.post("/api/settings", json={"perso_space_seq": "114"})
+    r = client.post("/api/settings", json={"perso_space_seq": "123"})
     assert r.status_code == 200
-    assert r.json()["perso_space_seq"] == "114"
-    assert "PERSO_SPACE_SEQ=114" in (kit / "kit.env").read_text(encoding="utf-8")
+    assert r.json()["perso_space_seq"] == "123"
+    assert "PERSO_SPACE_SEQ=123" in (kit / "kit.env").read_text(encoding="utf-8")
 
 
 def test_post_rejects_non_numeric_space_seq(tmp_path, monkeypatch):
@@ -233,12 +302,12 @@ def test_perso_spaces_lists_workspaces_for_the_saved_key(tmp_path, monkeypatch):
 
     def fake_list(key):
         seen["key"] = key
-        return [{"seq": 114, "name": "EST", "tier": "enterprise", "credits": 3400}]
+        return [{"seq": 123, "name": "Acme", "tier": "enterprise", "credits": 3400}]
 
     monkeypatch.setattr(settings_api, "list_dubbing_spaces", fake_list)
     r = client.get("/api/perso/spaces")
     assert r.status_code == 200
-    assert r.json() == {"spaces": [{"seq": 114, "name": "EST", "tier": "enterprise", "credits": 3400}]}
+    assert r.json() == {"spaces": [{"seq": 123, "name": "Acme", "tier": "enterprise", "credits": 3400}]}
     assert seen["key"] == "SECRETKEY"
     assert "SECRETKEY" not in r.text
 
@@ -567,7 +636,7 @@ def test_a_write_goes_to_a_file_beside_kit_env_and_is_moved_over_it(tmp_path, mo
         real_replace(src, dst)
     monkeypatch.setattr(settings_env.os, "replace", replace)
     settings_env.write_share_usage(False)
-    assert moves == [(str(kit / "kit.env.tmp"), str(kit / "kit.env"), BASE + ALL_OFF, BASE)]
+    assert moves == [(str(kit / ("kit.env.%d.tmp" % os.getpid())), str(kit / "kit.env"), BASE + ALL_OFF, BASE)]
     assert (kit / "kit.env").read_text(encoding="utf-8") == BASE + ALL_OFF
     assert (kit / "kit.env.bak").read_text(encoding="utf-8") == BASE
     assert sorted(p.name for p in kit.iterdir()) == ["kit.env", "kit.env.bak"]
@@ -620,7 +689,7 @@ def test_a_kit_env_that_cannot_be_replaced_is_written_in_place(tmp_path, monkeyp
                          ids=["nothing there before", "one a crashed run left readable by all"])
 def test_the_file_beside_kit_env_is_owner_only_from_the_moment_it_exists(tmp_path, monkeypatch, leftover):
     kit = _kit(tmp_path, monkeypatch, BASE + "GEMINI_API_KEY=gvalue\n")
-    tmp = kit / "kit.env.tmp"
+    tmp = kit / ("kit.env.%d.tmp" % os.getpid())
     if leftover:
         tmp.write_text("GEMINI_API_KEY=an-older-key\n" * 20, encoding="utf-8")
         tmp.chmod(0o666)
@@ -672,12 +741,12 @@ def test_preview_lists_workspaces_for_the_typed_key_without_saving_it(tmp_path, 
 
     def fake_list(key):
         seen["key"] = key
-        return [{"seq": 7, "name": "EST", "tier": "pro", "credits": 10}]
+        return [{"seq": 7, "name": "Acme", "tier": "pro", "credits": 10}]
 
     monkeypatch.setattr(settings_api, "list_dubbing_spaces", fake_list)
     r = client.post("/api/perso/spaces/preview", json={"api_key": "TYPEDKEY"})
     assert r.status_code == 200
-    assert r.json() == {"spaces": [{"seq": 7, "name": "EST", "tier": "pro", "credits": 10}]}
+    assert r.json() == {"spaces": [{"seq": 7, "name": "Acme", "tier": "pro", "credits": 10}]}
     assert seen["key"] == "TYPEDKEY"
     # The key is used server-side only -- it must never come back out.
     assert "TYPEDKEY" not in r.text
@@ -705,7 +774,7 @@ def test_preview_reuses_the_last_answer_for_the_same_key(monkeypatch):
 
     def fake_list(key):
         calls.append(key)
-        return [{"seq": 7, "name": "EST", "tier": None, "credits": None}]
+        return [{"seq": 7, "name": "Acme", "tier": None, "credits": None}]
 
     monkeypatch.setattr(settings_api, "list_dubbing_spaces", fake_list)
     for _ in range(3):
@@ -836,3 +905,37 @@ def test_cleared_workspace_pin_does_not_fall_back_to_the_process_env(tmp_path, m
     monkeypatch.setenv("PERSO_SPACE_SEQ", "999")
     monkeypatch.setattr(perso_client, "_resolve_space_seq", lambda key, base: 42)
     assert perso_client.PersoClient().space_seq == 42
+
+
+# --- approval in the Claude chat -------------------------------------------
+
+def test_approval_in_the_claude_chat_is_on_until_it_is_saved_off(tmp_path, monkeypatch):
+    kit = _kit(tmp_path, monkeypatch, BASE)
+    assert client.get("/api/settings").json()["outside_chat_approval"] is True
+    # Saving the other choices never changes it, and leaves no line for it.
+    client.post("/api/settings", json={"share_usage": False})
+    assert "PERSODUB_OUTSIDE_CHAT" not in (kit / "kit.env").read_text(encoding="utf-8")
+    assert client.post("/api/settings", json={"outside_chat_approval": False}).status_code == 200
+    assert "PERSODUB_OUTSIDE_CHAT=0" in (kit / "kit.env").read_text(encoding="utf-8")
+    assert client.get("/api/settings").json()["outside_chat_approval"] is False
+    assert settings_env.read_outside_chat_approval() is False   # and again on a second read
+    client.post("/api/settings", json={"outside_chat_approval": True})
+    assert "PERSODUB_OUTSIDE_CHAT=1" in (kit / "kit.env").read_text(encoding="utf-8")
+    assert client.get("/api/settings").json()["outside_chat_approval"] is True
+
+
+def test_the_settings_carry_no_line_for_claudes_problem_reports(tmp_path, monkeypatch):
+    # They follow the one Privacy switch; a stray field is ignored like any unknown one.
+    kit = _kit(tmp_path, monkeypatch, BASE)
+    assert "outside_report_allow" not in client.get("/api/settings").json()
+    assert client.post("/api/settings", json={"outside_report_allow": True}).status_code == 200
+    assert "PERSODUB_OUTSIDE_REPORT" not in (kit / "kit.env").read_text(encoding="utf-8")
+
+
+def test_the_dub_defaults_door_cannot_write_the_chat_approval_line(tmp_path, monkeypatch):
+    # set_default reaches kit.env only through write_values (/api/setup).
+    kit = _kit(tmp_path, monkeypatch, BASE)
+    with pytest.raises(ValueError):
+        settings_env.write_values({"PERSODUB_OUTSIDE_CHAT": "1"})
+    assert "PERSODUB_OUTSIDE_CHAT" not in (kit / "kit.env").read_text(encoding="utf-8")
+

@@ -45,6 +45,19 @@ test("first call for a job is false, the next is true", () => {
   });
 });
 
+// "이어서 하기" carries a failed job on under the same id: its new end is a new
+// count. A job remembered by its bare id (by an older build) stays counted, so an
+// update never sends an old ending again (owner, 2026-11-27).
+test("a job's different endings count once each, and an id remembered bare covers them all", () => {
+  withWindow(fakeStorage(), () => {
+    assert.equal(countedOnce("c0ffee", "error"), false);
+    assert.equal(countedOnce("c0ffee", "done"), false);
+    assert.equal(countedOnce("c0ffee", "done"), true);
+    assert.equal(countedOnce("old111"), false);
+    assert.equal(countedOnce("old111", "done"), true);
+  });
+});
+
 test("different ids are counted independently", () => {
   withWindow(fakeStorage(), () => {
     assert.equal(countedOnce("job-a"), false);

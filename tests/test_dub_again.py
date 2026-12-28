@@ -187,6 +187,24 @@ def test_add_language_records_the_project_in_the_record_its_file_and_the_list():
     assert rows[first]["project_id"] is None, "the first one is the project"
 
 
+def test_add_language_keeps_the_name_its_project_was_renamed_to():
+    # The shown name comes in as the folder's name, which holds no colon: the new language was shown as
+    # "Hello test" beside "Hello: test", and its files were named apart (checklist C113).
+    held = _held()
+    first = _dub_held(held, [[0, 2], [4, 6]])
+    assert client.post(f"/api/dub/jobs/{first}/title", json={"title": "Hello: test"}).status_code == 200
+
+    def add(name):
+        r = client.post("/api/dub/start", data={"language_code": "en", "download_id": held.id,
+                                                "project_id": first, "project": name})
+        assert r.status_code == 200, r.text
+        _wait(r.json()["job_id"])
+        return state.job_store.get(r.json()["job_id"])
+    assert add("Hello: test")["title"] == "Hello: test"
+    # A name none of the project's dubbings was given is the folder's, as ever.
+    assert not add("Other: name").get("title")
+
+
 def test_a_project_id_that_is_not_a_job_id_is_refused():
     held = _held()
     r = client.post("/api/dub/start", data={"language_code": "en", "download_id": held.id,

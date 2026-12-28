@@ -19,10 +19,23 @@ seams the tests fake (run_dub, the cloud path, the download, the trim) come in
 as arguments so app/api/dub.py can keep passing its own module attributes,
 which is where they have always been patched.
 """
+import json
+import logging
 import os
+import subprocess
 from typing import Optional
 
-from app import config, engines_status, languages, media, perso_client, state
+from app import (
+    config,
+    engines_status,
+    languages,
+    media,
+    perso_client,
+    separate_launch,
+    state,
+    transcript_carry,
+)
+from app.dub_script import keep_perso_script
 from app.engines import engine_for
 from app.jobs import JobCancelled
 from app.pipeline import _PERSO_NOTICE_ERRORS, _raise_perso_failed, raise_notice
@@ -48,7 +61,7 @@ def _legacy_language_name(code: str) -> str:
     voice sidecar, so a job whose record predates `language` must have its name
     worked out rather than being told to speak "ko".
     """
-    return config.LANGUAGE_NAMES.get((code or "").lower(), code)
+    return config.MOSS_LANGUAGE_NAMES.get((code or "").lower(), code)
 
 
 def translate_model_missing(translator: str, status: Optional[str] = None) -> Optional[str]:
@@ -72,14 +85,14 @@ def run_cloud_dub(jid, video_path, out_path, source_code, target_code, num_speak
                   tts_model=None, title=None):
     """The whole-job Perso path: upload -> cloud dub -> download. Same failure
     grammar as the Perso STT/separation stages (no silent local fallback).
-    tts_model is the Perso voice model the job's record names; a record from
-    before one was kept names none and gets the language's own. title is the
+    tts_model is the Perso voice model the job's record names; a record that
+    names none gets the language's own for the workspace's plan. title is the
     project's name, which Perso's workspace shows the project under."""
     log("1/1 Dubbing in the Perso cloud…")
     # Made inside the `try`, as the stages make theirs: a client that cannot
     # be made (no key, or the workspace lookup offline or refused) is worded
     # like a failed call. ws is set first because the `finally` reads it.
-    ws = None
+    ws = pc = None
     on_perso = False
 
     def project_known(seq, space):
@@ -99,15 +112,30 @@ def run_cloud_dub(jid, video_path, out_path, source_code, target_code, num_speak
         pc.trace = getattr(log, "trace", None)
         ws = perso_client.begin_credit_watch(pc)
         if ws:
-            log(f"   Perso workspace: {ws.get('name') or ws.get('seq')} (#{ws.get('seq')})")
+            # Its number only: the name is the user's company (Mac paid test, 2026-11-29).
+            log(f"   Perso workspace {ws.get('seq')}")
         # The job's language_code is the screen's id (a region tag such as
         # "en-GB" or a plain code); Perso wants the code and the tag apart.
         entry = languages.lookup("perso", target_code) or {"code": target_code, "tag": None}
         tag = {"target_tag": entry["tag"]} if entry.get("tag") else {}
+        if not tts_model:
+            # Nobody chose one: the plan's default (a Free plan is refused
+            # Lite), kept with the job so its screens name the model it ran.
+            tts_model = languages.model_for(entry, tier=(ws or {}).get("tier"))
+            state.job_store.update(jid, perso_model=tts_model)
+            state.job_store.persist(jid, os.path.dirname(out_path))
         pc.dub_video(video_path, out_path, source_code, entry["code"], num_speakers=num_speakers, log=log,
-                     tts_model=tts_model or languages.model_for(entry), title=title,
+                     tts_model=tts_model, title=title,
                      on_project=project_known, **tag)
         perso_client.note_credits(ws, pc, log, "the Perso cloud dub")
+        try:
+            # The script home with the video, for when Perso cannot be asked later (app/dub_script.py).
+            job = state.job_store.get(jid) or {}
+            keep_perso_script(os.path.dirname(out_path), pc.get_project_script(
+                int(job["perso_project_seq"]), job.get("perso_space_seq")))
+        except Exception as e:
+            # Not a line of the job's: the dubbing is done, and the script is still on Perso.
+            logging.getLogger("persodub.dub_launch").warning("job-%s: Perso script not saved beside the video (%s)", jid, type(e).__name__)
     except JobCancelled:
         raise
     except perso_client.PersoFreePlanError:
@@ -139,15 +167,27 @@ def run_cloud_dub(jid, video_path, out_path, source_code, target_code, num_speak
         # fits in those 140.
         _raise_perso_failed(e, log, "Perso dubbing")
     finally:
-        perso_client.end_credit_watch(ws)   # a dub that failed must not count as still running
+        perso_client.end_credit_watch(ws, pc, log)   # a dub that failed must not count as still running, and says what it spent
     # The length is for the usage count, and a probe that fails must not fail
     # a dub Perso has already delivered.
     try:
         duration = media.video_duration(video_path)
     except Exception:
         duration = None
+    # Left on auto-detect, the source is the language Perso heard, and its project names it: the script's
+    # file was named AUTOtoES-MX without it (checklist D34). app/jobs.py keeps it as the job's source.
+    heard = None
+    if not source_code or source_code == "auto":
+        try:
+            job = state.job_store.get(jid) or {}
+            heard = (pc.project_detail(int(job["perso_project_seq"]), job.get("perso_space_seq"))
+                     .get("sourceLanguage") or {}).get("code")
+        except Exception as e:
+            logging.getLogger("persodub.dub_launch").warning("job-%s: Perso's source language not read (%s)", jid, type(e).__name__)
     return {"job_id": jid, "out_path": out_path, "num_segments": 0, "dub_mode": "perso",
             "perso_credits": getattr(pc, "credits_used", None), "duration": duration,
+            **({"detected_source_language": heard} if heard else {}),
+            **({"free_plan": True} if getattr(pc, "free_plan", False) else {}),
             **({"on_perso": True} if on_perso else {})}
 
 
@@ -188,7 +228,7 @@ def work_for(job, *, cancel_check, on_notice, voices_only=False, resume=False,
     trim = job.get("trim")
     source_url = job.get("source_url")
 
-    def work_now(log):
+    def _work(log):
         # A fresh start has no input.mp4 yet, so this fetches exactly when
         # dub_start's own `if source_url:` used to; a job coming back from a
         # restart may already have the file, and must not download it twice.
@@ -213,6 +253,14 @@ def work_for(job, *, cancel_check, on_notice, voices_only=False, resume=False,
                 state.job_store.persist(jid, work)
 
             cut_ranges(video_path, job["ranges"], on_cut=_joined_recorded)
+        # A next language of the same video takes over the first one's
+        # transcript and separation, once that one has finished (jobs run one
+        # at a time, so it usually has): copied now, then resumed from.
+        carried = (not voices_only and job.get("transcript_from")
+                   and transcript_carry.carry(work, job["transcript_from"], job.get("download_id"),
+                                              separate_launch.parts_of(job)))
+        if carried:
+            log("   Transcript and separated audio taken over from the first language")
         if job.get("dub_mode") == "perso" and not voices_only:
             # Named on Perso's workspace as on this app's screens: the name
             # the person gave it, else the one it was made with.
@@ -238,17 +286,44 @@ def work_for(job, *, cancel_check, on_notice, voices_only=False, resume=False,
             # The one engine choice a redub still answers to: how many takes
             # per line the voice engine scores before picking a winner.
             n_takes=job.get("quality"),
-            qwen_engine=engine_for(job.get("tts")),
+            # A fresh one per dub, as the pipeline makes its own: the voices it
+            # cloned are this dub's, not every dub's since the app started.
+            qwen_engine=type(engine_for(job.get("tts")))(),
             source_language_code=None if voices_only else job.get("source_lang"),
             cancel_check=cancel_check,
             on_notice=on_notice,
             log=log,
             # Only said when it is true: the run_dub fakes in tests predate it.
-            **({"resume": True} if resume else {}),
+            **({"resume": True} if resume or carried else {}),
             **({"title": perso_name} if perso_name else {}),
         )
 
+    def work_now(log):
+        try:
+            return _work(log)
+        finally:
+            _note_video(jid, work, video_path)
+
     return work_now
+
+
+def _note_video(jid: str, work: str, video_path: str) -> None:
+    """The video as it was dubbed (pixels, megabytes) and how many speakers the app told apart, onto the record
+    for the usage records (desktop/src/usageIpc.js dubFinishedProps; owner, 2026-12-08). Done or not, it ends the
+    same: whatever cannot be read is left out, never a failed dubbing."""
+    facts = {}
+    try:
+        facts["video_width"], facts["video_height"] = media.probe_size(video_path, timeout=30, check=False)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        facts = {}
+    try:
+        facts["video_mb"] = round(os.path.getsize(video_path) / 1e6)
+        with open(os.path.join(work, "speakers.json"), encoding="utf-8") as f:
+            facts["speakers_found"] = len({c.get("speaker") for c in json.load(f) if c.get("speaker")})
+    except (OSError, ValueError, AttributeError):
+        pass
+    if facts:
+        state.job_store.update(jid, **facts)
 
 
 def _in_folder(work: str, name: str) -> Optional[str]:

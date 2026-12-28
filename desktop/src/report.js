@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { arch as osArch, cpus, platform as osPlatform, release, totalmem } from "node:os";
-import { ERROR_CODES, INSTALL_STEPS, timingSeconds } from "./analytics.js";
+import { CLIENTS, ERROR_CODES, INSTALL_STEPS, timingSeconds } from "./analytics.js";
 import { PROBE_NAMES } from "./diagnostics.js";
 
 // Automatic failure reports. A usage count (analytics.js) says a dub failed;
@@ -19,7 +19,7 @@ import { PROBE_NAMES } from "./diagnostics.js";
 // shell re-reads it before every report), and it is separate from the usage
 // counts' switch: turning one off leaves the other alone.
 
-export const REPORT_KINDS = new Set(["install", "dub", "erase", "agent"]);
+export const REPORT_KINDS = new Set(["install", "dub", "erase", "agent", "voice"]);
 // A job that finished sends a record instead (code "ok", buildReport): the
 // three kinds of job there are, for the private dashboard's list of what ran
 // (owner, 2026-10-22). A record never becomes an issue.
@@ -157,7 +157,7 @@ function startsWithCI(text, prefix) {
 // because the disk is full" would swallow the sentence. What gives such a
 // name away is that it ends in an extension, so this second pass folds
 // "~/... Q3 board review.mp4" into "~/.../*.mp4" and leaves prose alone.
-const SPACED_FILENAME = /(~[\\/]\u2026)((?: [^\s\\/"']+)*\.[A-Za-z0-9]{1,8})(?=[\s"']|$)/g;
+const SPACED_FILENAME = /(~[\\/]\u2026)((?: [^\s\\/"']+)*\.[A-Za-z0-9]{1,8})(?=[\s"':,;)]|$)/g;
 
 function collapseUnderHome(rest) {
   if (!rest) return "~";
@@ -510,6 +510,8 @@ export function buildReport({
   // A finished job's timing off its record (analytics.js dubFacts), read only
   // when code is "ok".
   timing,
+  // Which Claude started the job, when one did (analytics.js CLIENTS).
+  client,
 } = {}, { maxBytes = MAX_BYTES } = {}) {
   const { packs: envPacks, ...machine } = env;
   const isInstall = kind === "install";
@@ -543,6 +545,7 @@ export function buildReport({
       ollama: maskTail(withoutEncodedNames(logTails.ollama), { home, kit, maxLines: ENGINE_LOG_LINES }),
     },
   };
+  if (CLIENTS.has(client)) report.client = client;
   // A job that finished: its record says what ran, on what machine, and for
   // how long. No error, no stage it stopped at, no tails and no probes: it
   // never becomes an issue, and its logs travel in the archive.

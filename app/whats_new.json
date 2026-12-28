@@ -1,17 +1,33 @@
 {
   "version": "1.2.0",
   "notes": [
-    "Audio files can be dubbed too. Add one the same way you add a video.",
-    "A dubbed audio file can be put on a video. Cut the video and the audio separately on the timeline, and pick the audio speed.",
-    "While the Dub Agent thinks, the mascot shows a thought bubble.",
-    "The three usage-data switches in Settings are now one. It is on, and you can turn it off in Settings.",
-    "Fixed installs, downloads and local dubs stopping on some computers."
+    "New: Text to Speech. Write a script and each line becomes a voice, free on your PC or with Perso's voices. You can put it on a video and save it.",
+    "Free dubbing on your PC has no file size limit. Videos over 2 GB work too.",
+    "Adding a language to a finished dubbing keeps the original script and makes only the new language.",
+    "On Windows, updates no longer stop while Claude is open."
   ],
   "notes_ko": [
-    "오디오 파일도 더빙할 수 있어요. 영상처럼 파일을 넣으면 돼요.",
-    "더빙한 오디오에 영상을 입힐 수 있어요. 타임라인에서 영상과 오디오를 따로 자르고, 오디오 속도도 골라요.",
-    "더빙 에이전트가 생각하는 동안 방울이가 생각 풍선을 띄워요.",
-    "설정의 사용 정보 스위치 세 개가 하나로 합쳐졌어요. 켜져 있고, 설정에서 끌 수 있어요.",
-    "일부 컴퓨터에서 설치나 내려받기, 로컬 더빙이 멈추던 문제를 고쳤어요."
+    "글을 목소리로 바꾸는 '텍스트 음성 변환'이 생겼어요. 대본을 쓰면 줄마다 목소리를 만들고, 영상에 붙여 저장할 수 있어요.",
+    "설치형 무료 모델로 더빙할 때는 영상 용량 제한이 없어요. 2 GB가 넘는 영상도 넣을 수 있어요.",
+    "더빙한 영상에 언어를 추가하면 원문은 그대로 두고 새 언어만 만들어요.",
+    "윈도우에서 Claude가 켜져 있어도 업데이트가 멈추지 않아요."
+  ],
+  "notes_pt": [
+    "Novo: Texto para voz. Escreva um roteiro e cada linha vira uma voz, de graça no seu PC ou com as vozes do Perso. Você pode colocar a voz em um vídeo e salvar.",
+    "A dublagem gratuita no seu PC não tem limite de tamanho de arquivo. Vídeos com mais de 2 GB também funcionam.",
+    "Ao adicionar um idioma a uma dublagem pronta, o roteiro original é mantido e só o novo idioma é criado.",
+    "No Windows, as atualizações não param mais quando o Claude está aberto."
+  ],
+  "notes_es": [
+    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, gratis en tu ordenador o con las voces de Perso. Puedes ponerla en un vídeo y guardarla.",
+    "El doblaje gratuito en tu ordenador no tiene límite de tamaño de archivo. Los vídeos de más de 2 GB también funcionan.",
+    "Al añadir un idioma a un doblaje terminado, se conserva el guion original y solo se crea el nuevo idioma.",
+    "En Windows, las actualizaciones ya no se detienen cuando Claude está abierto."
+  ],
+  "notes_es-MX": [
+    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, gratis en tu PC o con las voces de Perso. Puedes ponerla en un video y guardarla.",
+    "El doblaje gratuito en tu PC no tiene límite de tamaño de archivo. Los videos de más de 2 GB también funcionan.",
+    "Al agregar un idioma a un doblaje terminado, se conserva el guion original y solo se crea el nuevo idioma.",
+    "En Windows, las actualizaciones ya no se detienen cuando Claude está abierto."
   ]
 }

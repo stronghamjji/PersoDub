@@ -10,13 +10,14 @@
 // pane's shape are the joined video's while one is in.
 //
 // The elements this file touches: #doneVideo, #joinVideo (a press on it),
-// #bigPlay, #playToggle, #videoTime, #fullscreenBtn, #videoWrap, #videoPane
+// #bigPlay, #playToggle, #videoTime, #videoPlayed, #fullscreenBtn, #videoWrap, #videoPane
 // and its .vtab buttons, #vtabDubbed, #doneMain, and the rows in #scriptBox.
 import { resultUrl } from "./dubApi.mjs";
 import { fmtClockTenths } from "./format.mjs";
 import { lucide } from "./icons.mjs";
 import { cancelRange } from "./playRange.mjs";
 import { t } from "./i18n.mjs";
+import { pictureRect } from "./subtitleLayout.mjs";
 
 /**
  * @param {object} deps
@@ -31,7 +32,7 @@ import { t } from "./i18n.mjs";
  *          pause: () => void, time: () => number, end: () => number}} [deps.join]
  *        the join player (ui/src/joinPlayer.mjs)
  * @param {any} [deps.picture]  #joinVideo, the brought-in video's picture
- * @returns {{ openJob: (jobId: string) => boolean,
+ * @returns {{ openJob: (jobId: string, rewritten?: boolean) => boolean,
  *   doneVideoSrc: (job: object, which: string) => string,
  *   getDoneSource: () => string, getDoneVersion: () => number, getDoneClock: () => string,
  *   toggleDonePlay: () => void, sizeVideoPane: () => void,
@@ -65,10 +66,13 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
   // previous job's transient state goes too, which nothing else clears: which
   // of the two files the player was showing, and any "stop at the end of this
   // line" listener still armed on the player from a line never played out.
-  function openJob(jobId) {
+  function openJob(jobId, rewritten = false) {
     if (doneJobId === jobId) return false;
     doneJobId = jobId;
-    doneVersion = 0;
+    // rewritten: a voice's video is written again outside this screen (Voice maker: another video, a line made again),
+    // and Chromium plays its own copy of an address it used in the last 30 s whatever the server answers: the old
+    // video, or none, 3 ms after the new one was asked for (Windows and Mac, 2026-12-12). A mark of its own each time.
+    doneVersion = rewritten ? Date.now() : 0;
     cancelRange(doneVideo);
     doneSource = "dubbed";
     paintVideoTabs();
@@ -127,14 +131,16 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
   // is remembered and timeline.fitLayout() puts it back. The clip's own shape
   // used to set the width (layout G); the new-layout frame gives both panels
   // the same share instead (user, 2026-09-29).
-  // Below 820px there is not enough room for both (the video's floor is 320),
+  // Below 716px there is not enough room for both (the video's floor of 320,
+  // the script's of 380 and 16 between; 820 while they shared the row half and
+  // half, which stacked a 1280 window with the agent open, 2026-11-25),
   // so the pane goes back to being a band above the table and is sized by its
   // height again -- taller for a portrait clip (user, 2026-09-02).
   function sizeVideoPane() {
     const pane = $("videoPane"), main = $("doneMain");
     const room = main.clientWidth;
     if (!room) return;   // the screen is not on show, so there is nothing to measure
-    const stacked = room < 820;
+    const stacked = room < 716;
     main.classList.toggle("stacked", stacked);
     const shape = joined() ? picture : doneVideo;
     pane.classList.toggle("portrait", shape.videoHeight > shape.videoWidth);
@@ -163,6 +169,25 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
   // two of the video's signals can start out saying the same thing as the rest.
   let doneClock = `${fmtClockTenths(0)} / ${fmtClockTenths(0)}`;
 
+  // Perso's line and its track lie along the picture, not the black a wide pane leaves beside it
+  // (checklist D3); the track is CSS, so the picture's place goes to the wrap as two variables.
+  let playedShare = 0;
+  function paintPlayed(share = playedShare) {
+    playedShare = share;
+    const pic = pictureRect({ left: doneVideo.offsetLeft, top: doneVideo.offsetTop, width: doneVideo.offsetWidth,
+                              height: doneVideo.offsetHeight, videoWidth: doneVideo.videoWidth, videoHeight: doneVideo.videoHeight });
+    const bar = $("videoPlayed").style, wrap = $("videoWrap").style;
+    bar.left = `${pic.left || 0}px`;
+    bar.width = `${share * (pic.width || 0)}px`;
+    wrap.setProperty("--pic-left", `${pic.left || 0}px`);
+    wrap.setProperty("--pic-width", `${pic.width || 0}px`);
+  }
+  // The wrap too, as the subtitles' box watches both (ui/src/app.mjs): a pane dragged wider moves a paused
+  // picture sideways without changing its size, and the line stayed where the picture had been (D3, Mac and Windows).
+  const picMoved = new ResizeObserver(() => paintPlayed());
+  picMoved.observe(doneVideo);
+  picMoved.observe($("videoWrap"));
+
   // Where the video is, everywhere that shows it: the clock under the player, the
   // row the table highlights, and (through paintTimeline) the timeline's clock,
   // playhead and bars. The video's own listeners are the only thing that knows
@@ -176,8 +201,12 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
       : `${fmtClockTenths(t)} / ${fmtClockTenths(total)}`;
     doneClock = clock;
     $("videoTime").textContent = clock;
+    paintPlayed(total ? t / total : 0);
     for (const row of $("scriptBox").querySelectorAll(".sc-row[data-start]")) {
-      row.classList.toggle("sc-now", isNowLine(t, row));
+      const now = isNowLine(t, row);
+      // While it plays, a line turning current is brought into view (owner, 2026-11-24).
+      if (now && !row.classList.contains("sc-now") && !doneVideo.paused) row.scrollIntoView?.({ block: "nearest" });
+      row.classList.toggle("sc-now", now);
     }
     // On the Erase tab the timeline follows that tab's own video instead.
     if (document.body.dataset.screen !== "erase") timeline.paintTimeline(t, total, clock);
@@ -234,6 +263,8 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
     cancelRange(doneVideo);
     doneSource = which;
     paintVideoTabs();
+    // The waveform is the sound on now.
+    timeline.redraw?.();
     doneVideo.setAttribute("src", doneVideoSrc(state.job, which));
     return new Promise((resolve) => {
       doneVideo.addEventListener("loadeddata", () => {

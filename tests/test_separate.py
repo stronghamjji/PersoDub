@@ -287,3 +287,72 @@ def test_the_roformer_gets_a_longer_ceiling_than_demucs(tmp_path):
     demucs = sep.SeparationEngine(video_duration=600.0)
     roformer = sep.SeparationEngine(video_duration=600.0, roformer_path=str(tmp_path / "w.ckpt"))
     assert roformer.timeout == demucs.timeout * sep.ROFORMER_SLOWER
+
+
+# Demucs on the graphics chip (owner, 2026-11-19): where it ran is handed back
+# for the job's log, and a chip that cannot do it hands over to the CPU.
+
+def test_where_demucs_ran_is_handed_back(monkeypatch, tmp_path):
+    import sys
+
+    class _R:
+        returncode = 0
+        stderr = ""
+
+    def fake_run(cmd, **_kw):
+        _write_output(str(tmp_path), {"ok": True, "vocals": "v.wav", "background": "b.wav", "device": "mps"})
+        return _R()
+    monkeypatch.setenv("PERSODUB_KIT_DIR", str(tmp_path / "kit"))
+    monkeypatch.setattr(sep.subprocess, "run", fake_run)
+    assert sep.SeparationEngine(python_path=sys.executable).separate("/fake/video.mp4", str(tmp_path))["device"] == "mps"
+
+
+def _demucs_script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("demucs_separate", sep.SCRIPT_PATH)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
+def test_a_graphics_chip_that_cannot_separate_hands_over_to_the_cpu(capsys):
+    script = _demucs_script()
+    tried = []
+
+    def run(device):
+        tried.append(device)
+        if device != "cpu":
+            raise RuntimeError("MPS backend out of memory")
+        return "stems"
+    assert script.on_device(run, "mps") == ("stems", "cpu")
+    assert tried == ["mps", "cpu"]
+    assert "separation on mps failed (MPS backend out of memory), again on the CPU" in capsys.readouterr().err
+    # One that can keeps it, and a CPU that cannot is the failure it always was.
+    assert script.on_device(lambda device: "stems", "cuda") == ("stems", "cuda")
+    with pytest.raises(RuntimeError):
+        script.on_device(lambda device: (_ for _ in ()).throw(RuntimeError("no memory")), "cpu")
+
+
+def test_a_stop_ends_the_separating_at_once_and_leaves_no_half_stem(monkeypatch, tmp_path):
+    # Stop was heard only once the separating was done: 97 s on a 2-minute video (Mac, 2026-12-11).
+    import sys
+    import time
+
+    from app.jobs import JobCancelled
+
+    script = tmp_path / "slow.py"
+    script.write_text("import sys, time\n[open(sys.argv[2].replace('sep_input.json', n), 'w').write('half') for n in ('sep_extracted_44k.wav', 'background.wav')]\ntime.sleep(60)\n")
+    monkeypatch.setattr(sep, "SCRIPT_PATH", str(script))
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "vocals.wav").write_text("an earlier run's, whole")
+    old = time.time() - 600
+    os.utime(out / "vocals.wav", (old, old))
+    engine = sep.SeparationEngine(python_path=sys.executable, roformer=False)
+    began = time.monotonic()
+    engine.cancel_check = lambda: time.monotonic() - began > 1 and (out / "background.wav").exists()
+    with pytest.raises(JobCancelled):
+        engine.separate("/fake/video.mp4", str(out))
+    assert time.monotonic() - began < 10
+    assert not (out / "background.wav").exists() and not (out / "sep_extracted_44k.wav").exists(), "the half-written stem is gone"
+    assert (out / "vocals.wav").exists(), "an earlier run's stem is not"

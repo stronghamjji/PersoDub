@@ -58,12 +58,19 @@ The conversation carries on from one job to the next, and the thread is kept by 
 assistant's own CLI on your machine — closing PersoDub does not end it. Picking no
 assistant means nothing runs and nothing is sent.
 
-## Share usage data
+## Help improve PersoDub
 
-One switch, **Share usage data** in **Settings → Privacy**, covers the three things the
+One switch, **Help improve PersoDub** in **Settings → Privacy** (called **Share usage
+data** up to 1.2.0), covers the three things the
 next sections describe: the usage counts, which screens and buttons were used, and the
 job logs with their failure reports. It is on to begin with. It can be turned off at any
 time in **Settings → Privacy** and takes effect without a restart.
+
+What is never sent, by any of the three: your video or audio, a file's name, a project's
+name, a link you pasted, the script or any line of it, what you type, an e-mail address,
+and any number that names your computer's hardware (a serial number, a disk or network
+card's id). PersoDub has no account, and the one id it sends is the random install ID
+described below.
 
 These used to be three switches; they are one now. On a computer where only one or two
 of them had been turned off, the one switch starts on. Where the usage counts and the
@@ -90,10 +97,21 @@ language, each as a short code such as `en` or `pt-BR`. Burning in subtitles say
 whether it finished or failed, and on a failure its short code. A launch says whether a Perso key is set, as yes or no. Never your video, audio, subtitles, filenames, paths, error text, key,
 workspace or balance; no IP address is stored.
 
-A launch counts once a day; every dub counts. Turn them off with **Share usage data** in
+From the release after 1.2.0 the day's launch also says what kind of computer it is: the
+processor's name (for example `Apple M4` or `Intel(R) Core(TM) i7-9700K`), how many cores
+it has, its memory and its free disk space in whole gigabytes, whether it is `arm64` or
+`x64`, which of the three builds of the app's engines it runs (`mac`, `win-gpu`,
+`win-cpu`) and, on Windows with an NVIDIA graphics card, that card's name and its memory
+in whole gigabytes. These are model names and sizes, the same for every computer of that
+make: no serial number and no hardware id. From the same release a dub or a subtitle
+erase that Claude started from outside the app (the "use from Claude" connection) says
+which one, as one of four words: `claude_code`, `claude_desktop`, `claude_desktop_code`,
+`other`. Credits are sent rounded to a whole number.
+
+A launch counts once a day; every dub counts. Turn them off with **Help improve PersoDub** in
 **Settings → Privacy**; its line in the kit's `kit.env` is `PERSODUB_NO_ANALYTICS=1`. It
 applies to the next event, no restart. `PERSODUB_ANALYTICS_DEBUG=1` prints what would be sent instead of sending it.
-The random install ID is made the first time the app starts, whether Share usage data is
+The random install ID is made the first time the app starts, whether Help improve PersoDub is
 on or off, and kept on this computer. With it off the ID is not sent here, nor with the job
 logs below; while it is on, its first 12 characters also go with those logs.
 
@@ -121,8 +139,44 @@ the app from a fixed list: never a title, a file name, a link, what an inquiry s
 address. The last batch is sent as the app closes, waiting three seconds at most; what does
 not get through goes the next time the app opens.
 
-It is on to begin with (from 1.0.1), and each batch names its edition. **Share usage
-data** in **Settings → Privacy** turns it on or off; its line in `kit.env` is
+From the release after 1.2.0 the steps say more, still as words and numbers the app
+chooses and never as text of yours:
+
+- **A dubbing started or finished** also says which models it ran on, each as one short
+  word the app makes of the model's name (for example `whisper`, `hunyuan`, `qwen3`,
+  `omnivoice`, `gpt_5_6_luna`), the quality setting as a number, the original's language,
+  whether it was carried on with Resume, whether the Dub Agent or Claude from outside
+  started it (and which Claude, one of the four words above), and the Perso credits it
+  used. A finished one also says how whole it is, as counts: its lines, and how many of
+  them have no voice, got no translation or were cut short; and what kind of file it
+  was: the file's type (`mp4`, `mov`, `wav`), its width and height in pixels, its size
+  in megabytes and how many speakers the app told apart.
+- **A Start that did not start** a dubbing or a tool says why, as one word off a list
+  (a model missing, the voice engine not running, no disk space, and so on).
+- **A link** says whether it was fetched, the video's length in seconds, on which screen,
+  and on a failure one word for why (`network`, `login`, `geo`, `gone`, `unsupported`).
+  Never the link.
+- **A file the app turned away** says whether it was the type or the size, the file's
+  type and its megabytes. Never its name.
+- **Text to speech and lines made again** say which model, the language, how many lines,
+  how it ended and the credits. Never a line's words.
+- **The Dub Agent** says that a message was sent, to which assistant and model. Never
+  the message.
+- **Claude from outside the app** says which tool it called, which Claude, whether it
+  worked, whether you approved what it asked and where (in the window or in the chat),
+  and whether connecting it from Settings worked. Never the video's name, the plan or
+  the price.
+- **The app itself** says that a model's download, a pack's install or an update
+  started, finished or failed (the model's or the pack's own word, the version, one
+  word for why, the seconds), that a notification of a finished job was shown or
+  pressed, that the feature tour or a key window was shown, that Settings was saved,
+  how a ChatGPT sign-in ended (done or failed, never the account), that a part of the
+  app or one of its engines stopped by itself (which part, and one word for how), that
+  the run before this one did not end with a normal quit, and why an inquiry did not go
+  (one word such as `offline` or `proxy`).
+
+It is on to begin with (from 1.0.1), and each batch names its edition. **Help improve
+PersoDub** in **Settings → Privacy** turns it on or off; its line in `kit.env` is
 `PERSODUB_EVENTS=1` or `0`. It applies to the next batch. With the usage counts off (`PERSODUB_NO_ANALYTICS=1`) nothing
 leaves, and `PERSODUB_EVENTS_DEBUG=1` writes how many would have been sent into the app's
 log instead of sending them. `PERSODUB_EVENTS_SEND=1` is the opposite, for checking the road end to end from a
@@ -130,7 +184,7 @@ from-source run: it sends even where a developer's run would only count. No buil
 
 ## Job logs
 
-With **Share usage data** on, the full logs of every job, finished or failed, are kept for 30 days
+With **Help improve PersoDub** on, the full logs of every job, finished or failed, are kept for 30 days
 on a private dashboard and never put in a public issue. When a dub, a subtitle erase or
 an audio separation finishes, its logs go there with a short record: which kind of job it
 was, the machine and the app version as a report below carries them, and how many whole
@@ -158,6 +212,14 @@ the install folder can be written. An engine that would not start: which Visual 
 files are missing, and the NVIDIA driver line. An out-of-memory error: the memory free.
 Product names, yes-or-no answers, error codes and numbers only.
 
+From the release after 1.2.0 a failure with no name of its own (the code `unknown`)
+carries all of these. On Windows, a program that would not start at all adds one more:
+for each of the kit's two Python programs, whether the file is there and its size in
+bytes, whether Windows marks it as downloaded from the internet, whether Windows started
+it and the number Windows gives for a refusal, and whether Smart App Control is on.
+Numbers and yes-or-no answers only. A report of a job that Claude started from outside
+the app also says which Claude, as one of the four words under Usage counts.
+
 From 0.8.8 every report and every finished job's record also carries the first 12
 characters of the usage counts' random install ID, so the logs of one computer can be read
 together (0.8.7 sent them only while the counts were on). It is a random number, never
@@ -179,7 +241,7 @@ not its words, and a Perso job by the credits it used, never your balance (from 
 earlier versions could quote a translation in an error sentence). The relay that posts the
 issue does not store your IP address, and applies the same rules a second time.
 
-Turn it off with **Share usage data** in **Settings → Privacy**; its line in the kit's
+Turn it off with **Help improve PersoDub** in **Settings → Privacy**; its line in the kit's
 `kit.env` is `PERSODUB_NO_REPORTS=1`. It applies to the next job, no restart. This is the
 same switch as the usage counts above: turning it off stops both.
 `PERSODUB_REPORTS_DEBUG=1` prints what would be sent instead of sending it, and a

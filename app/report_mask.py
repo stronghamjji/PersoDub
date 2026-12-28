@@ -54,7 +54,7 @@ _UNDER_HOME = r"((?:[\\/]{1,2}[^\\/\s\"']+)*)"
 # is full" would swallow the sentence. What gives such a name away is that it
 # ends in an extension, so this second pass folds "~/... Q3 board review.mp4"
 # into "~/.../*.mp4" and leaves prose alone.
-_SPACED_FILENAME = re.compile(r"(~[\\/]…)((?: [^\s\\/\"']+)*\.[A-Za-z0-9]{1,8})(?=[\s\"']|$)")
+_SPACED_FILENAME = re.compile(r"(~[\\/]…)((?: [^\s\\/\"']+)*\.[A-Za-z0-9]{1,8})(?=[\s\"':,;)]|$)")
 _EXTENSION = re.compile(r"^[A-Za-z0-9]{1,8}$")
 
 # The account behind the cloud, which the job log names twice: the workspace it

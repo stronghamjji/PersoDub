@@ -34,24 +34,12 @@ function harness({ screen = "home", tab = "dubbing" } = {}) {
   return { state, captions, go, press, exportRow: () => exportBtn.row };
 }
 
-// People looked for Export beside the video, not in the top bar (owner,
-// 2026-10-22): one button, moved to the row of whichever video panel is up.
-test("Export stands in the tab row of the video panel each screen shows", () => {
+// Download stands in the top bar on every work screen (Perso's place for it,
+// owner 2026-11-25 night): the frame no longer carries it from row to row.
+test("the frame leaves Download where the page has it", () => {
   const h = harness();
-  for (const [screen, row] of [["done", "videoTabsNormal"], ["running", "runTabs"], ["failed", "runTabs"],
-                               ["done", "videoTabsNormal"], ["erase", "eraseTabs"], ["running", "runTabs"]]) {
-    h.go(screen);
-    assert.equal(h.exportRow(), row, `on the ${screen} screen`);
-  }
-});
-
-test("a draft's screen is the finished panel's, and Home leaves Export where it was", () => {
-  const h = harness({ screen: "erase" });
-  assert.equal(h.exportRow(), "eraseTabs", "a frame that starts on a screen places it at once");
-  h.go("home");
-  assert.equal(h.exportRow(), "eraseTabs");
-  h.go("done");   // a draft, before any dub, and a finished job alike
-  assert.equal(h.exportRow(), "videoTabsNormal");
+  for (const screen of ["done", "running", "failed", "erase", "home", "done"]) h.go(screen);
+  assert.equal(h.exportRow(), "videoTabsNormal", "never appended anywhere");
 });
 
 test("a job opened from the first screen starts on the Dubbing tab", () => {

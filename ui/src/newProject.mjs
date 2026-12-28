@@ -18,15 +18,64 @@
 import { LANGUAGES, fetchLanguages, startDownload, fetchDownload,
          downloadVideoUrl, uploadDownload, saveDownloadClip } from "./dubApi.mjs";
 import { fmtLength } from "./format.mjs";
+import { record } from "./events.mjs";
+import { linkFetchedProps } from "./dubTrack.mjs";
 import { initTrimBar } from "./trimBar.mjs";
 import { downloadsLabel, errorText } from "./format.mjs";
 import { DEFAULT_MODEL, defaultLanguages, defaultModelFor, languagesFor, modelCaption, modelHint, modelInfo,
-         modelsIn } from "./persoModels.mjs";
-import { readRemembered, rememberChoice, choicesToPutBack } from "./rememberedChoices.mjs";
+         modelsIn, planDefault } from "./persoModels.mjs";
+import { readRemembered, rememberChoice, forgetChoice, choicesToPutBack } from "./rememberedChoices.mjs";
+import { voiceFor, qwenOffer } from "./voiceForLanguage.mjs";
+import { stateWord } from "./stagePicker.mjs";
+import { gb, stageNeeds } from "./modelsUi.mjs";
+import { basicChoices, startPreset } from "./presetChoice.mjs";
 import { lucide } from "./icons.mjs";
 import { placeList, listKeys } from "./pickList.mjs";
 import { languageName, t } from "./i18n.mjs";
 import { fileKind } from "./mediaKind.mjs";
+import { quickLanguages, toggleTarget } from "./langChips.mjs";
+
+// The flags are the app's one deliberate use of emoji, beside the two
+// languages on the script's head (flagOf). The language lists are names only.
+// One flag per language the app can dub into, keyed by the language's id
+// (a region tag such as en-GB where Perso tells variants apart, else the
+// code). A language spoken in many countries gets the country it is most
+// associated with (Arabic: Saudi Arabia, Swahili: Kenya, the Indian
+// languages: India); Welsh gets the Union Jack -- the Welsh flag is a tag
+// sequence that Windows draws as a bare black flag, unlike the two-letter
+// codes it draws for every other flag here (its emoji font has none), which
+// is how the original ten already looked there.
+// The local list says plainly "Portuguese" and "Spanish": those keep the
+// flags they always had. Perso's default regions for the same codes are
+// Brazil and Mexico, which is what the Perso list shows.
+const LOCAL_FLAGS = { pt: "🇵🇹", es: "🇪🇸" };
+const LANG_FLAGS = {
+  "af": "🇿🇦", "ar": "🇸🇦", "as": "🇮🇳", "az": "🇦🇿", "be": "🇧🇾", "bg": "🇧🇬", "bn": "🇧🇩", "bs": "🇧🇦",
+  "ca": "🇪🇸", "ceb": "🇵🇭", "cs": "🇨🇿", "cy": "🇬🇧", "da": "🇩🇰", "de": "🇩🇪", "el": "🇬🇷", "en": "🇺🇸",
+  "en-GB": "🇬🇧", "es": "🇲🇽", "es-ES": "🇪🇸", "et": "🇪🇪", "fa": "🇮🇷", "fi": "🇫🇮", "fil": "🇵🇭", "fr": "🇫🇷",
+  "ga": "🇮🇪", "gl": "🇪🇸", "gu": "🇮🇳", "ha": "🇳🇬", "he": "🇮🇱", "hi": "🇮🇳", "hr": "🇭🇷", "hu": "🇭🇺",
+  "hy": "🇦🇲", "id": "🇮🇩", "is": "🇮🇸", "it": "🇮🇹", "ja": "🇯🇵", "jv": "🇮🇩", "ka": "🇬🇪", "kk": "🇰🇿",
+  "kn": "🇮🇳", "ko": "🇰🇷", "ky": "🇰🇬", "lb": "🇱🇺", "ln": "🇨🇩", "lt": "🇱🇹", "lv": "🇱🇻", "mk": "🇲🇰",
+  "ml": "🇮🇳", "mr": "🇮🇳", "ms": "🇲🇾", "ne": "🇳🇵", "nl": "🇳🇱", "no": "🇳🇴", "ny": "🇲🇼", "pa": "🇮🇳",
+  "pl": "🇵🇱", "ps": "🇦🇫", "pt": "🇧🇷", "pt-PT": "🇵🇹", "ro": "🇷🇴", "ru": "🇷🇺", "sd": "🇵🇰", "sk": "🇸🇰",
+  "sl": "🇸🇮", "so": "🇸🇴", "sr": "🇷🇸", "sv": "🇸🇪", "sw": "🇰🇪", "ta": "🇮🇳", "te": "🇮🇳", "th": "🇹🇭",
+  "tr": "🇹🇷", "uk": "🇺🇦", "ur": "🇵🇰", "vi": "🇻🇳", "zh": "🇨🇳",
+  // The languages only Perso's Nightingale model has (its list, 2026-10-02).
+  // Tibetan, Uyghur, Cantonese and Chinese (Taiwan) carry no flag on purpose:
+  // any one country's flag on them is a statement to someone (user, 2026-10-03).
+  "ak": "🇬🇭", "am": "🇪🇹", "ar-EG": "🇪🇬", "dgo": "🇮🇳", "en-AU": "🇦🇺", "en-CA": "🇨🇦", "es-AR": "🇦🇷",
+  "es-CL": "🇨🇱", "eu": "🇪🇸", "fr-CA": "🇨🇦", "ki": "🇰🇪", "lg": "🇺🇬", "mn": "🇲🇳", "my": "🇲🇲", "nso": "🇿🇦",
+  "rn": "🇧🇮", "rw": "🇷🇼", "sq": "🇦🇱", "ss": "🇸🇿", "st": "🇱🇸", "su": "🇮🇩", "tg": "🇹🇯", "tn": "🇧🇼",
+  "ts": "🇿🇦", "uz": "🇺🇿", "ve": "🇿🇦", "war": "🇵🇭", "wo": "🇸🇳", "yo": "🇳🇬", "zu": "🇿🇦",
+  // In Perso's list by 2026-10-19: Asturian and Occitan under the country
+  // they are spoken in, as Basque is.
+  "ast": "🇪🇸", "mi": "🇳🇿", "mt": "🇲🇹", "oc": "🇫🇷", "or": "🇮🇳",
+};
+/** One language's flag by its code ("" where none is drawn); `local` for the local list's pt and es. */
+export const flagOf = (code, local) => (local && LOCAL_FLAGS[code]) || LANG_FLAGS[code] || "";
+
+// The voices of a language the server has not listed yet: the ten are every local model's.
+const LOCAL_VOICES = ["qwen3", "moss", "omnivoice"];
 
 // How often the dialog asks how far along a link's download is. A second is
 // what the progress row is worth: the percent moves in visible steps and the
@@ -69,13 +118,18 @@ export function lengthLine(seconds, trim) {
  *        hand the held video to the subtitle-erasing screen
  * @param {Storage} [deps.storage]  the browser's localStorage, where the last
  *        project's choices are kept for the next (ui/src/rememberedChoices.mjs)
+ * @param {() => object|null} [deps.persoSpace]  the Perso workspace as last
+ *        read (ui/src/dubApi.mjs fetchPersoSpace), null while it is not known
  * @returns the operations the rest of the page calls.
  */
 export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
                                    updateEngineHints, paintDubMode,
                                    playRange, cancelRange, labelPx,
                                    onClosed, onPickFile, onErase, reveal = null, storage = null,
-                                   pickedFolder = async () => "" }) {
+                                   pickedFolder = async () => "",
+                                   persoSpace = () => null, modelRow = () => null,
+                                   getVoiceModel = () => {}, cancelVoiceModel = () => {},
+                                   askChatgptSignIn = () => {} }) {
   // Populated from dubApi.LANGUAGES (the model's own supported-language table).
   // sourceLangSelect's default is the literal "Auto-detect" <option> written into
   // its markup -- defCode null never matches a real LANGUAGES code, so no
@@ -101,28 +155,51 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
   // The target list follows the dubbing path: when the cloud dubs, the
   // languages the chosen Perso voice model has (of Perso's 111 on 2026-10-02,
   // with regional variants such as English (UK)); the model's ten when this
-  // computer does -- or, with OmniVoice as its voice engine, the 646 that
-  // engine speaks. Until GET /api/languages
+  // local voice models speak when this computer does: MOSS-TTS-Nano's
+  // nineteen and OmniVoice's 646 in one list. Until GET /api/languages
   // answers, both paths show the ten. The source dropdown stays as it is:
   // "Auto-detect" covers the cloud, and the ten are what Whisper is asked for.
   const asEntries = (xs) => xs.map((l) => ({ id: l.id || l.code, code: l.code, name: l.name, tag: l.tag || null,
                                              // Perso's entries: the voice models the language has.
-                                             ...(l.models ? { models: l.models } : {}) }));
-  let languageLists = { local: asEntries(LANGUAGES), perso: asEntries(LANGUAGES), omnivoice: asEntries(LANGUAGES) };
+                                             ...(l.models ? { models: l.models } : {}),
+                                             // Local ones: the local voice models that speak it.
+                                             ...(l.voices ? { voices: l.voices } : {}),
+                                             // ...and the translators that cannot translate into it.
+                                             ...(l.no_translators ? { no_translators: l.no_translators } : {}) }));
+  // One local list for the three voice models: a language OmniVoice shares
+  // with the others gains it as a voice, and the rest of its 646 follow as
+  // OmniVoice's alone.
+  function withOmniVoice(local, omni) {
+    const shared = new Set(local.map((l) => l.id));
+    const spoken = new Set(omni.map((l) => l.id));
+    const also = (l) => (spoken.has(l.id) && l.voices && !l.voices.includes("omnivoice")
+      ? { ...l, voices: [...l.voices, "omnivoice"] } : l);
+    return [...local.map(also), ...omni.filter((l) => !shared.has(l.id)).map((l) => ({ ...l, voices: ["omnivoice"] }))];
+  }
+  let languageLists = { local: asEntries(LANGUAGES), perso: asEntries(LANGUAGES) };
   let persoModel = DEFAULT_MODEL;
   // Whether the model is one the person chose (or a choice put back). Until
-  // then it is the target language's own default, Linnet 4 or Oriole
-  // (ui/src/persoModels.mjs defaultModelFor), and the target list offers
-  // every language either of the two has.
+  // then it is the target language's own default, Linnet 4 Lite, Linnet 4 or
+  // Oriole (ui/src/persoModels.mjs defaultModelFor), and the target list
+  // offers every language any of the three has.
   let modelChosen = false;
+  // A Free plan workspace (Perso refuses it Lite): its default model is
+  // Linnet 4, so the row, its badge and the price follow the plan. Not read
+  // yet is any other plan; the page repaints when it comes (ui/src/app.mjs).
+  const freePlan = () => String((persoSpace() || {}).tier || "").toLowerCase() === "free";
   // A remembered target the list on screen does not have yet: a Perso one
   // while GET /api/languages has not answered, or while this computer dubs.
   // Picked as soon as a list has it; forgotten once the person picks another.
   let wantedTarget = null;
+  // The others picked with it: a kept draft's several languages (checklist B21, 2026-12-01).
+  let wantedOthers = [];
+  // The languages picked (owner, 2026-11-24): one dubbing for each. The first
+  // is #targetLangSelect's value, so what reads one language reads that.
+  let targets = ["en"];
   function currentLanguages() {
     const mode = $("dubModeSelect") ? $("dubModeSelect").value : "local";
-    if (mode !== "perso") return $("voiceSelect").value === "omnivoice" ? languageLists.omnivoice : languageLists.local;
-    return modelChosen ? languagesFor(languageLists.perso, persoModel) : defaultLanguages(languageLists.perso);
+    if (mode !== "perso") return languageLists.local;
+    return modelChosen ? languagesFor(languageLists.perso, persoModel) : defaultLanguages(languageLists.perso, freePlan());
   }
   function refillTargetLanguages() {
     const sel = $("targetLangSelect");
@@ -136,6 +213,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     const want = wantedTarget && list.some((l) => l.id === wantedTarget) ? wantedTarget : null;
     if (want) wantedTarget = null;
     const keep = want || sel.value || "en";
+    const stillThere = targets[0] === sel.value ? targets.filter((id) => list.some((l) => l.id === id)) : [];
     // The browser can give two of OmniVoice's languages one name (Yiddish and
     // Eastern Yiddish in Korean): those keep the English names that tell them apart.
     const names = list.map((l) => languageName(l.id, l.name));
@@ -150,8 +228,124 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       sel.appendChild(o);
     }
     sel.value = list.some((l) => l.id === keep) ? keep : "en";
+    targets = stillThere[0] === sel.value ? stillThere : [sel.value];
+    if (want && sel.value === want) {
+      targets = [want, ...wantedOthers.filter((id) => id !== want && list.some((l) => l.id === id))];
+      wantedOthers = [];
+    }
     paintPersoModel();
     paintTargetPick();
+    followVoice();
+  }
+
+  // The voice follows the dubbing language (ui/src/voiceForLanguage.mjs): one
+  // the person picked stays while the language has it, a voice that cannot
+  // speak it is greyed with why, and under the language a computer with MOSS
+  // alone is offered Qwen3-TTS for the nine it reads better (owner, 2026-11-24).
+  let pickedVoice = null;   // the voice the person picked, or null
+  // The translator too: one that cannot translate the language (Hunyuan has no
+  // Greek, Danish, Hungarian or Swedish) is greyed with why, and the dubbing
+  // goes to Gemma when it is downloaded, else ChatGPT; a language it can
+  // translate brings it back (owner, 2026-11-24).
+  let ownTranslator = null;        // the translator in use before the language moved it
+  let followedTranslator = null;   // the one the language put there, or null
+  const localEntry = () => ($("dubModeSelect") && $("dubModeSelect").value === "perso" ? null
+    : languageLists.local.find((l) => l.id === $("targetLangSelect").value));
+  function followVoice() {
+    const sel = $("voiceSelect");
+    const entry = sel && localEntry();
+    if (entry) {
+      const voices = entry.voices || LOCAL_VOICES;
+      for (const o of sel.options) {
+        o.disabled = !voices.includes(o.value);
+        o.title = o.disabled ? t("Cannot dub into {language}", { language: languageName(entry.id, entry.name) }) : "";
+      }
+      const want = voiceFor({ code: entry.code, voices, picked: pickedVoice, rowOf: modelRow });
+      if (want !== sel.value && sel.querySelector(`option[value="${want}"]`)) {
+        sel.value = want;
+        const e = new Event("change");
+        e.follow = true;   // not the person's pick: nothing is remembered
+        sel.dispatchEvent(e);
+      }
+    }
+    const tr = $("translateSelect");
+    if (entry && tr) {
+      const no = entry.no_translators || [];
+      if (tr.value !== followedTranslator) ownTranslator = tr.value;
+      for (const o of tr.options) {
+        o.disabled = no.includes(o.value);
+        o.title = o.disabled ? t("Cannot translate into {language}", { language: languageName(entry.id, entry.name) }) : "";
+      }
+      const want = !no.includes(ownTranslator) ? ownTranslator
+        : (modelRow("gemma") || {}).state === "ready" ? "gemma" : "chatgpt";
+      followedTranslator = want === ownTranslator ? null : want;
+      if (want !== tr.value) {
+        tr.value = want;
+        const e = new Event("change");
+        e.follow = true;
+        tr.dispatchEvent(e);
+      }
+    }
+    paintVoiceOffer();
+  }
+  // The voice and translator a dubbing into `id` is sent with: what followVoice
+  // would put on screen were `id` the language picked. The languages after the
+  // first get their own, not the first's (checklist C104, 2026-11-29).
+  function choicesFor(id) {
+    const entry = $("dubModeSelect") && $("dubModeSelect").value === "perso" ? null
+      : languageLists.local.find((l) => l.id === id);
+    if (!entry) return {};
+    const tr = $("translateSelect");
+    const own = tr.value === followedTranslator ? ownTranslator : tr.value;
+    const no = entry.no_translators || [];
+    return {
+      ttsEngine: voiceFor({ code: entry.code, voices: entry.voices || LOCAL_VOICES, picked: pickedVoice, rowOf: modelRow }),
+      translateEngine: !no.includes(own) ? own : (modelRow("gemma") || {}).state === "ready" ? "gemma" : "chatgpt",
+    };
+  }
+  // Changed in place while the download runs: the 2 s poll repaints it, and a
+  // button drawn anew would take a press with it.
+  function paintVoiceOffer() {
+    const box = $("voiceOffer");
+    if (!box) return;
+    const entry = localEntry();
+    const offer = entry ? qwenOffer(entry.code, modelRow) : null;
+    box.hidden = !offer;
+    if (!offer) { box.dataset.mode = ""; return; }
+    // A paused download (Cancel pauses it) is offered as at first; Get resumes it (owner, 2026-11-24).
+    const mode = offer.state === "downloading" ? "busy" : "offer";
+    const words = mode === "offer" ? t("For more natural-sounding voices") : `Qwen3-TTS ${stateWord(offer).text}`;
+    if (box.dataset.mode === mode) { box.children[0].textContent = words; return; }
+    box.dataset.mode = mode;
+    box.innerHTML = "";
+    const text = document.createElement("span");
+    text.textContent = words;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "voice-offer-btn";
+    if (mode === "busy") {
+      btn.id = "voiceOfferCancel";
+      btn.textContent = t("Cancel");
+      btn.addEventListener("click", () => cancelVoiceModel());
+    } else {
+      btn.id = "voiceOfferGet";
+      btn.innerHTML = lucide("download", 15);
+      const name = document.createElement("span");
+      name.className = "voice-offer-name";
+      name.textContent = t("Get Qwen3-TTS");
+      const size = document.createElement("span");
+      size.className = "voice-offer-size";
+      size.textContent = `(${gb(offer.bytes)} GB)`;
+      btn.append(name, size);
+      // The voice goes to Qwen as its download starts (voiceForLanguage.mjs:
+      // on its way, it is the nine's own), and a MOSS once picked is forgotten.
+      btn.addEventListener("click", () => {
+        pickedVoice = null;
+        forgetChoice(storage, "voice");
+        getVoiceModel();
+      });
+    }
+    box.append(text, btn);
   }
 
   // The Dubbing model: a button naming the chosen model and, pressed, a list
@@ -173,7 +367,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     const entry = languageLists.perso.find((l) => l.id === target);
     const targetName = (entry || {}).name || target;
     // Nobody chose one: the language's own, so it follows the language.
-    if (!modelChosen) persoModel = defaultModelFor(entry);
+    if (!modelChosen) persoModel = defaultModelFor(entry, freePlan());
     const chosen = modelInfo(persoModel);
     const btn = document.createElement("button");
     btn.type = "button";
@@ -206,6 +400,17 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     badge.textContent = t("Pro and up");
     return badge;
   }
+  // The model a dubbing into language `id` gets: the one picked, else that
+  // language's own default (no id: the row's).
+  const modelFor = (id) => (modelChosen || !id ? persoModel
+    : defaultModelFor(languageLists.perso.find((l) => l.id === id), freePlan()));
+  // Beside the model Perso itself makes a dubbing with when nobody chose.
+  function defaultBadge() {
+    const badge = document.createElement("span");
+    badge.className = "model-pro";
+    badge.textContent = t("Perso default");
+    return badge;
+  }
   function modelList(target, targetName) {
     const list = document.createElement("div");
     list.id = "persoModelList";
@@ -214,16 +419,21 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     list.setAttribute("aria-labelledby", "persoModelLabel");
     for (const id of modelsIn(languageLists.perso)) {
       const info = modelInfo(id);
-      const lacks = !!target && id !== persoModel
-        && !languagesFor(languageLists.perso, id).some((l) => l.id === target);
+      // Every language picked, not the first alone: one the model lacked was
+      // dropped without a word (checklist C11, 2026-11-29).
+      const missing = !target || id === persoModel ? null
+        : targets.find((x) => !languagesFor(languageLists.perso, id).some((l) => l.id === x));
+      const lacks = !!missing;
       const opt = document.createElement("button");
       opt.type = "button";
       opt.className = id === persoModel ? "model-opt on" : "model-opt";
       opt.setAttribute("role", "option");
       opt.setAttribute("aria-selected", String(id === persoModel));
       opt.dataset.model = id;
+      opt.dataset.press = `perso_model_${id}`;
       opt.disabled = lacks;
-      opt.title = lacks ? t("{model} has no {language}", { model: info.label, language: targetName }) : "";
+      const missingName = missing === target ? targetName : languageName(missing, (languageLists.perso.find((l) => l.id === missing) || {}).name);
+      opt.title = lacks ? t("{model} has no {language}", { model: info.label, language: missingName }) : "";
       const text = document.createElement("span");
       text.className = "model-text";
       const label = document.createElement("span");
@@ -234,6 +444,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       caption.textContent = modelCaption(info, languagesFor(languageLists.perso, id).length);
       text.append(label, caption);
       opt.appendChild(text);
+      if (id === planDefault(freePlan())) opt.appendChild(defaultBadge());
       if (info.pro) opt.appendChild(proBadge());
       opt.addEventListener("click", () => {
         if (lacks) return;
@@ -295,7 +506,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     btn.setAttribute("aria-labelledby", "targetLangLabel targetLangBtn");
     const name = document.createElement("span");
     name.className = "model-name";
-    name.textContent = ([...sel.options].find((o) => o.value === sel.value) || {}).textContent || "";
+    name.textContent = targets.map((id) => ([...sel.options].find((o) => o.value === id) || {}).textContent || "").join(", ");
     btn.appendChild(name);
     btn.addEventListener("click", () => {
       langOpen = !langOpen;
@@ -309,6 +520,36 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       box.appendChild(list);
       placeList(list, btn);
     }
+    paintLangChips();
+  }
+  // The quick languages as buttons that switch a language on or off, beside
+  // the list; a language picked in the list that is not one of them gets a
+  // button too, so it can be switched off there.
+  function paintLangChips() {
+    const box = $("langChips");
+    box.innerHTML = "";
+    const options = [...$("targetLangSelect").options];
+    const quick = quickLanguages(options.map((o) => o.value), $("dubModeSelect").value === "perso" ? "perso" : "local");
+    for (const id of [...quick, ...targets.filter((x) => !quick.includes(x))]) {
+      const o = options.find((x) => x.value === id);
+      if (!o) continue;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.id = `langChip-${id}`;
+      chip.className = "lang-chip";
+      chip.setAttribute("aria-pressed", String(targets.includes(id)));
+      chip.textContent = o.textContent;
+      chip.addEventListener("click", () => setTargets(toggleTarget(targets, id)));
+      box.appendChild(chip);
+    }
+  }
+  // Picked from outside this file the dropdown holds one language and that is
+  // the only one; picked here, its change event is only the news.
+  function setTargets(next) {
+    targets = next;
+    const sel = $("targetLangSelect");
+    sel.value = targets[0];
+    sel.dispatchEvent(new Event("change"));
   }
   // The search narrows the list to the languages with the typed words in
   // the name shown, the English name or the code -- "eng" finds English in a
@@ -376,13 +617,14 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     return list;
   }
   function languageRow(o) {
-    const on = o.value === $("targetLangSelect").value;
+    const on = targets.includes(o.value);
     const opt = document.createElement("button");
     opt.type = "button";
     opt.className = on ? "model-opt on" : "model-opt";
     opt.setAttribute("role", "option");
     opt.setAttribute("aria-selected", String(on));
     opt.dataset.lang = o.value;
+    opt.dataset.press = `target_lang_${o.value}`;
     const text = document.createElement("span");
     text.className = "model-text";
     const name = document.createElement("span");
@@ -395,12 +637,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
   }
   function chooseLanguage(id) {
     langOpen = false;
-    const sel = $("targetLangSelect");
-    if (sel.value === id) paintTargetPick();
-    else {
-      sel.value = id;
-      sel.dispatchEvent(new Event("change"));
-    }
+    setTargets(toggleTarget(targets, id));
     langBtn?.focus?.();
   }
   function closeLanguages() {
@@ -419,16 +656,19 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     if (e.target.closest("#targetLangPick")) return;
     closeLanguages();
   });
-  $("targetLangSelect").addEventListener("change", paintTargetPick);
+  $("targetLangSelect").addEventListener("change", () => {
+    if ($("targetLangSelect").value !== targets[0]) targets = [$("targetLangSelect").value];
+    paintTargetPick();
+  });
+  $("targetLangSelect").addEventListener("change", followVoice);
   paintTargetPick();
+  followVoice();   // from the first paint, not only once the server's list answers
 
   fetchLanguages().then((lists) => {
-    languageLists = { local: asEntries(lists.local), perso: asEntries(lists.perso), omnivoice: asEntries(lists.omnivoice) };
+    languageLists = { local: withOmniVoice(asEntries(lists.local), asEntries(lists.omnivoice || [])), perso: asEntries(lists.perso) };
     refillTargetLanguages();
   });
   if ($("dubModeSelect")) $("dubModeSelect").addEventListener("change", refillTargetLanguages);
-  // The voice engine decides the local list: the ten, or OmniVoice's own.
-  $("voiceSelect").addEventListener("change", refillTargetLanguages);
 
   // Processing: the two halves above the languages (owner, 2026-10-22) set
   // #dubModeSelect, kept hidden, and fire its change, so everything that
@@ -468,8 +708,14 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     } catch { return null; }
     const d = setup.defaults || {};
     savedDefaults = d;
-    putChoices({ dubMode: d.dub_mode, sep: d.separation, stt: d.stt,
-                 translator: d.translator, quality: d.voice_quality, voice: d.voice });
+    // The way to dub only when one was saved: the engine's unsaved default
+    // lit High quality (credits) until startOnDefaults put Free (on your PC)
+    // over it (final review M1, 2026-11-18).
+    const dubMode = (setup.saved || []).includes("dub_mode") ? d.dub_mode : undefined;
+    // The voice too: an unsaved one is no pick, and the language's own goes over it.
+    const voice = (setup.saved || []).includes("voice") ? d.voice : undefined;
+    putChoices({ dubMode, sep: d.separation, stt: d.stt,
+                 translator: d.translator, quality: d.voice_quality, voice });
     return setup;
   }
 
@@ -482,8 +728,6 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     };
     pick("dubModeSelect", c.dubMode);
     paintModeSwitch();
-    // Before the languages are drawn: the local list is the voice engine's.
-    pick("voiceSelect", c.voice);
     // The Perso voice model has no saved default: without one handed in, the
     // row starts on the target language's default again.
     persoModel = c.persoModel || DEFAULT_MODEL;
@@ -493,26 +737,38 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     pick("sttSelect", c.stt);
     pick("translateSelect", c.translator);
     pick("qualitySelect", c.quality);
+    pick("voiceSelect", c.voice);
+    pickedVoice = c.voice && $("voiceSelect").value === c.voice ? c.voice : null;
+    followedTranslator = null;
     // Add language also starts on the dubbing's own source language ("" is
     // Auto-detect) and speaker count (ui/src/languageRow.mjs choicesOf).
     const src = $("sourceLangSelect");
     if (c.source !== undefined && src) src.value = src.querySelector(`option[value="${c.source}"]`) ? c.source : "";
     if (c.speakers !== undefined && $("numSpeakers")) $("numSpeakers").value = c.speakers;
     // The remembered target, once the list has it (refillTargetLanguages).
-    if (c.target !== undefined) { wantedTarget = c.target; refillTargetLanguages(); }
+    if (c.target !== undefined) {
+      wantedTarget = c.target;
+      wantedOthers = c.targets ? c.targets.split(",") : [];
+      refillTargetLanguages();
+    }
+    followVoice();
   }
   // What the person picks is remembered for the next project, control by
   // control (ui/src/rememberedChoices.mjs). Only a change event counts: the
   // values this file puts back by itself fire none, so a default or a
   // fallback never overwrites a choice.
-  for (const [id, name] of [["dubModeSelect", "dubMode"], ["sepSelect", "sep"], ["sttSelect", "stt"],
+  for (const [id, name] of [["sepSelect", "sep"], ["sttSelect", "stt"],
                             ["translateSelect", "translator"], ["qualitySelect", "quality"],
                             ["voiceSelect", "voice"], ["numSpeakers", "speakers"],
                             ["targetLangSelect", "target"]]) {
     const el = $(id);
     if (!el) continue;
-    el.addEventListener("change", () => {
-      if (name === "target") wantedTarget = null;
+    el.addEventListener("change", (e) => {
+      if (e && e.follow) return;   // the voice or translator the language brought, not a pick
+      if (name === "target") { wantedTarget = null; wantedOthers = []; }
+      if (name === "voice") pickedVoice = el.value;
+      if (name === "translator") followedTranslator = null;
+      if (name === "stt") sttByHand = true;
       rememberChoice(storage, name, el.value, savedDefaults);
     });
   }
@@ -522,6 +778,85 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
              quality: $("qualitySelect").value, voice: $("voiceSelect").value,
              persoModel: modelChosen ? persoModel : undefined };
   }
+
+  // Step models has two faces (design 5.2, ui/src/presetChoice.mjs), set by
+  // the Advanced options toggle under the languages (owner, 2026-11-18):
+  // closed is Default, the voice quality Fast and no speaker count sent; open
+  // is Advanced, with those and the original language in sight. The four step
+  // models stand under the switch on both faces (owner, 2026-12-23): a new
+  // project starts them on `basic` under what the person picked before, and
+  // neither face puts anything over a pick. The all-in-one way has none of
+  // this: Perso does every step, and its web page shows no step either
+  // (owner, 2026-12-01). startOnDefaults decides the face.
+  let preset = "basic";
+  // The free way's Default face is on: no speaker count is sent.
+  const onDefault = () => $("dubModeSelect").value !== "perso" && preset === "basic";
+  // Unknown (null) until /api/setup has answered: only it says whether
+  // Hunyuan is on this computer, so Default has nothing to put before then.
+  let basic = null;
+  // The remembered step choices, which
+  // Advanced pressed after Default puts back: read at the press, so a pick
+  // made since this project started is among them.
+  let rememberedSteps = () => ({});
+  // Whether this computer is signed in to ChatGPT, read with each new project:
+  // Default translates with it then, else with Hunyuan (owner, 2026-11-24).
+  let gptSignedIn = false;
+  // Whether the speech-to-text is one the person picked (or one handed in).
+  let sttByHand = false;
+  function paintPreset() {
+    const installed = $("dubModeSelect").value !== "perso";
+    $("stepModels").hidden = !installed;
+    $("advancedToggle").hidden = !installed;
+    $("advancedToggle").setAttribute("aria-expanded", String(preset === "advanced"));
+    // ChatGPT's free sign-in, offered while Hunyuan stands in for it or a
+    // language Hunyuan cannot translate has put ChatGPT there (mockup v14,
+    // owner, 2026-11-24). Signed in, the Translation field says the rest.
+    $("basicSummary").hidden = !installed || gptSignedIn || !["hunyuan", "chatgpt"].includes($("translateSelect").value);
+    $("advancedBody").hidden = !installed || preset === "basic";
+    $("basicTranslateText").textContent = t("Sign in with a free ChatGPT account to translate fast and well, with no download.");
+  }
+  // Opening or closing is for this project only (owner, 2026-12-01); neither
+  // counts as choosing a step model, so nothing is remembered and no change
+  // event fires. Closing (Default) with `basic` unknown does nothing at all: it
+  // would put a translator nobody saw (ChatGPT on a computer that has Hunyuan).
+  function pressPreset(which) {
+    if (which === "basic" && !basic) return;
+    if (preset === which) return;
+    preset = which;
+    if (!defaultsReady) openedEarly = which === "advanced";
+    // The quality alone: the step models are the person's on both faces.
+    const quality = (which === "basic" ? basic : rememberedSteps()).quality;
+    const steps = quality ? { quality } : {};
+    const picked = pickedVoice;
+    putChoices({ ...takeChoices(), ...steps });
+    // The voice on screen went back in as it was: no pick, so the next
+    // language still brings its own (checklist C103, 2026-11-28).
+    if (!steps.voice) pickedVoice = picked;
+    updateEngineHints();
+    paintDubMode();
+    applyEngineAvailability();
+    paintPreset();
+  }
+  // A real button, so Enter and Space press it and focus stays on it.
+  $("advancedToggle").addEventListener("click", () => pressPreset(preset === "advanced" ? "basic" : "advanced"));
+  for (const id of ["dubModeSelect", "sttSelect", "translateSelect", "targetLangSelect"]) $(id).addEventListener("change", paintPreset);
+  // A finished sign-in puts ChatGPT where Hunyuan stood in for it, as a new project would.
+  $("basicGptSignIn").addEventListener("click", () => askChatgptSignIn(() => {
+    gptSignedIn = true;
+    if (basic) basic = { ...basic, translator: "chatgpt" };
+    const tr = $("translateSelect");
+    if (tr.value === "hunyuan") {
+      tr.value = "chatgpt";
+      const e = new Event("change");
+      e.follow = true;   // not the person's pick: nothing is remembered
+      tr.dispatchEvent(e);
+    }
+    // Default's own now, not the language's stand-in: the next language keeps it.
+    if (tr.value === "chatgpt") followedTranslator = null;
+    paintPreset();
+  }));
+  paintPreset();
+
   // What the dialog was set to when it sent its video to the erase screen. The
   // way back reopens the dialog, and reopening starts the dropdowns on the
   // saved defaults: Whisper, chosen a moment ago, came back as Perso API, and
@@ -611,7 +946,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     const np = state.newProject || {};
     $("saveClipBtn").disabled = !np.downloadId;
     $("eraseBtn").disabled = !np.downloadId;
-    $("startBtn").disabled = !np.downloadId && !np.file;
+    $("startBtn").disabled = !defaultsReady || (!np.downloadId && !np.file);
     // Why the two are dim: with several videos they never light up, and
     // nothing said so (2026-09-30).
     const why = np.downloadId ? "" : np.files ? t("One video at a time") : t("The video is still coming in");
@@ -653,6 +988,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       try {
         d = await fetchDownload(id);
       } catch { return; }
+      if (d.status === "failed" || d.status === "ready") record("link_fetched", linkFetchedProps(d, "dub"));
       if (!state.newProject) { stopWatching(); return; }
       if (d.status === "failed") {
         stopWatching();
@@ -695,10 +1031,12 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     try {
       id = await startDownload(url);
     } catch (e) {
+      record("link_fetched", linkFetchedProps(e, "dub"));
       $("dlRow").hidden = true;
       $("projectError").textContent = errorText(e);
       return;
     }
+    record("media_added", { source: "link", kind: "video" });
     if (!state.newProject) return;   // closed while the fetch was being started
     watchDownload(id);
   }
@@ -715,28 +1053,128 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
 
   /** Lets a draft's Dubbing tab borrow the block while there is no dialog to
       show it in (ui/src/draftSetup.mjs). Order: languages, the voice
-      engine's warning, then the stage rows under their heading. */
+      engine's warning, the Advanced options toggle, then the stage rows
+      under their heading, and in their place under Default, its sentences. */
   function moveOptionsInto(container) {
+    // Put in again, the block is taken out of the page for a moment, and whatever in it had the keyboard loses
+    // it: Free | High quality picked with an arrow or Space left the next key on nothing (checklist B83,
+    // 2026-12-20). The keyboard goes back where it was.
+    const held = document.activeElement;
     container.appendChild($("langGrid"));
     container.appendChild($("engineWarning"));
-    container.appendChild($("stageHead"));
+    container.appendChild($("basicSummary"));
+    container.appendChild($("advancedToggle"));
     container.appendChild($("advancedBody"));
+    if (held && held !== document.activeElement && container.contains(held)) held.focus();
   }
 
+  // Start waits for the starting choices (review, 2026-11-18): pressed before /api/setup
+  // had answered, a dubbing went out with what the last project
+  // left -- ChatGPT on a computer with Hunyuan.
+  // Only the latest call counts, and it settles answer or not (each fetch
+  // under it gives up to null on a failure), so Start always comes back.
+  // Default pressed meanwhile has no answer to put: `basic` is the new one.
+  let defaultsReady = true;
+  let settling = null;
+  // Advanced options opened before the starting choices are in: once they are,
+  // it is opened again as a press then does, instead of being left closed (Windows, 2026-12-01).
+  let openedEarly = false;
   /** The choices under Advanced options back on the saved ones, then on the
       ones the person last picked (ui/src/rememberedChoices.mjs) -- or on
       `kept` instead, when the dialog is being put back as it was or a
       dubbing's own are handed in (Add language). Also what a new draft
       starts on (ui/src/draftSetup.mjs). */
+  // The status may not know yet (null) just after the app starts: asked again
+  // for a few seconds, then taken as not signed in.
+  async function chatgptSignedIn() {
+    for (let i = 0; i < 8; i++) {
+      let a;
+      try {
+        const r = await fetch("/api/agent/status?login=1");
+        a = ((await r.json()).agents || []).find((x) => x.id === "chatgpt");
+      } catch { return false; }
+      if (!a || a.logged_in !== null) return !!a && a.logged_in === true;
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    return false;
+  }
   function startOnDefaults(kept = null) {
-    return loadSavedDefaults().then((setup) => {
-      putChoices(kept || choicesToPutBack(readRemembered(storage), setup));
+    // A new project starts on one language.
+    targets = [$("targetLangSelect").value || "en"];
+    // And on Auto-detect: the source language Add language set stayed for
+    // the next new project, which then refused that language as its target (Windows, 2026-11-30).
+    if (!kept && $("sourceLangSelect")) $("sourceLangSelect").value = "";
+    basic = null;
+    defaultsReady = false;
+    openedEarly = false;
+    // A speech-to-text handed in (a draft's own, Add language's) is as good as picked.
+    sttByHand = !!(kept && kept.stt);
+    paintActions();
+    const mine = Promise.all([loadSavedDefaults(), chatgptSignedIn()]).then(([setup, gpt]) => {
+      if (settling !== mine) return;
+      gptSignedIn = gpt;
+      // Choices handed in are kept as they are;
+      // the speech-to-text one a Perso API dubbing never recorded
+      // (ui/src/languageRow.mjs choicesOf) is the one a new project starts on,
+      // so Back from Out of credits shows what was there before Start, not
+      // the saved default alone (owner, 2026-11-13).
+      // And a fresh start, where /api/setup answered and no way to dub was ever
+      // saved, starts on Free (on your PC): people arrive through ads that say
+      // free, and the paid way was only the unsaved default. Only the screen:
+      // the saved default stays Perso for the Dub Agent (design 5.2a). Choices
+      // handed in keep their own mode; with no answer nothing is put over it.
+      const firstTime = !kept && setup && !(setup.saved || []).includes("dub_mode");
+      // A step default saved in kit.env (`saved`: the Dub Agent's set_default;
+      // a fresh install saves none) is a pick too, under the remembered one.
+      const SAVED_STEPS = { sep: "separation", stt: "stt", translator: "translator",
+                            quality: "voice_quality", voice: "voice" };
+      const saved = Object.fromEntries(Object.entries(SAVED_STEPS)
+        .filter(([, stage]) => ((setup && setup.saved) || []).includes(stage) && (setup.defaults || {})[stage])
+        .map(([name, stage]) => [name, setup.defaults[stage]]));
+      const picks = () => ({ ...saved, ...choicesToPutBack(readRemembered(storage), setup) });
+      const remembered = picks();
+      const fresh = { ...remembered, ...(firstTime ? { dubMode: "local" } : {}) };
+      // Default or Advanced (design 5.2). A fresh start is always Default,
+      // whatever was open before (owner, 2026-12-01): the quality is
+      // `basic`'s, and the step models are `basic`'s under what the person
+      // picked before, since they are in sight and theirs to pick (owner,
+      // 2026-12-23; the target language, the speaker count and Perso's model
+      // come back as before; numSpeakers below sends no count under
+      // Default). Choices handed in win as they always did, and the face is
+      // the one their quality matches (Back from Out of credits). The steps
+      // choices handed in leave out are `basic`'s under Default. And with no
+      // answer from /api/setup no step is put under or over: it alone says
+      // whether Hunyuan is in, and no script goes to ChatGPT from a computer
+      // that has it unasked. The face is then Advanced, and the fields show
+      // the models left from before, which are what is sent.
+      basic = setup ? basicChoices({ chatgptSignedIn: gpt }) : null;
+      rememberedSteps = () => {
+        const back = picks();
+        return Object.fromEntries(Object.keys(SAVED_STEPS).filter((k) => back[k] !== undefined).map((k) => [k, back[k]]));
+      };
+      const handed = kept && { ...(fresh.stt ? { stt: fresh.stt } : {}), ...kept };
+      // A job's own speaker count handed in (Add language; "" is auto-detect)
+      // is a choice Default does not make: Advanced, with it in sight (R21).
+      const keptCount = !!kept && /^[1-9]\d*$/.test(String(kept.speakers ?? ""));
+      preset = !basic || keptCount ? "advanced"
+        : kept ? startPreset({ remembered: handed, basic }) : "basic";
+      const steps = preset === "basic" ? basic : {};
+      putChoices(kept ? { ...steps, ...handed }
+        : { ...steps, ...fresh, ...(steps.quality ? { quality: steps.quality } : {}) });
       // Setting a select's value fires no change event, so the hints under the
       // dropdowns and the cloud-mode greying must be repainted by hand.
       updateEngineHints();
       paintDubMode();
       applyEngineAvailability();
+      paintPreset();
+      if (openedEarly && preset === "basic") pressPreset("advanced");
+    }).finally(() => {
+      if (settling !== mine) return;
+      defaultsReady = true;
+      paintActions();
     });
+    settling = mine;
+    return mine;
   }
 
   function openNewProject(source) {
@@ -848,7 +1286,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
 
   // Start is wired here so the dialog owns every button inside it; what the
   // button does -- the job, the running screen, the top bar -- stays on the page.
-  $("startBtn").addEventListener("click", () => onStart());
+  $("startBtn").addEventListener("click", () => { if (defaultsReady) onStart(); });
 
   // The file the last Save clip wrote, for the Show button beside its line.
   let savedClipPath = "";
@@ -904,6 +1342,16 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     closeNewProject();
   });
 
+  // Default on the free way and every Perso dubbing go with auto-detect
+  // speakers (design 5.2; owner, 2026-12-01): the field is out of sight
+  // there, so a count kept in it for Advanced is not sent. Every Start reads
+  // it here (readOptions, a draft's Start in ui/src/draftSetup.mjs; the
+  // models dialog's restart is either).
+  function numSpeakers() {
+    if (preset === "basic" || $("dubModeSelect").value === "perso") return undefined;
+    return $("numSpeakers").value ? Number($("numSpeakers").value) : undefined;
+  }
+
   function readOptions() {
     // The dialog owns the source now: either a dropped file or a probed link.
     const np = state.newProject || {};
@@ -921,7 +1369,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       dubMode: $("dubModeSelect").value,
       persoModel,
       qualityMode: $("qualitySelect").value,
-      numSpeakers: $("numSpeakers").value ? Number($("numSpeakers").value) : undefined,
+      numSpeakers: numSpeakers(),
       translateEngine: $("translateSelect").value,
       ttsEngine: $("voiceSelect").value,
       // A link's title is only known here -- the probe already fetched it, while
@@ -942,5 +1390,26 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
            // language list its own Start button must resolve targetLangSelect's
            // value against, and the block of controls itself.
            // ...and the Perso voice model its row has selected.
-           currentLanguages, persoModel: () => persoModel, moveOptionsInto, startOnDefaults };
+           currentLanguages, persoModel: (id) => modelFor(id), moveOptionsInto, startOnDefaults,
+           // ...and the languages picked, the first the dropdown's.
+           selectedTargets: () => [...targets],
+           // ...and the voice and translator each of them is sent with.
+           choicesFor,
+           // ...and the choices on screen, which a kept draft keeps as its own (ui/src/app.mjs rememberDraft).
+           takeChoices, sttPicked: () => sttByHand, voicePicked: () => !!pickedVoice,
+           // ...and the voice following the language again once the model rows change.
+           followVoice: () => { followVoice(); paintPreset(); },
+           // ...and the model a Start sends: the one picked, or the plan's
+           // default once the plan is known; else none, and the server picks
+           // from its own read of the plan (app/dub_launch.py run_cloud_dub),
+           // since Lite sent to a Free plan as if picked is refused.
+           sentModel: (id) => (modelChosen || persoSpace() ? modelFor(id) : null),
+           // ...and the repaint of the model row and targets once the workspace's plan is read.
+           refillTargetLanguages,
+           // ...and the speaker count a Start sends (auto-detect under Default).
+           numSpeakers,
+           // ...and whether the starting choices have settled: a draft's Start waits for them too.
+           defaultsReady: () => defaultsReady,
+           // ...and whether Default is on, with the repaint of its sentences.
+           onDefault, paintPreset };
 }

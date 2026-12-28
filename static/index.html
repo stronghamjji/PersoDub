@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<!-- The dark ground is on the element itself, not only in the stylesheet: the
-     window is painted before a byte of CSS is parsed, and a white flash there
-     is the first thing a dark app should not do. -->
-<html style="background:#0e131b">
+<!-- Light or dark is stamped before a byte of CSS is parsed (ui/src/theme.mjs
+     keeps the pick), so a dark pick never flashes white; the ground itself is
+     static/css/app.css html. A plain script: a module would run too late. -->
+<html>
 <meta charset="utf-8">
+<script>document.documentElement.dataset.theme = "dark"; try { if (localStorage.getItem("persodub.theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) { /* dark */ }</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   PersoDub -- the real app screen (Phase 1).
@@ -65,19 +66,21 @@
   <!-- ============ TOPBAR ============ -->
   <!-- The window's one bar, 36px across the whole width (new-layout mockup,
        user 2026-09-29): the job's name in the middle, and on the right
-       Settings and the three pane buttons (#exportBtn left for the video
-       panel's tab row, 2026-10-22). On the Mac and Windows the
+       Settings, Ask Bangul and Download. On the Mac and Windows the
        system's title bar is gone and the window's own buttons sit in this bar;
-       the stylesheet orders the buttons for each (2026-10-21). Home and New
-       project live in the left panel's tab row (owner, 2026-09-30); while that
-       panel is hidden they stand here as two icon buttons, so there is always
-       a way out (placeWaysOut moves them). -->
+       the stylesheet orders the buttons for each (2026-10-21). -->
   <div class="topbar" id="topbar">
-    <span class="topbar-ways" id="topbarWays"></span>
     <div class="topbar-titles">
-      <span class="topbar-title" id="topbarTitle">PersoDub</span>
+      <!-- Perso's proofread header (owner, 2026-11-24): back to Home, then
+           what the project is as a lilac tag, then its name. -->
+      <button class="topbar-icon topbar-home" id="topbarBackHome" type="button" aria-label="Home" data-i18n-aria-label="Home" hidden><svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
+      <em class="topbar-kind" id="topbarKind" hidden></em>
+      <span class="topbar-title" id="topbarTitle" data-press="topbar_title">PersoDub</span>
       <input class="topbar-title topbar-rename" id="topbarRename" hidden
              maxlength="80" spellcheck="false" aria-label="Project name" data-i18n-aria-label="Project name">
+      <!-- The tools this card's video went through, each a way to that
+           result (ui/src/stepsBar.mjs; owner, 2026-11-27). -->
+      <span class="topbar-steps" id="topbarSteps" hidden></span>
       <!-- Written by setTopbar still, but not shown: the mockup's bar carries
            the name alone. The finished job's engines are in Export and
            Settings, and each screen says what it is doing on itself. -->
@@ -96,22 +99,47 @@
             aria-label="Reopen the last project" hidden>
       <svg class="lu" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><span id="topbarForwardName"></span>
     </button>
-    <button class="topbar-icon" id="settingsBtn" type="button" title="Settings" aria-label="Open settings" data-i18n-title="Settings" data-i18n-aria-label="Open settings">
-      <svg class="lu" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>
-    </button>
-    <!-- Which panels are open. Each button presses the panel's own existing
-         fold, so there is exactly one way each panel opens and closes. -->
-    <span class="panes">
-    <button class="pane-btn" id="paneList" type="button" title="Left panel" aria-label="Show or hide the left panel" data-i18n-aria-label="Show or hide the left panel">
-      <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><rect class="fill" x="5" y="6" width="5" height="12" rx="1"/></svg>
-    </button>
-    <button class="pane-btn" id="paneTimeline" type="button" title="Timeline" aria-label="Toggle the timeline" data-i18n-aria-label="Toggle the timeline">
-      <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><rect class="fill" x="5" y="13.5" width="14" height="4.5" rx="1"/></svg>
-    </button>
-    <button class="pane-btn" id="paneAgent" type="button" title="Dub Agent" aria-label="Toggle the conversation" data-i18n-aria-label="Toggle the conversation">
-      <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><rect class="fill" x="14" y="6" width="5" height="12" rx="1"/></svg>
-    </button>
-    </span>
+    <!-- The tools that carry this project's video on, as Perso's top-bar
+         buttons (owner, 2026-11-25): Perso's edit screen has no row of tabs
+         over the script, so the left panel's row stands here and shows Erase
+         subtitles and Burn in subtitles alone. ui/src/leftTabs.mjs switches
+         the bodies, which stay in the left panel; Erase is a way to the erase
+         screen, not a body. -->
+    <div class="left-tabs" id="leftTabs" role="tablist" aria-label="Tools" data-i18n-aria-label="Tools">
+      <!-- Home first and New project last: they look like the tabs
+           but are buttons, with no "on" state (owner, 2026-09-30).
+           Home leaves the job for the first screen; New project
+           opens its window over the screen that is up
+           (ui/src/newProjectWindow.mjs). Neither is there on the
+           first screen itself. -->
+      <button class="left-tab way-out" id="homeBtn" type="button" aria-label="Home" data-i18n-aria-label="Home" hidden>
+        <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></button>
+      <span class="left-sep" aria-hidden="true"></span>
+      <button class="left-tab on" type="button" role="tab" data-tab="dubbing" data-press="tab_dubbing" aria-selected="true">
+        <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20"/><path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603"/><path d="M17 15a3.5 3.5 0 0 0-.025-4.975"/></svg>Dubbing</button>
+      <button class="left-tab" type="button" role="tab" data-tab="erase" data-press="tab_erase" aria-selected="false">
+        <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>Erase</button>
+      <button class="left-tab" type="button" role="tab" data-tab="captions" data-press="tab_captions" aria-selected="false">
+        <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>Burn in subtitles</button>
+      <!-- Save video: the project's own video as a file, through the
+           Download dialog with that one row (ui/src/app.mjs); with
+           no video yet, its body's link field. -->
+      <button class="left-tab" type="button" role="tab" data-tab="save" data-press="tab_save" aria-selected="false">
+        <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Save video</button>
+      <button class="left-tab way-out way-new" id="newProjectBtn" type="button" aria-label="New project" data-i18n-aria-label="New project" hidden>
+        <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>New project</span></button>
+    </div>
+    <!-- The agent's column, opened and closed in words: it presses the
+         column's own fold. The left panel's and the timeline's icon buttons
+         that stood before it are gone (owner, 2026-12-28): the timeline folds
+         by the arrow at the end of its own row, and the left panel stays. -->
+    <button class="left-tab" id="paneAgent" type="button" aria-pressed="false">
+      <img class="icon bangul-ico" src="/mascot.png" alt="">
+      <span data-i18n>Ask Dub Agent</span></button>
+    <!-- What the project hands back, at the right end of the bar where Perso's
+         page has it (owner, 2026-11-25 night; it stood in the video panel's
+         tab row from 2026-10-22). -->
+    <button class="btn btn-primary" id="exportBtn" type="button" hidden><svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n>Download</span></button>
   </div>
 
   <div class="shell">
@@ -134,6 +162,39 @@
            aria-orientation="vertical" aria-label="Resize the projects list" data-i18n-aria-label="Resize the projects list"></div>
     </div>
 
+  <!-- The left sidebar in Perso's workspace order (owner, 2026-11-24):
+       Home, the four pages of Home, Bangul, then help and Settings.
+       Left of every screen (owner, 2026-11-26): open on Home, an icon
+       rail beside a job until its fold button opens it.
+       ui/src/homeSidebar.mjs wires every button. -->
+  <aside class="home-side" aria-label="PersoDub" data-i18n-aria-label="{app}">
+    <button class="side-fold" id="sideFold" type="button" aria-expanded="false" aria-label="Fold or unfold the menu" data-i18n-aria-label="Fold or unfold the menu"><svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <div class="home-gh">
+      <!-- The app's own mark and name, first: this is PersoDub's window. -->
+      <div class="home-brand"><img src="/logo.png" alt=""><span translate="no">PersoDub</span></div>
+      <!-- Perso's wordmark, dark letters on a pale chip of its own in both themes (static/css/app.css). -->
+      <button class="home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img src="/perso-dubbing.svg" alt="Perso Dubbing"></button>
+      <!-- The project's own page (ui/src/homeSidebar.mjs). -->
+      <button class="home-gh-name" id="homeGhName" type="button">
+        <span class="home-gh-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.5 9.5 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.8V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg></span><span data-i18n>PersoDub on GitHub</span></button>
+    </div>
+    <button class="home-nav" id="homeNavHome" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n>Home</span></button>
+    <button class="home-nav" id="homeNavDub" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20"/><path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603"/><path d="M17 15a3.5 3.5 0 0 0-.025-4.975"/></svg><span data-i18n>Dubbing</span></button>
+    <button class="home-nav" id="homeNavVoice" type="button"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="12" rx="4"/><path d="M3 10v1a9 9 0 0 0 18 0v-1M12 20v2"/></svg><span data-i18n>Text to Speech</span></button>
+    <button class="home-nav" id="homeNavErase" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg><span data-i18n>Erase subtitles</span></button>
+    <button class="home-nav" id="homeNavCaptions" type="button"><svg class="icon" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg><span data-i18n>Burn in subtitles</span></button>
+    <button class="home-nav" id="homeNavSave" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n>Download video</span></button>
+    <div data-i18n class="home-grp">Helper</div>
+    <button class="home-nav" id="homeNavAgent" type="button"><img class="icon bangul-ico" src="/mascot.png" alt=""><span data-i18n>Dub Agent</span><span class="home-badge">AI</span></button>
+    <div data-i18n class="home-grp">Support</div>
+    <button class="home-nav" id="homeTour" type="button"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></svg><span data-i18n>Feature tour</span></button>
+    <button class="home-nav" id="homeHelp" type="button"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span data-i18n>Help</span></button>
+    <button class="home-nav" id="homeFeedback" type="button"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span data-i18n id="homeFeedbackLabel">Send feedback</span></button>
+    <button class="home-nav" id="homeNavSettings" type="button"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg><span data-i18n>Settings</span></button>
+    <div class="home-grow"></div>
+    <button class="home-promo" id="homeWhatsNew" type="button"><b id="homeWhatsNewTitle">What&#8217;s new</b></button>
+  </aside>
+
   <!-- ============ MAIN ============ -->
   <div class="main">
     <div class="mainrow">
@@ -143,109 +204,230 @@
            quality) moved into the New project dialog that opens the moment a
            video or a link is ready, so this screen stays a single decision. -->
       <section class="screen" id="screen-home">
-        <!-- The left sidebar, on Home only (the mockup's first screen, user
-             2026-09-30). ui/src/homeSidebar.mjs wires every button to a way
-             in the page already has. No Home item: this is the only screen
-             it is on. -->
-        <aside class="home-side" aria-label="PersoDub" data-i18n-aria-label="{app}">
-          <div class="home-gh">
-            <button class="home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img src="/perso-dubbing.svg" alt="Perso Dubbing"></button>
-            <button class="home-gh-name" id="homeGhName" type="button">
-              <span class="home-gh-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.5 9.5 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.8V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg></span><span data-i18n>PersoDub on GitHub</span></button>
-          </div>
-          <div data-i18n class="home-grp">Tools</div>
-          <button class="home-nav" id="homeNavDub" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20"/><path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603"/><path d="M17 15a3.5 3.5 0 0 0-.025-4.975"/></svg><span data-i18n>Dubbing</span></button>
-          <button class="home-nav" id="homeNavErase" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg><span data-i18n>Erase subtitles</span></button>
-          <button class="home-nav" id="homeNavCaptions" type="button"><svg class="icon" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg><span data-i18n>Burn in subtitles</span></button>
-          <button class="home-nav" id="homeNavSave" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n>Save video</span></button>
-          <div class="home-sep"></div>
-          <div data-i18n class="home-grp">Management</div>
-          <button class="home-nav" id="homeNavSettings" type="button"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg><span data-i18n>Settings</span></button>
-          <div class="home-grow"></div>
-          <button class="home-fb" id="homeHelp" type="button"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Help</button>
-          <button class="home-fb" id="homeFeedback" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span data-i18n>Send feedback</span></button>
-          <button class="home-promo" id="homeWhatsNew" type="button"><b id="homeWhatsNewTitle">What&#8217;s new</b></button>
-        </aside>
         <div class="home2">
-          <!-- The banner is the drop zone (the mockup's shape, mockup
-               2026-09-29): a plus and "New project" over one line of
-               instructions, on a blue gradient. Same #uploadZone, same
-               keyboard/drag wiring as before -- only its look changed, plus
-               one CSS-only text swap for the dragged-over state (the two
-               ".home-banner-title*" spans below), since the drag handlers
-               already toggle "drag-over" for the border and tint. -->
-          <div class="upload-zone home-banner" id="uploadZone" tabindex="0">
-            <div class="home-banner-head">
-              <span class="home-banner-plus"><svg class="icon" viewBox="0 0 24 24" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
-              <span data-i18n class="home-banner-title">Create project</span>
-              <span data-i18n class="home-banner-title home-banner-title-drop">Drop to start a new project</span>
+          <!-- The header: the page's name, Ask Bangul and the sun and moon
+               (Perso's workspace header, owner 2026-11-24). -->
+          <header class="home-head">
+            <h1 id="homePageTitle" data-i18n>Home</h1>
+            <button class="home-agent-btn" id="homeAgentBtn" type="button"><img class="icon bangul-ico" src="/mascot.png" alt=""><span data-i18n>Ask Dub Agent</span></button>
+            <!-- The language, as Perso's workspace header has it between its news and its moon (owner, 2026-11-26). -->
+            <div class="head-lang">
+              <button class="head-lang-btn" id="homeLangBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Language" data-i18n-aria-label="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg><span id="homeLangCode"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+              <div class="head-lang-menu" id="homeLangMenu" role="menu" hidden></div>
             </div>
-            <div data-i18n class="home-banner-sub">Drop a video or an audio file here, or click to choose</div>
-            <div data-i18n class="home-banner-formats">Video MP4 · MOV | Audio WAV · FLAC · MP3 · M4A</div>
-            <!-- The link field: it is a selling point, not a second step, so it
-                 sits in the banner itself now (user, 2026-09-30) rather than in
-                 its own card below. stopPropagation on click/mousedown keeps it
-                 from also opening the file picker the banner's own click does. -->
-            <label class="link-field home-banner-linkin" id="homeBannerLink"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
-              <input id="linkInput" type="url" placeholder="Paste a YouTube, TikTok or Reels link" data-i18n-placeholder="Paste a YouTube, TikTok or Reels link" autocomplete="off"></label>
-            <input type="file" id="videoInput" accept=".mp4,.mov,.wav,.flac,.mp3,.m4a" multiple hidden>
+            <div class="theme-switch" role="group">
+              <button id="themeLight" type="button" aria-label="Light" data-i18n-aria-label="Light"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+              <button id="themeDark" type="button" aria-label="Dark" data-i18n-aria-label="Dark"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg></button>
+            </div>
+          </header>
+          <!-- Home's own page (owner, 2026-11-27): what to start, the work on
+               air, and the last few projects. Dubbing is one card, the first of
+               the five tools in the menu's order: which models dub is picked on
+               the work screen, not here (owner, 2026-12-23). The other
+               pages keep their forms; the line of running work is here only
+               (ui/src/homePages.mjs, ui/src/homeSidebar.mjs). -->
+          <div class="home-start" id="homePageHome">
+            <div class="home-start-label" data-i18n>What would you like to start?</div>
+            <div class="home-cards3">
+              <button class="home-card small" id="homeCardDub" type="button"><b data-i18n>Dubbing</b><span data-i18n>Voice a video or an audio file in another language.</span></button>
+              <button class="home-card small" id="homeCardVoice" type="button"><b data-i18n>Text to Speech</b><span data-i18n>Type your text and hear it read in the voice you choose.</span></button>
+              <button class="home-card small" id="homeCardErase" type="button"><b data-i18n>Erase subtitles</b><span data-i18n>Erases the subtitles drawn on a video</span></button>
+              <button class="home-card small" id="homeCardCaptions" type="button"><b data-i18n>Burn in subtitles</b><span data-i18n>Draws your subtitles onto a video</span></button>
+              <button class="home-card small" id="homeCardSave" type="button"><b data-i18n>Download video</b><span data-i18n>Paste a link and the video is saved</span></button>
+            </div>
+            <!-- The work on air and the ones waiting behind it, on Home only.
+                 renderQueueCard() fills it and hides it when the line is empty. -->
+            <div class="queue-card" id="queueCard" hidden>
+              <div class="queue-head"><b data-i18n>In progress</b><span id="queueSummary"></span></div>
+              <div id="queueRows"></div>
+              <div class="job-notice danger run-lang-error" id="queueLangError" hidden></div>
+            </div>
+            <!-- A video or an audio file dropped or picked here goes to the Dubbing page on the free model. -->
+            <div class="upload-zone home-quick" id="homeQuickDrop" tabindex="0" role="button">
+              <b data-i18n>Upload right away</b>
+              <span data-i18n>Drop a video or an audio file here or paste a link to start dubbing for free</span>
+            </div>
           </div>
-
-          <!-- The row under the banner (the mockup's first screen): the Dub
-               Agent first and wider, then the four tools (owner, 2026-10-23). The chips put their
-               sentence in the agent's box without sending it. -->
-          <div class="home-cards">
-            <div class="home-card home-agent-card" id="homeAgentCard">
-              <div class="home-agent-head"><img src="/mascot.png" alt="">Dub Agent</div>
-              <div data-i18n class="home-agent-q">Let the agent do it</div>
-              <div class="home-chips">
-                <button data-i18n class="home-chip" type="button" data-prompt="Korean dubbing for this link">Korean dubbing for this link</button>
-                <button data-i18n class="home-chip" type="button" data-prompt="Fix lines that run long">Fix lines that run long</button>
-                <button data-i18n class="home-chip" type="button" data-prompt="Erase the subtitles">Erase the subtitles</button>
+          <!-- Dubbing: Perso's two halves (owner, 2026-11-24). Left, the video:
+               a file dropped or picked, or a link, held in #homeVideoCard
+               until Next (ui/src/homePages.mjs). Right, the shared block of
+               languages and choices, borrowed here as a draft's Dubbing tab
+               borrows it (ui/src/newProject.mjs moveOptionsInto); Next hands
+               the video and those choices to the editor, where Start is. -->
+          <div class="home-panel" id="homePageDub" hidden>
+            <div class="home-panel-top">
+              <div class="home-well">
+                <div class="home-tabs" role="tablist">
+                  <button class="on" id="homeTabFile" type="button" data-i18n>Upload a file</button>
+                  <button id="homeTabUrl" type="button" data-i18n>Paste a URL</button>
+                </div>
+                <div class="upload-zone home-drop" id="uploadZone" data-press="upload_zone" tabindex="0">
+                  <span class="home-drop-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></svg></span>
+                  <span class="home-drop-text"><b data-i18n>Choose a file</b> <span data-i18n>or drag and drop it here</span></span>
+                  <span data-i18n class="home-drop-hint">Video MP4 · MOV | Audio WAV · FLAC · MP3 · M4A</span>
+                  <span data-i18n class="home-drop-hint">Several are dubbed one after another</span>
+                  <input type="file" id="videoInput" accept=".mp4,.mov,.wav,.flac,.mp3,.m4a" multiple hidden>
+                </div>
+                <div class="home-url" id="homeUrlBox" hidden>
+                  <label class="link-field home-banner-linkin" id="homeBannerLink" data-press="home_link_field"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+                    <input id="linkInput" type="url" placeholder="Paste a video link" data-i18n-placeholder="Paste a video link" autocomplete="off"></label>
+                  <span data-i18n class="home-drop-hint">The link's video comes to this computer to be dubbed</span>
+                  <!-- What the link said, under its own field: below the whole page it was off the screen (y 1125 of 800, Mac and Windows 2026-12-01). -->
+                  <div class="link-card" id="linkCard" hidden></div>
+                </div>
+                <div class="home-video" id="homeVideoCard" hidden>
+                  <span class="home-video-icon"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></span>
+                  <span class="home-video-words"><b id="homeVideoName"></b><span id="homeVideoMeta"></span></span>
+                  <button class="btn btn-outline btn-sm" id="homeVideoReplace" type="button" data-i18n>Replace</button>
+                  <button class="btn btn-outline btn-sm" id="homeVideoRemove" type="button" data-i18n>Take out</button>
+                </div>
               </div>
-              <button data-i18n class="home-agent-open" id="homeAgentOpen" type="button">Open Dub Agent</button>
+              <div class="home-options" id="homeOptionsSlot"></div>
             </div>
-            <button class="home-card home-card-btn" id="homeDubCard" type="button">
-              <span class="home-card-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20"/><path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603"/><path d="M17 15a3.5 3.5 0 0 0-.025-4.975"/></svg></span>
-              <div data-i18n class="home-card-title">Dubbing</div>
-              <div data-i18n class="home-card-desc">Voice a video or an audio file in another language</div>
-            </button>
-            <button class="home-card home-card-btn" id="homeEraseCard" type="button">
-              <span class="home-card-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg></span>
-              <div data-i18n class="home-card-title">Erase subtitles</div>
-              <div data-i18n class="home-card-desc">Erases burned-in subtitles. Dub the erased video for clean subtitles in the new language.</div>
-            </button>
-            <button class="home-card home-card-btn" id="homeCaptionsCard" type="button">
-              <span class="home-card-icon"><svg class="icon" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg></span>
-              <div data-i18n class="home-card-title">Burn in subtitles</div>
-              <div data-i18n class="home-card-desc">Put a subtitle file on a video in the style you choose</div>
-            </button>
-            <button class="home-card home-card-btn" id="homeSaveCard" type="button">
-              <span class="home-card-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>
-              <div data-i18n class="home-card-title">Save video</div>
-              <div data-i18n class="home-card-desc">Saves a video from a link</div>
-            </button>
+            <div class="home-foot">
+              <span class="home-foot-words"><b id="homeFootLabel"></b><span id="homeFootSub" data-i18n>Next, cut the video and check the cost before you start</span></span>
+              <button class="btn btn-primary home-next" id="homeNextBtn" type="button" disabled><span data-i18n>Next</span><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+            </div>
           </div>
-          <div class="link-card" id="linkCard" hidden></div>
+          <!-- Home's other three pages in the Dubbing page's dress (plan Task 6,
+               owner 2026-11-24; ui/src/homePages.mjs): the video on the left
+               (a file, or a link on the right), what happens to it on the
+               right, and the way on in the foot. -->
+          <div class="home-panel" id="homePageErase" hidden>
+            <div class="home-panel-top">
+              <div class="home-well">
+                <div class="upload-zone home-drop" id="homeEraseZone" tabindex="0" role="button">
+                  <span class="home-drop-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></svg></span>
+                  <span class="home-drop-text"><b data-i18n>Choose a file</b> <span data-i18n>or drag and drop it here</span></span>
+                  <span data-i18n class="home-drop-hint">A video with subtitles drawn on it · MP4 or MOV</span>
+                  <b class="home-drop-file" id="homeEraseFile"></b>
+                  <input type="file" id="homeEraseInput" accept="video/*" hidden>
+                </div>
+              </div>
+              <div class="home-page-side">
+                <h3 data-i18n>Erase subtitles</h3>
+                <p data-i18n>Finds the subtitles drawn on the video and paints them out, on this computer.</p>
+                <label class="home-page-label" for="homeEraseLink" data-i18n>Or a link</label>
+                <label class="link-field" data-press="home_erase_link_field"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><input id="homeEraseLink" type="url" placeholder="Paste a video link" data-i18n-placeholder="Paste a video link" autocomplete="off"></label>
+                <div class="form-error home-link-error" id="homeEraseLinkError" aria-live="polite"></div>
+              </div>
+            </div>
+            <div class="home-foot">
+              <span class="home-foot-words"><b data-i18n>Erase subtitles for free on this computer</b><span data-i18n>Next, mark where the subtitles are and start</span></span>
+              <button class="btn btn-primary home-next" id="homeEraseNext" type="button" disabled><span data-i18n>Next</span><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+            </div>
+          </div>
+          <div class="home-panel" id="homePageCap" hidden>
+            <div class="home-panel-top">
+              <div class="home-well">
+                <div class="upload-zone home-drop" id="homeCapZone" tabindex="0" role="button">
+                  <span class="home-drop-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></svg></span>
+                  <span class="home-drop-text"><b data-i18n>Choose a file</b> <span data-i18n>or drag and drop it here</span></span>
+                  <span data-i18n class="home-drop-hint">The video · MP4 or MOV</span>
+                  <b class="home-drop-file" id="homeCapFile"></b>
+                  <input type="file" id="homeCapInput" accept="video/*" hidden>
+                </div>
+              </div>
+              <div class="home-page-side">
+                <h3 data-i18n>Burn in subtitles</h3>
+                <p data-i18n>Your own subtitle file drawn onto the video, in the style you pick.</p>
+                <label class="home-page-label" for="homeCapLink" data-i18n>Or a link</label>
+                <label class="link-field" data-press="home_cap_link_field"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><input id="homeCapLink" type="url" placeholder="Paste a video link" data-i18n-placeholder="Paste a video link" autocomplete="off"></label>
+                <div class="form-error home-link-error" id="homeCapLinkError" aria-live="polite"></div>
+                <span class="home-page-label" data-i18n>Subtitle file</span>
+                <div class="home-srt" id="homeCapSrtZone" tabindex="0" role="button">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
+                  <span data-i18n>Choose an .srt file</span><b class="home-drop-file" id="homeCapSrtFile"></b>
+                  <input type="file" id="homeCapSrtInput" accept=".srt" hidden>
+                </div>
+                <div class="form-error home-link-error" id="homeCapSrtError" aria-live="polite"></div>
+              </div>
+            </div>
+            <div class="home-foot">
+              <span class="home-foot-words"><b data-i18n>Burn in subtitles for free on this computer</b><span data-i18n>Next, pick the style and save the video</span></span>
+              <button class="btn btn-primary home-next" id="homeCapNext" type="button" disabled><span data-i18n>Next</span><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+            </div>
+          </div>
+          <div class="home-panel" id="homePageSave" hidden>
+            <div class="home-save">
+              <div class="home-save-row">
+                <label class="link-field" data-press="home_save_link_field"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><input id="homeSaveLink" type="url" placeholder="Paste a video link and it is saved right away" data-i18n-placeholder="Paste a video link and it is saved right away" autocomplete="off"></label>
+                <button class="btn btn-primary home-next" id="homeSaveGo" type="button"><span data-i18n>Save</span></button>
+              </div>
+              <div class="form-error home-link-error" id="homeSaveLinkError" aria-live="polite"></div>
+            </div>
+          </div>
+          <!-- Text to Speech (the voice maker), ui/src/voiceScreen.mjs. Before there are lines it is laid out as the web
+               service's page (owner, 2026-12-17): the words, then one row of what says them beside Make (app.css,
+               .voice-cols:has(...)). Once made (owner, 2026-12-08, layout A): the script on the left, the voice on the right. -->
+          <div class="home-panel" id="homePageVoice" hidden>
+            <div class="voice-cols">
+              <div class="voice-script">
+                <div class="voice-bar">
+                  <b data-i18n>Script</b><span class="voice-count" id="voiceCount"></span>
+                  <button class="home-sbtn" id="voiceNew" type="button" hidden data-i18n>New script</button>
+                  <label class="home-sbtn voice-open" id="voiceOpenLabel" data-press="voice_import_script"><input id="voiceTxt" type="file" accept=".srt,.txt,.md,.docx" hidden><span data-i18n>Import script (srt, txt, md, docx)</span></label>
+                </div>
+                <textarea id="voiceText" class="voice-text" placeholder="Paste or write the text here. Each sentence becomes a line." data-i18n-placeholder="Paste or write the text here. Each sentence becomes a line."></textarea>
+                <!-- Perso's model alone: the audio tags it acts, to press into the words (ui/src/voiceScreen.mjs TAGS). -->
+                <div class="voice-tags" id="voiceTags" hidden></div>
+                <div class="voice-lines" id="voiceLines" hidden></div>
+                <button class="voice-adv" id="voiceAdv" type="button" hidden aria-expanded="false" data-press="voice_advanced" data-i18n>Advanced</button>
+                <div class="voice-foot">
+                  <audio id="voiceAudio" controls hidden></audio>
+                  <span class="voice-state" id="voiceState" aria-live="polite"></span>
+                  <button class="btn btn-primary" id="voiceMake" type="button" data-i18n>Make all</button>
+                  <button class="home-sbtn" id="voiceStop" type="button" hidden data-i18n>Stop</button>
+                  <button class="home-sbtn" id="voiceSaveWav" type="button" hidden></button>
+                  <button class="home-sbtn" id="voiceSaveMp3" type="button" hidden></button>
+                  <button class="home-sbtn voice-open" id="voiceVideoLabel" type="button" data-press="voice_put_on_video" hidden><span id="voiceVideoWord"></span></button>
+                  <button class="home-sbtn" id="voiceTimeline" type="button" hidden data-i18n>Open on the timeline</button>
+                  <label class="voice-keep" id="voiceSoundRow" hidden><span data-i18n>The video's own sound</span><select id="voiceSound"><option value="background" data-i18n>Keep the background only</option><option value="none" data-i18n>Remove all of it</option></select></label>
+                </div>
+                <!-- Under the buttons that were pressed, not at the foot of the page (owner, 2026-12-01). -->
+                <div class="form-error voice-error" id="voiceError" aria-live="polite"></div>
+                <button class="storage-open voice-saved" id="voiceSaved" type="button" hidden></button>
+              </div>
+              <div class="voice-side">
+                <div id="voiceLangBox"><h4 data-i18n>Language</h4><select id="voiceLang"></select></div>
+                <!-- Every model in the one list, Perso's among them, picked the way a dubbing's step models are, with
+                     no free-or-paid switch before it (owner, 2026-12-23; the switch was of 2026-12-18). -->
+                <div id="voiceModelBox"><h4 data-i18n>Model</h4><select id="voiceModel"></select></div>
+                <!-- How a line is said: only a model that has moods shows it (ui/src/voiceScreen.mjs paintMood). Above the
+                     voices: under that tall list it sat below the window's foot. -->
+                <div id="voiceMoodBox" hidden><h4><span data-i18n>Mood</span> <small id="voiceMoodAt"></small></h4><div class="voice-seg" id="voiceMoods"></div>
+                  <button class="home-sbtn" id="voiceMoodAll" type="button" hidden data-press="voice_mood_all" data-i18n>Apply to all lines</button></div>
+                <div id="voiceSpeedBox" hidden><h4><span data-i18n>Speed</span> <small id="voiceSpeedAt"></small></h4><div class="voice-seg voice-speeds" id="voiceSpeeds"></div>
+                  <button class="home-sbtn" id="voiceSpeedAll" type="button" data-press="voice_speed_all" data-i18n>Apply to all lines</button></div>
+                <div id="voiceVoiceBox"><h4><span data-i18n>Voice</span> <small id="voiceVoiceAt"></small></h4>
+                  <button class="voice-pickbtn" id="voiceVoiceBtn" type="button" popovertarget="voiceVoicePop" data-press="voice_voice_open"></button>
+                  <div class="voice-pop" id="voiceVoicePop"><input class="voice-find" id="voiceFind" type="search" hidden placeholder="Search" data-i18n-placeholder="Search" data-press="voice_find"><div class="voice-voices" id="voiceVoices"></div></div>
+                  <button class="home-sbtn" id="voiceVoiceAll" type="button" hidden data-press="voice_voice_all" data-i18n>Apply to all lines</button></div>
+                <p class="voice-note" id="voiceNote"></p>
+              </div>
+            </div>
+          </div>
           <div class="form-error" id="formError"></div>
-
-          <!-- The waiting line: the job on air and the ones queued behind it.
-               renderQueueCard() fills it and hides it when the line is empty. -->
-          <div class="queue-card" id="queueCard" hidden>
-            <div class="queue-head"><b data-i18n>Up next</b><span id="queueSummary"></span></div>
-            <div id="queueRows"></div>
-          </div>
 
           <!-- Past projects, on the Home screen only (decision, mockup
                2026-09-29). ui/src/homeScreen.mjs paints the grid off the same
                GET /api/dub/jobs list ui/src/projects.mjs reads for the
                sidebar and the card above. -->
+          <!-- Where the projects are kept (owner, 2026-11-26, answer A; ui/src/homeScreen.mjs). -->
+          <div class="storage-line" id="storageLine" hidden><span id="storageWords"></span><span aria-hidden="true">·</span><button class="storage-open" id="storageOpen" type="button" data-i18n>Open folder</button></div>
           <div class="projects-head" id="projectsHead">
-            <h3 data-i18n>Projects</h3>
+            <h3 id="projectsTitle" data-i18n>Projects</h3>
             <!-- Collapse / Expand: the cards fold away to this row, and stay
                  so next time (owner, 2026-10-23; ui/src/homeScreen.mjs). -->
             <button class="home-sbtn proj-fold" id="projectFoldBtn" type="button" aria-controls="projectsGrid"
                     aria-expanded="true"></button><span class="projects-count" id="projectsCount"></span>
+            <button class="home-sbtn proj-all-btn" id="projectsSeeAll" type="button"><span data-i18n>See all</span> &rarr;</button>
+            <!-- Perso's kind pills (owner, 2026-11-24; ui/src/homeScreen.mjs). -->
+            <div class="proj-filters" role="group">
+              <button type="button" id="projFilterAll" data-i18n>All</button>
+              <button type="button" id="projFilterDub" data-i18n>Dubbing</button>
+              <button type="button" id="projFilterErase" data-i18n>Erase subtitles</button>
+            </div>
             <button class="home-sbtn" id="projectSearchBtn" type="button">
               <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><span data-i18n>Search</span></button>
           </div>
@@ -273,33 +455,6 @@
         <div class="done" id="doneLayout">
           <div class="done-main" id="doneMain">
             <div class="script-pane" id="scriptPane">
-              <!-- The left panel's tabs (mockup 2026-09-29). A new feature is a
-                   new tab here, with a body of its own below; ui/src/leftTabs.mjs
-                   switches them. Erase is a way to the erase screen, not a body. -->
-              <div class="left-tabs" id="leftTabs" role="tablist" aria-label="Tools" data-i18n-aria-label="Tools">
-                <!-- Home first and New project last: they look like the tabs
-                     but are buttons, with no "on" state (owner, 2026-09-30).
-                     Home leaves the job for the first screen; New project
-                     opens its window over the screen that is up
-                     (ui/src/newProjectWindow.mjs). Neither is there on the
-                     first screen itself. -->
-                <button class="left-tab way-out" id="homeBtn" type="button" aria-label="Home" data-i18n-aria-label="Home" hidden>
-                  <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></button>
-                <span class="left-sep" aria-hidden="true"></span>
-                <button class="left-tab on" type="button" role="tab" data-tab="dubbing" aria-selected="true">
-                  <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20"/><path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603"/><path d="M17 15a3.5 3.5 0 0 0-.025-4.975"/></svg>Dubbing</button>
-                <button class="left-tab" type="button" role="tab" data-tab="erase" aria-selected="false">
-                  <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>Erase</button>
-                <button class="left-tab" type="button" role="tab" data-tab="captions" aria-selected="false">
-                  <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>Burn in subtitles</button>
-                <!-- Save video: the project's own video as a file, through the
-                     Download dialog with that one row (ui/src/app.mjs); with
-                     no video yet, its body's link field. -->
-                <button class="left-tab" type="button" role="tab" data-tab="save" aria-selected="false">
-                  <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Save video</button>
-                <button class="left-tab way-out way-new" id="newProjectBtn" type="button" aria-label="New project" data-i18n-aria-label="New project" hidden>
-                  <svg class="lu" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>New project</span></button>
-              </div>
               <div class="tab-body" id="tabDubbing" role="tabpanel">
               <!-- No video yet: the shared Import block (drawn into the slot)
                    and the line that says how an import is going
@@ -337,12 +492,13 @@
                 <div data-i18n class="job-notice" id="draftLongHint" hidden>Over 30 minutes. Dubbing takes much longer and depends on your computer. Cutting into parts is recommended.</div>
                 <div id="draftOptionsSlot"></div>
                 <!-- What the dubbing hands back, under the last choice in the
-                     erase card's dress, the same for Local model and Perso API
-                     (owner, 2026-10-22, remarks 10+11). -->
+                     erase card's dress, the same for a free and a paid dubbing. -->
                 <div class="erase-card draft-result" id="draftResult"><div data-i18n class="k">What you get</div><div class="m"><span data-i18n id="draftResultWhat">Dubbed video, subtitles and audio files</span></div></div>
                 <div class="form-error" id="draftError"></div>
                 <div class="draft-foot">
                   <span id="draftFootLabel"></span>
+                  <!-- A Perso dubbing's price, standing apart in amber (ui/src/draftSetup.mjs paintFoot). -->
+                  <span class="cost-pill" id="draftCost" hidden></span>
                   <!-- Beside a Perso dubbing's price, whenever Perso API is chosen (ui/src/draftSetup.mjs paintFoot). -->
                   <a class="btn btn-outline btn-sm" id="draftRechargeLink" href="https://perso.ai/en/workspace/space-settings?tab=Subscription" target="_blank" rel="noopener" data-i18n hidden>Recharge credits</a>
                   <button data-i18n class="btn btn-primary" id="draftStartBtn" type="button">Start dubbing</button>
@@ -361,29 +517,27 @@
               <!-- The pane's name, the way the video pane has its tabs and the
                    timeline its heading row: three named boxes with a 6px gap
                    between them (layout G, user 2026-09-08). #scriptCount is
-                   filled by scriptTable.mjs with how many lines there are,
-                   and #scriptModel beside it with what translated them. -->
+                   filled by scriptTable.mjs with how many lines there are. -->
               <div class="pane-head" id="dubbingPaneHead"><span data-i18n>Script</span> <span class="m" id="scriptCount"></span>
-                <span class="sc-model" id="scriptModel"></span>
                 <!-- "N selected": the lines ticked in the table, which
                      Translate again then keeps to. -->
                 <span class="sc-pick-n" id="scriptPickCount"></span>
-                <!-- The script's three buttons, always in this place (mockup
-                     script-one-ui). scriptTable.mjs shows them for a script
-                     that can be edited, counts the changed lines into the
-                     second and rests the third on a project Perso did not dub,
-                     and writes what each one does on it. -->
-                <div class="sc-acts" id="scriptActs" hidden>
-                  <button class="btn btn-outline btn-sm" id="retranslateBtn" type="button">
-                    <svg class="lu" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+                <!-- The app's own two, which Perso's workspace has not, behind
+                     Perso's three dots (owner, 2026-11-25: no row of buttons
+                     over the script). scriptTable.mjs shows the menu for a
+                     script that can be edited, rests All at once on a project
+                     Perso did not dub, and writes what each one does on it. -->
+                <details class="sc-acts" id="scriptActs" hidden>
+                  <summary class="sc-more" id="scriptMore" aria-label="More" data-i18n-aria-label="More" title="More" data-i18n-title="More"><svg class="pi" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 4.5v3h-3v-3zM13.5 10.5v3h-3v-3zM13.5 19.5v-3h-3v3z"/></svg></summary>
+                  <div class="sc-menu">
+                  <button class="sc-menu-item" id="retranslateBtn" type="button">
+                    <svg class="lu" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
                     Retranslate unfit lines</button>
-                  <button class="btn btn-outline btn-sm" id="remakeVoicesBtn" type="button" disabled>
-                    <svg class="lu" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
-                    Remake voices<span id="remakeVoicesCount"></span></button>
-                  <button class="btn btn-outline btn-sm" id="allAtOnceBtn" type="button">
-                    <svg class="lu" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                  <button class="sc-menu-item" id="allAtOnceBtn" type="button">
+                    <svg class="lu" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
                     All at once</button>
-                </div>
+                  </div>
+                </details>
               </div>
               <!-- While changed lines wait for their voice: how many, and
                    what to press (scriptTable.mjs). -->
@@ -433,6 +587,12 @@
                     <div class="s" id="capFileSrtLines"></div>
                   </div>
                 </div>
+                <!-- The way on from it: Dubbing the video with these
+                     subtitles on, on the same Home card (app/api/chain.py). -->
+                <div class="cap-next" id="capNext" hidden>
+                  <span data-i18n class="cap-next-k">Continue with</span>
+                  <button data-i18n class="btn btn-outline btn-sm" id="capDubBtn" type="button">Dubbing</button>
+                </div>
                 <div class="cap-main" id="capMain">
                   <div class="cap-side">
                     <div class="cap-pill"><span data-i18n>Captions</span> <svg class="lu" width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></div>
@@ -458,7 +618,7 @@
                          look is written to the job the moment it is changed. -->
                     <div class="cap-label"><span data-i18n>Styles · 12</span><span class="cap-saved" id="subSaved"></span></div>
                     <div class="cap-grid" id="subStyleMenu"></div>
-                    <!-- What the looks make (owner, 2026-10-22). -->
+                    <!-- What the looks make. -->
                     <div class="erase-card result-box" id="capResult">
                       <div data-i18n class="k">What you get</div>
                       <div data-i18n class="m">The video with subtitles burned in, and the subtitle file</div>
@@ -489,7 +649,7 @@
               <div class="tab-body run-body" id="runBody">
                 <div class="progress-card" id="progressCard">
                   <div class="progress-head">
-                    <b id="progressTitle">Separating audio</b>
+                    <b id="progressTitle">Separating background</b>
                     <div class="progress-head-end">
                       <span id="progressPct">0%</span>
                     </div>
@@ -499,6 +659,9 @@
                   <!-- The languages and the engines this dub was started with. -->
                   <div class="run-note" id="runNote" hidden></div>
                   <div class="job-notice" id="jobNotice" hidden></div>
+                  <!-- A next language that did not start, and why (ui/src/app.mjs
+                       languageNotStarted); kept until the screen is left. -->
+                  <div class="job-notice danger run-lang-error" id="runLangError" hidden></div>
                   <!-- The foot: Raw log at the left, Cancel at the right. The
                        word is its own element: paintCancel writes "Cancel" and
                        "Cancelling…" into it. The log is borrowed by the failure
@@ -508,7 +671,7 @@
                       <button class="btn btn-cancel btn-sm" id="cancelBtn" type="button" hidden><span id="cancelLabel">Stop</span></button>
                     </span>
                     <details class="raw-log" id="rawLogDetails">
-                      <summary><svg class="icon icon-sm chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg> <span data-i18n>Raw log</span></summary>
+                      <summary data-press="raw_log"><svg class="icon icon-sm chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg> <span data-i18n>Raw log</span></summary>
                       <div class="log-box" id="logBox"></div>
                     </details>
                   </div>
@@ -532,6 +695,9 @@
                     <button data-i18n class="btn btn-primary" id="doneResume" type="button">Resume</button>
                     <button data-i18n class="btn btn-secondary" id="doneRetry" type="button">Start over</button>
                     <button data-i18n class="btn btn-primary" id="doneOpenPerso" type="button" hidden>Open in Perso</button>
+                    <!-- A Perso API dubbing out of credits has these two and no Start over (ui/src/app.mjs renderDone; owner, 2026-11-13). -->
+                    <button data-i18n class="btn btn-secondary" id="doneBack" type="button" hidden>Back</button>
+                    <a data-i18n class="btn btn-primary" id="doneRecharge" href="#" target="_blank" rel="noopener" hidden>Recharge</a>
                   </div>
                   <!-- Only if the retry itself cannot start (the folder was
                        deleted since). Kept apart from the reason above, which
@@ -592,7 +758,7 @@
                       <div data-i18n class="m">Box over the subtitles</div>
                       <!-- The box's own part of the picture at the playhead,
                            enlarged, its edge dotted over it: writing that sticks
-                           out of the box shows here (design 5, 2026-10-22). -->
+                           out of the box shows here. -->
                       <div id="eraseCrop" hidden>
                         <div class="erase-crop-pic"><canvas id="eraseCropPic"></canvas><i class="erase-crop-box" id="eraseCropBox"></i></div>
                         <div class="s erase-crop-time" id="eraseCropTime"></div>
@@ -602,8 +768,7 @@
                       <div class="s erase-big" id="eraseBigBox" hidden></div>
                       <button data-i18n class="erase-link" id="eraseResetBtn" type="button">Reset</button>
                     </div>
-                    <!-- Placing the box: what the erase makes, in the room the
-                         line below had (owner, 2026-10-22). -->
+                    <!-- Placing the box: what the erase makes. -->
                     <div class="erase-card result-box" id="eraseResult" hidden>
                       <div data-i18n class="k">What you get</div>
                       <div data-i18n class="m">The video with its subtitles erased</div>
@@ -619,7 +784,7 @@
                          element rather than the dub's #rawLogDetails: that one
                          is moved between two places already. -->
                     <details class="raw-log erase-log" id="eraseLogDetails" hidden>
-                      <summary><svg class="icon icon-sm chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg> <span data-i18n>Raw log</span></summary>
+                      <summary data-press="erase_raw_log"><svg class="icon icon-sm chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg> <span data-i18n>Raw log</span></summary>
                       <div class="log-box" id="eraseLogBox"></div>
                     </details>
                   </div>
@@ -633,7 +798,9 @@
                     <button data-i18n class="btn btn-outline btn-sm" id="eraseCancelBtn" type="button">Cancel</button>
                     <button data-i18n class="btn btn-outline btn-sm" id="eraseBackBtn" type="button" hidden>Back</button>
                     <button data-i18n class="btn btn-primary btn-sm" id="eraseRetryBtn" type="button" hidden>Try again</button>
+                    <button data-i18n class="btn btn-outline btn-sm" id="eraseCaptionsBtn" type="button" hidden>Burn in subtitles</button>
                     <button data-i18n class="btn btn-primary btn-sm" id="eraseDubBtn" type="button" hidden>Dubbing</button>
+                    <button data-i18n class="btn btn-primary btn-sm" id="eraseVoiceBtn" type="button" hidden>Text to Speech</button>
                     <button data-i18n class="btn btn-primary btn-sm" id="eraseRunBtn" type="button" hidden>Erase</button>
                   </div>
                 </div>
@@ -644,26 +811,23 @@
                    ui/src/languageRow.mjs draws it. -->
               <div class="lang-row" id="langRow" hidden></div>
             </div>
+            <div class="grip grip-x grip-panes" id="gripPanes" role="separator"
+                 aria-orientation="vertical" aria-label="Resize the video" data-i18n-aria-label="Resize the video"></div>
             <div class="video-pane" id="videoPane">
               <div class="video-tabs" id="videoTabsNormal">
+                <!-- Perso's two-way switch: a grey box, the one on show white. -->
+                <span class="vseg">
                 <button data-i18n class="vtab" data-src="original" type="button" id="vtabOriginal">Original</button>
                 <button data-i18n class="vtab active" data-src="dubbed" type="button" id="vtabDubbed">Dubbed</button>
-                <!-- What the project hands back, at the right end of the tab
-                     row of whichever video panel is up: people looked for it
-                     beside the video, not among the window's own buttons
-                     (owner, 2026-10-22). One button: ui/src/workFrame.mjs
-                     moves it to the running and erase panels' rows. -->
-                <button data-i18n class="btn btn-primary" id="exportBtn" type="button" hidden>Download</button>
+                </span>
               </div>
               <!-- What the Subtitle style chip over the subtitle opens, above
                    it: the looks in two rows of six, the one on the video
-                   ringed, and what they make (ui/src/captionsTab.mjs). -->
+                   ringed (ui/src/captionsTab.mjs). -->
               <div class="video-style-pop" id="videoStylePop" role="dialog" aria-label="Subtitle style"
                    data-i18n-aria-label="Subtitle style" hidden>
                 <div class="cap-label"><span data-i18n>Styles · 12</span></div>
                 <div class="cap-grid" id="videoStyleGrid"></div>
-                <div class="erase-card video-style-result"><div data-i18n class="k">What you get</div>
-                  <div class="m"><span data-i18n>The video with subtitles burned in, and the subtitle file</span></div></div>
               </div>
               <div class="video-body">
                 <div class="video-wrap" id="videoWrap">
@@ -694,7 +858,7 @@
                        subtitle_style.json. While the video stands still, the
                        chip just above them opens their looks. -->
                   <div class="sub-overlay" id="subOverlay" hidden>
-                    <span class="sub-ov-text" id="subOverlayText"></span>
+                    <span class="sub-ov-text" id="subOverlayText" data-press="subtitle_text"></span>
                     <button class="sub-style-chip" id="subStyleChip" type="button" aria-haspopup="dialog"
                             aria-expanded="false" hidden><svg class="lu" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg><span data-i18n>Subtitle style</span></button>
                   </div>
@@ -704,6 +868,8 @@
                         style="visibility:hidden;pointer-events:none;top:-9999px;font-size:100px;max-width:none;white-space:pre"></span>
                   <!-- === ratio: a platform's interface, drawn over the canvas === -->
                   <div class="ratio-preview" id="ratioPreview" aria-hidden="true" hidden></div>
+                  <!-- Perso's line along the picture's foot: how far the video is (ui/src/donePlayer.mjs). -->
+                  <i class="video-played" id="videoPlayed" aria-hidden="true"></i>
                   <button class="video-bigplay" id="bigPlay" type="button" aria-label="Play" data-i18n-aria-label="Play">
                     <svg viewBox="0 0 24 24" style="width:30px;height:30px;fill:currentColor;stroke:currentColor;stroke-width:3;stroke-linejoin:round"><path d="M7.5 5.5v13l10.5-6.5z"/></svg>
                   </button>
@@ -733,17 +899,30 @@
                 </button>
               </div>
               <!-- Drag the line between the table left of it and the video. -->
-              <div class="grip grip-x grip-panes" id="gripPanes" role="separator"
-                   aria-orientation="vertical" aria-label="Resize the video" data-i18n-aria-label="Resize the video"></div>
+              <!-- Perso's Apply changes, under the video where Perso has it
+                   (owner, 2026-11-25): every changed line's voice made again
+                   and put in the video. scriptTable.mjs shows it for a script
+                   that can be edited and counts the changed lines into it;
+                   with none it rests, faint as Perso's does. -->
+              <div class="video-apply" id="videoApply" hidden>
+                <button class="btn btn-primary" id="remakeVoicesBtn" type="button" disabled>
+                  <svg class="pi" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.55 18 3.85 12.3l1.425-1.425L9.55 15.15l9.175-9.175L20.15 7.4z"/></svg>
+                  Apply changes<span id="remakeVoicesCount"></span></button>
+                <!-- What that press is doing and how it went, under the button
+                     pressed (owner, 2026-12-01). Empty the rest of the time. -->
+                <div class="apply-status" id="applyStatus" role="status"></div>
+              </div>
             </div>
             <!-- === running-erase: the center panel while a dub runs or after
                  one stopped, and the one the Erase tab draws its box on === -->
             <!-- The job's own video, playable while it is dubbed: the file is
                  already on this machine. There is no dubbed one to show yet. -->
+            <div class="grip grip-x grip-panes" id="gripPanesRun" role="separator"
+                 aria-orientation="vertical" aria-label="Resize the video" data-i18n-aria-label="Resize the video"></div>
             <div class="video-pane" id="runPane">
               <div class="video-tabs" id="runTabs">
-                <button class="vtab active" type="button">Original</button>
-                <button class="vtab" type="button" disabled title="After dubbing">Dubbed</button>
+                <button class="vtab active" type="button" data-press="run_view_original">Original</button>
+                <button class="vtab" type="button" data-press="run_view_dubbed" disabled title="After dubbing">Dubbed</button>
               </div>
               <div class="video-body">
                 <div class="running-video" id="runStage">
@@ -763,25 +942,25 @@
                   <button class="preview-btn" type="button" disabled aria-label="Preview for social media" title="After dubbing" data-i18n-aria-label="Preview for social media" data-i18n-title="After dubbing">
                     <svg class="lu" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
                   </button>
-                  <button class="ratio-btn" type="button" disabled title="After dubbing" data-i18n data-i18n-title="After dubbing">Ratio</button>
+                  <button class="ratio-btn" type="button" disabled title="After dubbing" data-i18n data-i18n-title="After dubbing" data-press="run_ratio">Ratio</button>
                 </div>
                 <button class="video-fs" id="runFs" type="button" aria-label="Full screen" title="Full screen" data-i18n-aria-label="Full screen" data-i18n-title="Full screen">
                   <svg class="lu" width="15.6" height="15.6" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/></svg>
                 </button>
               </div>
-              <div class="grip grip-x grip-panes" id="gripPanesRun" role="separator"
-                   aria-orientation="vertical" aria-label="Resize the video" data-i18n-aria-label="Resize the video"></div>
             </div>
+            <div class="grip grip-x grip-panes" id="gripPanesErase" role="separator"
+                 aria-orientation="vertical" aria-label="Resize the video" data-i18n-aria-label="Resize the video"></div>
             <div class="video-pane" id="erasePane">
               <!-- Erased has nothing behind it until the erase is done. -->
               <div class="video-tabs erase-tabs" id="eraseTabs">
-                <button class="vtab active" data-erase="original" type="button" data-i18n>Original</button>
-                <button class="vtab" data-erase="erased" type="button" disabled title="After erasing">Erased</button>
+                <button class="vtab active" data-erase="original" type="button" data-press="erase_view_original" data-i18n>Original</button>
+                <button class="vtab" data-erase="erased" type="button" data-press="erase_view_erased" disabled title="After erasing">Erased</button>
               </div>
               <div class="video-body">
                 <div class="erase-mid" id="eraseMid">
                   <div class="erase-stage" id="eraseStage">
-                    <video id="eraseVideo" playsinline muted></video>
+                    <video id="eraseVideo" playsinline></video>
                     <!-- The one box. Drag the middle to move it, a corner to
                          resize it; stretched to the edges it erases the whole
                          frame, which is why there is no second control for
@@ -802,14 +981,12 @@
                   <button class="preview-btn" type="button" disabled aria-label="Preview for social media" title="Not used when erasing" data-i18n-aria-label="Preview for social media" data-i18n-title="Not used when erasing">
                     <svg class="lu" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
                   </button>
-                  <button class="ratio-btn" type="button" disabled title="Not used when erasing" data-i18n data-i18n-title="Not used when erasing">Ratio</button>
+                  <button class="ratio-btn" type="button" disabled title="Not used when erasing" data-i18n data-i18n-title="Not used when erasing" data-press="erase_ratio">Ratio</button>
                 </div>
                 <button class="video-fs" id="eraseFs" type="button" aria-label="Full screen" title="Full screen" data-i18n-aria-label="Full screen" data-i18n-title="Full screen">
                   <svg class="lu" width="15.6" height="15.6" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/></svg>
                 </button>
               </div>
-              <div class="grip grip-x grip-panes" id="gripPanesErase" role="separator"
-                   aria-orientation="vertical" aria-label="Resize the video" data-i18n-aria-label="Resize the video"></div>
             </div>
                       </div>
         </div>
@@ -832,7 +1009,7 @@
            than a control floating in the corner, which the user's own messages
            ran underneath. -->
       <div class="agent-head">
-        <span class="agent-title">Dub Agent</span>
+        <span class="agent-title"><img class="icon bangul-ico" src="/mascot.png" alt=""><span data-i18n>Dub Agent</span></span>
         <!-- Starts a fresh conversation: the panel used to carry an invisible
              old one across launches, and a long one kept following its old
              habits over new instructions (Windows F36, 2026-10-08). -->
@@ -848,9 +1025,21 @@
         </button>
       </div>
       <div class="assistant-log" id="assistantLog"></div>
+      <!-- Examples to start from (ui/src/homeSidebar.mjs): a chip puts its
+           sentence in the box without sending it. The line above them says
+           the point: said in words, not pressed one by one (owner, 2026-11-27). -->
+      <div class="agent-chips" id="homeAgentChips">
+        <div class="agent-hello"><b data-i18n>No need to press things one by one</b><span data-i18n>Say what you want done and Dub Agent does it for you. Press an example, change it and send.</span></div>
+        <button data-i18n class="home-chip" id="agentChipFolder" type="button" data-prompt="Dub every video in this folder into English">Dub every video in this folder into English</button>
+        <button data-i18n class="home-chip" id="agentChipFit" type="button" data-prompt="Fix the lines that run over and remake their voices">Fix the lines that run over and remake their voices</button>
+        <button data-i18n class="home-chip" id="agentChipProofread" type="button" data-prompt="Proofread the script and fix awkward translations">Proofread the script and fix awkward translations</button>
+        <button data-i18n class="home-chip" id="agentChipCut" type="button" data-prompt="Cut the first minute of this video and dub it">Cut the first minute of this video and dub it</button>
+        <button data-i18n class="home-chip" id="agentChipLink" type="button" data-prompt="Dub this link into Korean">Dub this link into Korean</button>
+        <button data-i18n class="home-chip" id="agentChipErase" type="button" data-prompt="Erase the subtitles">Erase the subtitles</button>
+      </div>
       <div class="assistant-foot">
         <textarea class="assistant-input" id="assistantInput" rows="1"
-                  placeholder="Ask anything"></textarea>
+                  placeholder="Ask for anything"></textarea>
         <!-- The id is the module's handle: with nothing signed in it takes the
              whole picker out of the row, and the box beside it gets the width
              back (user, 2026-09-10). -->
@@ -898,7 +1087,7 @@
      (behind Advanced) the engines. -->
 <div class="modal-overlay" id="projectOverlay">
   <div class="modal project-modal">
-    <div class="modal-head"><h2 id="projectTitle">New project</h2></div>
+    <div class="modal-head"><button class="modal-close" id="projectCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button><h2 id="projectTitle">New project</h2></div>
     <!-- Two columns, the way the mockup's export window is laid out: what the
          video looks like on the left, what is decided about it on the right. -->
     <div class="modal-body" id="projectModalBody">
@@ -926,32 +1115,60 @@
                  makes it: above the languages, which follow both (owner,
                  2026-10-22). The two halves set #dubModeSelect, kept hidden,
                  which everything that reads the choice goes by
-                 (ui/src/newProject.mjs paintModeSwitch). -->
-            <div class="field opt-row"><label data-i18n id="dubModeLabel">Choose a model</label><div class="mode-seg" id="dubModeSeg" role="radiogroup" aria-labelledby="dubModeLabel"><button type="button" role="radio" id="dubModeLocal" aria-checked="true" data-i18n>Local model</button><button type="button" role="radio" id="dubModePerso" aria-checked="false">Perso API</button></div><select id="dubModeSelect" hidden><option value="local" selected>Local model</option><option value="perso">Perso API</option></select><div class="settings-hint" id="dubModeHint"></div></div>
+                 (ui/src/newProject.mjs paintModeSwitch). They are named by what
+                 each lets a person pick, a model for every step or one model
+                 for the whole dubbing, and no line under them says more
+                 (owner, 2026-12-24). -->
+            <div class="field opt-row"><label data-i18n id="dubModeLabel">Choose a model</label><div class="mode-seg" id="dubModeSeg" role="radiogroup" aria-labelledby="dubModeLabel"><button type="button" role="radio" id="dubModeLocal" aria-checked="true" data-i18n>Step models</button><button type="button" role="radio" id="dubModePerso" aria-checked="false" data-i18n>All-in-one dubbing model</button></div><select id="dubModeSelect" hidden><option value="local" selected>Free (on your PC)</option><option value="perso">High quality (credits)</option></select></div>
+            <!-- Under the Step models half, the four steps a dubbing on this computer goes through, each with
+                 the model that does it: a person picks the model of every step, and nothing says which is free
+                 (owner, 2026-12-23). The other half has none of them: its one model does every step. What a
+                 pick still has to download is said beside Start, and line by line under Advanced options. -->
+            <div class="step-models" id="stepModels">
+            <div class="field opt-row"><label data-i18n for="sepSelect">Background separation</label><select id="sepSelect"><option value="local" selected>Demucs</option><option value="roformer">Mel-Band RoFormer</option><option value="perso">Perso API</option></select><div class="settings-hint" id="sepHint"></div></div>
+            <div class="field opt-row"><label data-i18n for="sttSelect">Speech-to-text</label><select id="sttSelect"><option value="local" selected>Whisper</option><option value="perso">Perso API</option></select><div class="settings-hint" id="sttHint"></div></div>
+            <div class="field opt-row"><label data-i18n for="translateSelect">Translation</label><select id="translateSelect"><option value="chatgpt" selected>ChatGPT</option><option value="hunyuan">Hunyuan (1.8B)</option><option value="gemma">Gemma 3 (12B)</option><option value="gemini">Gemini API</option></select><div class="settings-hint" id="translateHint"></div></div>
+            <div class="field opt-row"><label data-i18n for="voiceSelect">Text-to-speech</label><select id="voiceSelect"><option value="moss">MOSS-TTS-Nano</option><option value="qwen3" selected>Qwen3-TTS</option><option value="omnivoice">OmniVoice</option></select><div class="settings-hint" id="voiceHint"></div></div>
+            </div>
             <!-- Perso's voice models, when Perso does the dubbing; the target
                  languages follow the one chosen (ui/src/newProject.mjs paintPersoModel). -->
             <div class="field opt-row" id="persoModelRow" hidden><label data-i18n id="persoModelLabel">Dubbing model</label><div class="model-pick" id="persoModelPick"></div><div class="settings-hint" id="persoModelHint"></div></div>
-            <div class="field opt-row"><label data-i18n for="sourceLangSelect">Original language</label><select id="sourceLangSelect"><option value="" selected data-i18n>Auto-detect</option></select></div>
             <!-- A list with a search field, in the Dubbing model's dress
                  (owner, 2026-10-22); it sets #targetLangSelect, kept hidden
-                 (ui/src/newProject.mjs paintTargetPick). -->
-            <div class="field opt-row"><label data-i18n id="targetLangLabel">Target language</label><div class="model-pick" id="targetLangPick"></div><select id="targetLangSelect" hidden></select></div>
+                 (ui/src/newProject.mjs paintTargetPick). Under it the quick
+                 languages, buttons that switch a language on or off: several
+                 can be picked, a dubbing for each (#langChips). -->
+            <div class="field opt-row"><label data-i18n id="targetLangLabel">Target language</label><div class="model-pick" id="targetLangPick"></div><div class="lang-chips" id="langChips"></div><select id="targetLangSelect" hidden></select><div class="voice-offer" id="voiceOffer" hidden></div></div>
           </div>
           <!-- The voice engine that failed to start, for a dub on this computer,
                said here rather than only after Start (ui/src/dubApi.mjs
                applyEngineAvailability). Travels with the languages. -->
           <div class="form-error engine-warning" id="engineWarning"></div>
-          <!-- The six stage rows, always in sight under a plain heading in the
-               type the Advanced options fold had, with no arrow: there is
-               nothing to open (owner, 2026-10-22, remark 2). -->
-          <div data-i18n class="stage-head" id="stageHead">Dubbing step settings</div>
+          <!-- Default's sentence, right under the languages (mockup v14, owner,
+               2026-11-24), and only what a person has to know before Start, with
+               no model's name (owner, 2026-11-27): ChatGPT's free sign-in,
+               offered with its button or said done. -->
+          <div class="opt-panel basic-summary" id="basicSummary" hidden>
+            <div class="basic-line basic-gpt" id="basicTranslate"><span id="basicTranslateText"></span><button data-i18n type="button" class="btn btn-primary basic-gpt-btn" id="basicGptSignIn">Sign in to ChatGPT</button></div>
+          </div>
+          <!-- Under Step models, in the heading's place below the languages:
+               Advanced options, a toggle over what is not a step's model, the
+               voice quality, the speaker count and the original language.
+               Closed, the quality is Fast and no count is sent (design 5.2;
+               owner, 2026-11-18; ui/src/newProject.mjs paintPreset). The
+               all-in-one way has neither the toggle nor the rows: Perso does
+               every step, as its web page shows none (owner, 2026-12-01). -->
+          <button type="button" class="stage-toggle" id="advancedToggle" aria-expanded="false" aria-controls="advancedBody basicSummary" hidden><span data-i18n>Advanced</span></button>
           <div class="opt-panel advanced-body" id="advancedBody">
-            <div class="field opt-row"><label data-i18n for="sepSelect">Voice separation</label><select id="sepSelect"><option value="local" selected>Demucs</option><option value="roformer">Mel-Band RoFormer</option><option value="perso">Perso API</option></select><div class="settings-hint" id="sepHint"></div><div class="settings-hint model-line" id="sepModelHint" hidden></div></div>
-            <div class="field opt-row"><label data-i18n for="sttSelect">Speech-to-text</label><select id="sttSelect"><option value="local" selected>Whisper</option><option value="perso">Perso API</option></select><div class="settings-hint" id="sttHint"></div><div class="settings-hint model-line" id="sttModelHint" hidden></div></div>
-            <div class="field opt-row"><label data-i18n for="translateSelect">Translation</label><select id="translateSelect"><option value="chatgpt" selected>ChatGPT</option><option value="hunyuan">Hunyuan (1.8B)</option><option value="gemma">Gemma 3 (12B)</option><option value="gemini">Gemini API</option></select><div class="settings-hint" id="translateHint"></div><div class="settings-hint model-line" id="translateModelHint" hidden></div></div>
-            <div class="field opt-row"><label data-i18n for="voiceSelect">Text-to-speech</label><select id="voiceSelect"><option value="qwen3" selected>Qwen3-TTS</option><option value="omnivoice">OmniVoice</option></select><div class="settings-hint" id="voiceHint"></div><div class="settings-hint model-line" id="voiceModelHint" hidden></div></div>
+            <!-- What each step's model still has to download, with its button (ui/src/app.mjs
+                 paintModelStatusLines): here and not under the four fields, where three lines on a
+                 new computer pushed the languages out of the window. Start downloads them anyway. -->
+            <div class="step-needs" id="stepNeeds"><div class="settings-hint model-line" id="sepModelHint" hidden></div><div class="settings-hint model-line" id="sttModelHint" hidden></div><div class="settings-hint model-line" id="translateModelHint" hidden></div><div class="settings-hint model-line" id="voiceModelHint" hidden></div></div>
             <div class="field opt-row"><label data-i18n for="qualitySelect">Voice quality</label><select id="qualitySelect"><option value="fast" selected data-i18n>Fast</option><option value="high" data-i18n>High quality</option></select><div class="settings-hint" id="qualityHint"></div></div>
             <div class="field opt-row"><label data-i18n for="numSpeakers">Number of speakers</label><input type="number" id="numSpeakers" min="1" placeholder="Auto-detect" data-i18n-placeholder="Auto-detect"><div data-i18n class="settings-hint">Set 1 for a single-speaker video.</div></div>
+            <!-- Last under Advanced options, out of the way: it detects itself,
+                 and Add language still hands the dubbing's own in (owner, 2026-12-03). -->
+            <div class="field opt-row"><label data-i18n for="sourceLangSelect">Original language</label><select id="sourceLangSelect"><option value="" selected data-i18n>Auto-detect</option></select></div>
           </div>
         </div>
         <!-- Start's own error line: the first screen's #formError sits behind the
@@ -977,11 +1194,61 @@
 <!-- Everything a finished job can hand back. It is a dialog rather than a row
      of buttons under the video: the screen behind it is the script, and three
      download buttons have no business taking width from it. -->
+<!-- Put on a video (Text to Speech). The video is brought in the way the Dubbing page brings one in, is shown,
+     and what stays of its own sound is chosen, before anything begins: the file picker opened bare and the
+     video's speech was taken out without a word (owner, 2026-12-21). ui/src/voiceScreen.mjs. -->
+<div class="modal-overlay" id="voicePutOverlay">
+  <div class="modal voice-put" role="dialog" aria-modal="true" aria-labelledby="voicePutTitle">
+    <div class="modal-head">
+      <h2 id="voicePutTitle"></h2>
+      <button class="modal-close" id="voicePutCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div id="voicePutPick">
+        <p class="voice-put-lead" data-i18n>Choose the video to put the voice you made on.</p>
+        <div class="home-well">
+          <div class="home-tabs" role="tablist">
+            <button class="on" id="voicePutTabFile" type="button" data-press="voice_put_tab_file" data-i18n>Upload a file</button>
+            <button id="voicePutTabUrl" type="button" data-press="voice_put_tab_url" data-i18n>Paste a URL</button>
+          </div>
+          <div class="upload-zone home-drop" id="voicePutZone" data-press="voice_put_zone" tabindex="0">
+            <span class="home-drop-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></svg></span>
+            <span class="home-drop-text"><b data-i18n>Choose a file</b> <span data-i18n>or drag and drop it here</span></span>
+            <span data-i18n class="home-drop-hint">MP4 or MOV · the video the voice goes on</span>
+            <input type="file" id="voiceVideo" accept="video/*,.mkv" hidden>
+          </div>
+          <div class="home-url" id="voicePutUrlBox" hidden>
+            <label class="link-field home-banner-linkin" data-press="voice_put_link_field"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+              <input id="voicePutLink" type="url" placeholder="Paste a video link" data-i18n-placeholder="Paste a video link" autocomplete="off"></label>
+            <div class="link-card" id="voicePutLinkCard" hidden></div>
+          </div>
+        </div>
+      </div>
+      <div class="voice-put-chosen" id="voicePutChosen" hidden>
+        <div>
+          <div class="voice-put-thumb"><video id="voicePutVideo" muted playsinline preload="metadata"></video><img id="voicePutThumb" alt="" hidden><span id="voicePutDur"></span></div>
+          <div class="voice-put-name"><b id="voicePutName"></b><button class="btn btn-outline btn-sm" id="voicePutReplace" type="button" data-press="voice_put_replace" data-i18n>Replace</button></div>
+        </div>
+        <fieldset class="voice-put-sound">
+          <legend data-i18n>The video's own sound</legend>
+          <label><input type="radio" name="voicePutSound" id="voicePutBg" value="background" data-press="voice_put_sound" checked><span><b data-i18n>Keep the background only</b><small data-i18n>The speech is taken out of the video, and the new voice goes over the background that is left. Free, on this computer; a longer video takes longer.</small></span></label>
+          <label><input type="radio" name="voicePutSound" id="voicePutNone" value="none" data-press="voice_put_sound"><span><b data-i18n>Remove all of it</b><small data-i18n>All of the video's sound is removed and only the new voice is heard. It is put on right away.</small></span></label>
+          <p data-i18n>You can change this after it is put on.</p>
+        </fieldset>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" id="voicePutCancel" type="button" data-press="voice_put_cancel" data-i18n>Cancel</button>
+      <button class="btn btn-primary" id="voicePutGo" type="button" data-press="voice_put_go" disabled></button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="exportOverlay">
   <div class="modal export-modal" style="width: min(420px, 92vw)">
     <div class="modal-head">
       <h2 data-i18n>Download</h2>
-      <button class="modal-close" id="exportCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close" hidden>
+      <button class="modal-close" id="exportCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
         <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
       </button>
     </div>
@@ -1017,29 +1284,11 @@
 
 <div class="modal-overlay" id="whatsNewOverlay">
   <div class="modal" style="max-width: 430px">
-    <div class="modal-head"><h2 id="wnTitle">What&#8217;s new</h2></div>
+    <div class="modal-head"><button class="modal-close" id="wnCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button><h2 id="wnTitle">What&#8217;s new</h2></div>
     <div class="modal-body">
       <div class="modal-inner"><ul class="wn-list" id="wnList"></ul></div>
     </div>
     <div class="modal-foot"><button data-i18n class="btn btn-primary" id="wnOk" type="button">OK</button></div>
-  </div>
-</div>
-
-<!-- Help: what each tool does and where it runs, from the Home sidebar's Help.
-     Brief help where it is asked for, not a tour (Apple's HIG; owner, 2026-10-09). -->
-<div class="modal-overlay" id="helpOverlay">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle" style="max-width: 480px">
-    <div class="modal-head"><h2 id="helpTitle">What {app} does</h2></div>
-    <div class="modal-body">
-      <div class="modal-inner">
-        <div class="help-item"><b>Dubbing</b><p>Voices a video in another language, in each speaker&#8217;s own voice. You get the dubbed video, its subtitles and a script you can fix line by line.</p><div class="help-where">Local model (10 languages, 646 with OmniVoice; free) or Perso API (100+ languages in all, depending on the dubbing model; credits).</div></div>
-        <div class="help-item"><b>Erase subtitles</b><p>Why: Original subtitles left in the video overlap the translated ones.</p><p>How: Fit the box → Erase subtitles → Dubbing → Burn in subtitles.</p><div class="help-where">Time: About 10 min for a 10-second video (Local model).</div></div>
-        <div class="help-item"><b>Save video</b><p>Paste a YouTube, TikTok or Reels link. The video is fetched to this computer; Download saves it, or dub it or erase it from there.</p><div class="help-where">This computer.</div></div>
-        <div class="help-item"><b>Dub Agent</b><p>Ask in plain words, such as &#8220;Korean dubbing for this link&#8221; or &#8220;make line 9 fit&#8221;. It works through the same tools and shows each step.</p><div class="help-where">Claude Code, installed and signed in, or Codex, which the app can download and sign in.</div></div>
-        <p class="help-links"><a href="#" id="helpGuide">User guide</a> · <a href="#" id="helpFaq">FAQ</a></p>
-      </div>
-    </div>
-    <div class="modal-foot"><button class="btn btn-primary" id="helpOk" type="button">OK</button></div>
   </div>
 </div>
 
@@ -1048,7 +1297,7 @@
      send it to opens the repository's issues instead. -->
 <div class="modal-overlay" id="feedbackOverlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle" style="max-width: 460px">
-    <div class="modal-head"><h2 data-i18n id="feedbackTitle">Feedback</h2></div>
+    <div class="modal-head"><button class="modal-close" id="feedbackCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button><h2 data-i18n id="feedbackTitle">Feedback</h2></div>
     <div class="modal-body">
       <div class="modal-inner">
         <div class="field"><label data-i18n for="feedbackType">Inquiry type</label><select id="feedbackType"><option value="problem" data-i18n>Problem or inconvenience</option><option value="bug" data-i18n>Bug report</option><option value="other" data-i18n>Other</option></select></div>
@@ -1068,18 +1317,38 @@
   </div>
 </div>
 
-<!-- The update window (mockup key-update-mockup.html 3): the versions and the
-     restart on the left, the release's list on the right. Filled by
-     ui/src/updateWindow.mjs. -->
+<!-- Bangul's Help (ui/src/helpSheet.mjs), from Home's Help: the features on
+     the left as tabs, Bangul's line and the item's words and picture on the
+     right. The script writes the tabs and the item. -->
+<div class="modal-overlay" id="helpOverlay">
+  <div class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-head"><button class="modal-close" id="helpCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button><h2 data-i18n id="helpTitle">Help</h2><span data-i18n class="help-sub">Bangul explains each feature</span></div>
+    <div class="help-main">
+      <div class="help-nav" id="helpNav" role="tablist" aria-orientation="vertical" aria-labelledby="helpTitle"></div>
+      <div class="help-pane" id="helpPane" role="tabpanel">
+        <div class="help-say"><img class="help-bangul" src="/mascot.png" alt=""><p class="help-bubble" id="helpSay"></p></div>
+        <div class="help-cols" id="helpCols"></div>
+      </div>
+    </div>
+    <div class="modal-foot help-foot">
+      <span class="help-links"><a href="#" id="helpGuide" data-i18n>User guide</a> · <a href="#" id="helpFaq" data-i18n>FAQ</a></span>
+      <span data-i18n id="helpAsk">For anything else, send feedback.</span>
+      <button data-i18n class="btn btn-secondary" id="helpSupport" type="button">Send feedback</button>
+      <button data-i18n class="btn btn-primary help-close" id="helpClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- The update window: the versions on the left, the release's list on the
+     right, the restart alone in the foot. The corner X closes it (owner,
+     2026-12-01). Filled by ui/src/updateWindow.mjs. -->
 <div class="modal-overlay" id="updateOverlay">
   <div class="modal upd-modal" role="dialog" aria-modal="true" aria-labelledby="updHead">
-    <div class="modal-head"><h2 data-i18n id="updHead">Version update</h2></div>
+    <div class="modal-head"><button class="modal-close" id="updCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button><h2 data-i18n id="updHead">Version update</h2></div>
     <div class="upd-body">
       <div class="upd-left">
         <h3 id="updTitle"></h3>
         <div class="upd-ver"><span id="updCurrent"></span><span id="updNext"></span></div>
-        <span class="upd-space"></span>
-        <button class="btn btn-primary" id="updGo" type="button" hidden>Restart to update</button>
         <p class="upd-running" id="updRunning" hidden></p>
       </div>
       <div class="upd-right" id="updNotesBox">
@@ -1089,21 +1358,21 @@
       </div>
     </div>
     <div class="modal-foot">
-      <button data-i18n class="btn btn-secondary" id="updClose" type="button">Close</button>
+      <button class="btn btn-primary" id="updGo" type="button" hidden>Restart to update</button>
     </div>
   </div>
 </div>
 
 <div class="modal-overlay" id="chatgptSignInOverlay">
   <div class="modal" style="width: min(360px, 92vw)">
-    <div class="modal-head"><h2 id="csTitle">Sign in to ChatGPT</h2></div>
+    <div class="modal-head"><button class="modal-close" id="csCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button><h2 id="csTitle">Sign in to ChatGPT</h2></div>
     <div class="modal-body">
       <div class="modal-inner">
-      <p class="settings-hint" id="csLine" style="margin: 0">Translation uses your ChatGPT account.</p>
+      <p class="settings-hint" id="csLine" style="margin: 0">Works with a free ChatGPT account. Just sign in to translate fast and well, with no download.</p>
       <!-- The first Sign In fetches the sign-in program: what it is doing, and
            how far, so the wait does not read as a hang (2026-09-28). -->
       <div class="mn-progress" id="csBar" hidden><div></div></div>
-      <button data-i18n class="settings-link mn-settings-link" id="csLocal" type="button" hidden>Translate with a local model</button>
+      <button data-i18n class="settings-link mn-settings-link" id="csLocal" type="button" hidden>Translate with an installed free model</button>
       </div>
     </div>
     <div class="modal-foot" id="csButtons">
@@ -1118,7 +1387,7 @@
      Settings ends (mockup key-update-mockup.html 1). -->
 <div class="modal-overlay" id="keyOverlay">
   <div class="modal key-modal" role="dialog" aria-modal="true" aria-labelledby="keyTitle">
-    <div class="modal-head"><h2 id="keyTitle">Perso API key</h2></div>
+    <div class="modal-head"><button class="modal-close" id="keyCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button><h2 id="keyTitle">Perso API key</h2></div>
     <div class="modal-body">
       <div class="modal-inner">
       <div id="keyField">
@@ -1143,6 +1412,11 @@
 
 <div class="modal-overlay" id="modelsNeededOverlay">
   <div class="modal modal-alert">
+    <div class="modal-head">
+      <button class="modal-close" id="mnCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
+        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
+      </button>
+    </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2 id="mnTitle"></h2>
@@ -1152,7 +1426,7 @@
       <!-- The way round the download, as a text link above the buttons
            (mockup 2026-09-29): a third button of the same weight made the eye
            choose between three. -->
-      <button data-i18n class="settings-link mn-settings-link" id="mnSettings" type="button">Use Perso API</button>
+      <button data-i18n class="settings-link mn-settings-link" id="mnSettings" type="button">Use High quality (credits)</button>
     </div>
     <div class="modal-foot">
       <button data-i18n class="btn btn-secondary" id="mnCancel" type="button">Cancel</button>
@@ -1166,7 +1440,7 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-head">
       <h2 data-i18n id="settingsTitle">Settings</h2>
-      <button class="modal-close" id="settingsCloseBtn" type="button" aria-label="Close settings" hidden>
+      <button class="modal-close" id="settingsCloseBtn" type="button" aria-label="Close settings">
         <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
       </button>
     </div>
@@ -1180,6 +1454,7 @@
         <button class="set-tab" id="settingsTab-models" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-models" tabindex="-1" data-i18n>Models</button>
         <button class="set-tab" id="settingsTab-storage" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-storage" tabindex="-1" data-i18n>Storage</button>
         <button class="set-tab" id="settingsTab-privacy" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-privacy" tabindex="-1" data-i18n>Privacy</button>
+        <button class="set-tab" id="settingsTab-shortcuts" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-shortcuts" tabindex="-1" data-i18n>Shortcuts</button>
         <button class="set-tab" id="settingsTab-about" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-about" tabindex="-1" data-i18n>About</button>
       </div>
 
@@ -1200,12 +1475,12 @@
              empty -- user decision 2026-08-06), but masked by default with a
              Show toggle: screen shares and screenshots were putting the keys
              on other people's screens (review 2026-08-07). -->
-        <div class="set-row">
+        <div class="set-row" id="persoKeyRow">
           <label data-i18n for="persoKeyInput">Perso API key</label>
           <div class="set-ctl">
             <input type="password" id="persoKeyInput" placeholder="Not set" data-i18n-placeholder="Not set" spellcheck="false">
             <!-- Which steps each key and sign-in is for (owner, 2026-10-21). -->
-            <div data-i18n class="settings-hint" id="persoKeyHint">Used when Choose a model, Voice separation or Speech-to-text is set to Perso API. Uses Perso credits.</div>
+            <div data-i18n class="settings-hint" id="persoKeyHint">Used when Choose a model is set to High quality (credits), or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.</div>
             <!-- The only path from this app to a Perso account. href is replaced with the
                  UTM-tagged link from /api/settings on open; this plain URL is the fallback
                  so the link still works if that request fails. -->
@@ -1248,6 +1523,52 @@
             <div data-i18n class="settings-hint" id="chatgptHint">Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.</div>
           </div>
         </div>
+        <!-- The user's own Claude Code and Claude desktop app are told where this
+             app's tool server is (ui/src/outsideConnect.mjs, POST /api/outside/connect). -->
+        <div class="set-row">
+          <span data-i18n>Use from Claude</span>
+          <div class="set-ctl">
+            <div data-i18n class="settings-hint">With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.</div>
+          </div>
+        </div>
+        <div class="set-row">
+          <span>Claude Code</span>
+          <div class="set-ctl">
+            <div class="set-ctl set-inline">
+              <span class="settings-hint" id="outsideConnectCodeState"></span>
+              <button data-i18n class="btn btn-outline btn-sm" id="outsideConnectCodeBtn" type="button">Connect</button>
+            </div>
+            <div class="settings-hint" id="outsideConnectCodeNote" aria-live="polite"></div>
+            <div id="outsideConnectCodeCmdBlock" hidden>
+              <div data-i18n class="settings-hint">Or paste this line into a terminal:</div>
+              <code class="log-box" id="outsideConnectCodeCmd" style="display:block;overflow-wrap:anywhere"></code>
+              <div class="set-ctl set-inline">
+                <span class="settings-hint" id="outsideConnectCodeCopyNote" aria-live="polite"></span>
+                <button data-i18n class="btn btn-outline btn-sm" id="outsideConnectCodeCopyBtn" data-press="outside_copy_command" type="button">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="set-row">
+          <span data-i18n>Claude desktop app</span>
+          <div class="set-ctl">
+            <div class="set-ctl set-inline">
+              <span class="settings-hint" id="outsideConnectDesktopState"></span>
+              <button data-i18n class="btn btn-outline btn-sm" id="outsideConnectDesktopBtn" type="button">Connect</button>
+            </div>
+            <div class="settings-hint" id="outsideConnectDesktopNote" aria-live="polite"></div>
+          </div>
+        </div>
+        <!-- On unless the user turns it off here: then a yes in the user's own Claude chat may
+             approve work that spends credits and model downloads, with no press in this window (app/api/outside.py).
+             Saved with the sheet's Save button, like the Privacy switch. -->
+        <div class="set-row">
+          <label data-i18n for="outsideChatToggle">Approve in the Claude chat</label>
+          <div class="set-ctl">
+            <input type="checkbox" class="switch" id="outsideChatToggle">
+            <div data-i18n class="settings-hint">When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.</div>
+          </div>
+        </div>
         <!-- Keys save with the sheet's Save button (ui/src/settingsDialog.mjs
              saveSettings), with no restart: the engines read these values out
              of kit.env when a dub starts. -->
@@ -1286,14 +1607,34 @@
 
       <div class="set-panel" id="settingsPanel-privacy" role="tabpanel" aria-labelledby="settingsTab-privacy" hidden>
         <div class="set-row">
-          <label data-i18n for="shareToggle">Share usage data</label>
+          <label data-i18n for="improveToggle">Help improve {app}</label>
           <div class="set-ctl">
-            <!-- One switch for everything the app sends about its own use.
-                 Checked from GET /api/settings' share_usage. -->
-            <input type="checkbox" class="switch" id="shareToggle" checked>
-            <div class="settings-hint" id="shareHint"><span data-i18n>It helps improve the {app} project.</span></div>
+            <input type="checkbox" class="switch" id="improveToggle" checked>
+            <!-- One switch for everything the app sends about its own use;
+                 the shell re-reads the saved choice before every send, so
+                 promising a restart would be wrong. One sentence: what goes
+                 and why; the rest is in docs/privacy.md. -->
+            <div class="settings-hint" id="improveHint"><span data-i18n>Sends usage data to help improve {app}.</span></div>
           </div>
         </div>
+      </div>
+
+      <div class="set-panel" id="settingsPanel-shortcuts" role="tabpanel" aria-labelledby="settingsTab-shortcuts" hidden>
+        <!-- The timeline's keys (ui/src/timeline.mjs onDoneKeydown), listed here
+             and no longer under each button's tip (owner, 2026-11-30). Cmd or
+             Ctrl is the stylesheet's to say (.mod-key), by data-platform. -->
+        <div class="settings-hint" data-i18n>These keys work on the timeline, and not while you type in a field. Cutting, deleting and undoing work before dubbing starts.</div>
+        <div class="key-row"><span data-i18n>Play or pause</span><span class="key-set"><kbd>Space</kbd></span></div>
+        <div class="key-row"><span data-i18n>Play from the start</span><span class="key-set"><kbd>Enter</kbd></span></div>
+        <div class="key-row"><span data-i18n>Zoom in</span><span class="key-set"><kbd>+</kbd></span></div>
+        <div class="key-row"><span data-i18n>Zoom out</span><span class="key-set"><kbd>-</kbd></span></div>
+        <div class="key-row"><span data-i18n>Fit the whole video</span><span class="key-set"><kbd>\</kbd></span></div>
+        <div class="key-row"><span data-i18n>Split at playhead</span><span class="key-set"><kbd class="mod-key"></kbd>+<kbd>K</kbd></span></div>
+        <div class="key-row"><span data-i18n>Delete left of playhead</span><span class="key-set"><kbd>Q</kbd></span></div>
+        <div class="key-row"><span data-i18n>Delete right of playhead</span><span class="key-set"><kbd>W</kbd></span></div>
+        <div class="key-row"><span data-i18n>Delete selected</span><span class="key-set"><kbd>Delete</kbd></span></div>
+        <div class="key-row"><span data-i18n>Undo</span><span class="key-set"><kbd class="mod-key"></kbd>+<kbd>Z</kbd></span></div>
+        <div class="key-row"><span data-i18n>Redo</span><span class="key-set"><kbd>Shift</kbd>+<kbd class="mod-key"></kbd>+<kbd>Z</kbd></span></div>
       </div>
 
       <div class="set-panel" id="settingsPanel-about" role="tabpanel" aria-labelledby="settingsTab-about" hidden>
@@ -1308,8 +1649,11 @@
           <div class="set-ctl">
             <select id="uiLanguageSelect">
               <option value="auto" data-i18n>Auto</option>
-              <option value="en">English</option>
               <option value="ko">한국어</option>
+              <option value="en">English</option>
+              <option value="pt">Português</option>
+              <option value="es">Español (España)</option>
+              <option value="es-MX">Español (México)</option>
             </select>
           </div>
         </div>
@@ -1343,6 +1687,8 @@
           <div class="set-wide" id="ackList" hidden>
             <ul class="license-list">
               <li><span>Qwen3-TTS</span><span>Apache-2.0</span></li>
+              <li><span>MOSS-TTS-Nano</span><span>Apache-2.0</span></li>
+              <li><span>OmniVoice</span><span>Apache-2.0</span></li>
               <li><span>Demucs</span><span>MIT</span></li>
               <li><span>faster-whisper</span><span>MIT</span></li>
               <li><span>CAM++ (speaker diarization)</span><span>Apache-2.0</span></li>
@@ -1372,6 +1718,11 @@
      the sheet (ui/src/settingsDialog.mjs). Escape and the backdrop keep editing. -->
 <div class="modal-overlay" id="settingsDiscardOverlay">
   <div class="modal modal-alert" role="dialog" aria-modal="true" aria-labelledby="settingsDiscardTitle">
+    <div class="modal-head">
+      <button class="modal-close" id="settingsDiscardCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
+        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
+      </button>
+    </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2 data-i18n id="settingsDiscardTitle">Discard changes?</h2>
@@ -1392,14 +1743,14 @@
 <div class="modal-overlay" id="creditOverlay">
   <div class="modal modal-alert">
     <div class="modal-head">
-      <button class="modal-close" id="creditCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close" hidden>
+      <button class="modal-close" id="creditCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
         <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
       </button>
     </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2 id="creditTitle">Out of credits</h2>
-      <p id="creditMessage">Recharge, then try again.</p>
+      <p id="creditMessage">You have no credits. Recharge, or choose another model.</p>
       <!-- ChatGPT stopped the dubbing: one button per translator that could
            carry on (ui/src/translatorChoice.mjs), each a Resume with it. -->
       <div class="credit-choices" id="creditChoices" hidden></div>
@@ -1420,7 +1771,7 @@
 <div class="modal-overlay" id="cancelDubOverlay">
   <div class="modal modal-alert">
     <div class="modal-head">
-      <button class="modal-close" id="cancelDubCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close" hidden>
+      <button class="modal-close" id="cancelDubCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
         <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
       </button>
     </div>
@@ -1435,13 +1786,38 @@
   </div>
 </div>
 
+<!-- What a user's own Claude asked for from outside the app and that spends
+     credits (or a model download) is asked here, in the app's own window, and
+     starts only on a press of Approve (ui/src/outsideAsks.mjs). The same frame as
+     the stop-this-dub dialog above. Its words are written by the script, one set per ask. -->
+<div class="modal-overlay" id="outsideAskOverlay">
+  <div class="modal modal-alert">
+    <div class="modal-head">
+      <button class="modal-close" id="outsideAskCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
+        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
+      <h2 id="outsideAskTitle"></h2>
+      <p id="outsideAskFrom"></p>
+      <p id="outsideAskNote"></p>
+      <p class="delete-error" id="outsideAskError" hidden></p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" id="outsideAskDeclineBtn" type="button"></button>
+      <button class="btn btn-primary" id="outsideAskApproveBtn" type="button"></button>
+    </div>
+  </div>
+</div>
+
 <!-- Deleting a project takes its whole folder with it, so it is asked here
      rather than with window.confirm(), which freezes every event in the
      Electron shell until it is dismissed. -->
 <div class="modal-overlay" id="deleteOverlay">
   <div class="modal modal-alert">
     <div class="modal-head">
-      <button class="modal-close" id="deleteCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close" hidden>
+      <button class="modal-close" id="deleteCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
         <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
       </button>
     </div>
@@ -1464,7 +1840,7 @@
 <div class="modal-overlay" id="mediaReplaceOverlay">
   <div class="modal modal-alert">
     <div class="modal-head">
-      <button class="modal-close" id="mediaReplaceCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close" hidden>
+      <button class="modal-close" id="mediaReplaceCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
         <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
       </button>
     </div>
@@ -1490,6 +1866,7 @@
 <div class="modal-overlay" id="newProjOverlay">
   <div class="modal np-window" role="dialog" aria-labelledby="newProjTitle">
     <div class="modal-head">
+      <button class="modal-close" id="newProjCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
       <h2 data-i18n id="newProjTitle">New project</h2>
     </div>
     <div class="modal-body">
@@ -1512,7 +1889,7 @@
 <div class="modal-overlay" id="spaceOverlay">
   <div class="modal modal-alert">
     <div class="modal-head">
-      <button class="modal-close" id="spaceCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close" hidden>
+      <button class="modal-close" id="spaceCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
         <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
       </button>
     </div>
@@ -1540,6 +1917,77 @@
      Since 2026-09-01 that includes starting a dub (queue_dub), behind the
      confirm gate every spending tool has: nothing starts until the user has
      been asked and agreed. cancel_dub stops a job when the user asks. -->
+
+<!-- The feature tour (ui/src/tour.mjs, design 5-5 "B"): four features on
+     the left and a moving picture of the one that is on, every 4 seconds; once
+     per computer by itself, and from the Feature tour menu item. -->
+<div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" hidden>
+  <div class="tour-card">
+    <button class="tour-close" id="tourClose" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <div class="tour-side">
+      <h2 class="tour-title" id="tourTitle" data-i18n>What the desktop app can do</h2>
+      <div class="tour-list" role="tablist">
+      <button class="tour-item" id="tourItem-0" type="button" role="tab" aria-selected="true">
+        <span class="tour-ic"><img class="icon bangul-ico" src="/mascot.png" alt=""></span>
+        <span class="tour-words"><b data-i18n>Ask Dub Agent</b><span data-i18n>Ask the Dub Agent, and it dubs, fixes lines and erases subtitles for you.</span></span>
+      </button>
+      <button class="tour-item" id="tourItem-1" type="button" role="tab" aria-selected="false">
+        <span class="tour-ic"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="12" rx="4"/><path d="M3 10v1a9 9 0 0 0 18 0v-1M12 20v2"/></svg></span>
+        <span class="tour-words"><b data-i18n>Text to Speech</b><span data-i18n>Write some text and it becomes a voice, ready to put on your video right away.</span></span>
+      </button>
+      <button class="tour-item" id="tourItem-2" type="button" role="tab" aria-selected="false">
+        <span class="tour-ic"><svg class="icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></span>
+        <span class="tour-words"><b data-i18n>Download video</b><span data-i18n>Paste a link and the video comes to this computer.</span></span>
+      </button>
+      <button class="tour-item" id="tourItem-3" type="button" role="tab" aria-selected="false">
+        <span class="tour-ic"><svg class="icon" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></span>
+        <span class="tour-words"><b data-i18n>Erase subtitles</b><span data-i18n>Subtitles drawn on a video are erased for free on this computer.</span></span>
+      </button>
+      <button class="tour-item" id="tourItem-4" type="button" role="tab" aria-selected="false">
+        <span class="tour-ic"><svg class="icon" viewBox="0 0 24 24"><path d="M2 12h3l2-6 3 12 3-9 2 3h7"/></svg></span>
+        <span class="tour-words"><b data-i18n>Timeline</b><span data-i18n>The timeline shows each speaker's lines, ready to play.</span></span>
+      </button>
+      </div>
+      <button class="btn btn-primary tour-start" id="tourStart" type="button" data-i18n>Get started</button>
+    </div>
+    <!-- Each picture is the feature's own screen in small (owner, 2026-11-30):
+         Bangul answering, a link pasted and saved, a subtitle pressed and gone,
+         the timeline's sound over one row a speaker. One pass is 4 seconds, as
+         long as the picture is up (ui/src/tour.mjs STEP_MS). -->
+    <div class="tour-stage">
+    <div class="tour-scene" id="tourScene-0"><div class="tv tv-agent" aria-hidden="true">
+      <div class="tv-bar"><img src="/mascot.png" alt=""><b data-i18n>Dub Agent</b></div>
+      <p class="tv-me" data-i18n>Dub this video into Japanese too</p>
+      <div class="tv-bot"><img class="tv-bangul" src="/mascot.png" alt=""><p><span class="tv-dots"><i></i><i></i><i></i></span><span class="tv-done"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span data-i18n>Dubbing finished</span></span></p></div>
+      <div class="tv-ask"><span></span><i></i></div>
+    </div></div>
+    <div class="tour-scene" id="tourScene-1" hidden><div class="tv tv-voice" aria-hidden="true"><div class="tv-field"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="12" rx="4"/><path d="M3 10v1a9 9 0 0 0 18 0v-1M12 20v2"/></svg><span class="tv-url" data-i18n>Hello, nice to meet you.</span><b class="tv-btn" data-i18n>Make all</b></div><div class="tv-row"><span class="tv-tag" data-i18n>Video</span><div class="tv-lane tv-clip"></div></div><div class="tv-row tv-r1"><span class="tv-tag" data-i18n>Voice</span><div class="tv-lane"><svg class="tv-wave" viewBox="0 0 300 36" preserveAspectRatio="none"><path d="M4 12V24M9 14V22M14 9V27M19 14V22M24 11V25M29 12V24M34 15V21M39 11V25M44 15V21M49 11V25M54 15V21M59 14V22M64 11V25M69 7V29M74 14V22M79 13V23M84 10V26M89 5V31M94 10V26M99 12V24M104 4V32M109 15V21M114 7V29M119 12V24M124 14V22M129 14V22M134 12V24M139 8V28M144 13V23M149 10V26M154 10V26M159 12V24M164 10V26M169 15V21M174 15V21M179 13V23M184 9V27M189 11V25M194 12V24M199 10V26M204 11V25M209 12V24M214 8V28M219 9V27M224 13V23M229 10V26M234 11V25M239 7V29M244 9V27M249 12V24M254 4V32M259 14V22M264 12V24M269 8V28M274 14V22M279 11V25M284 15V21M289 9V27M294 8V28"/></svg></div></div></div></div>
+    <div class="tour-scene" id="tourScene-2" hidden><div class="tv tv-get" aria-hidden="true">
+      <div class="tv-field"><svg class="icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span class="tv-url">https://youtu.be/…</span></div>
+      <div class="tv-file"><span class="tv-thumb"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><div class="tv-file-words"><span class="tv-name">video.mp4</span><span class="tv-track"><i></i></span><small class="tv-done"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span data-i18n>Download finished</span></small></div></div>
+    </div></div>
+    <div class="tour-scene" id="tourScene-3" hidden><div class="tv tv-erase" aria-hidden="true">
+      <svg class="tv-pic" viewBox="0 0 320 190" preserveAspectRatio="xMidYMid slice"><rect width="320" height="190" fill="#cfd8f6"/><circle cx="246" cy="52" r="20" fill="#ffd76a"/><path d="M0 156l90-66 62 42 50-30 118 72v16H0z" fill="#8fa6e8"/><path d="M0 190v-26l70-28 80 26 60-18 110 32v14z" fill="#6f86d6"/></svg>
+      <span class="tv-sub">Hello, nice to meet you!</span>
+      <svg class="tv-cursor" viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg>
+    </div></div>
+    <div class="tour-scene" id="tourScene-4" hidden><div class="tv tv-time" aria-hidden="true">
+      <div class="tv-row"><span class="tv-tag" data-i18n>Audio</span><div class="tv-lane"><svg class="tv-wave" viewBox="0 0 300 36" preserveAspectRatio="none"><path d="M4 12V24M9 14V22M14 9V27M19 14V22M24 11V25M29 12V24M34 15V21M39 11V25M44 15V21M49 11V25M54 15V21M59 14V22M64 11V25M69 7V29M74 14V22M79 13V23M84 10V26M89 5V31M94 10V26M99 12V24M104 4V32M109 15V21M114 7V29M119 12V24M124 14V22M129 14V22M134 12V24M139 8V28M144 13V23M149 10V26M154 10V26M159 12V24M164 10V26M169 15V21M174 15V21M179 13V23M184 9V27M189 11V25M194 12V24M199 10V26M204 11V25M209 12V24M214 8V28M219 9V27M224 13V23M229 10V26M234 11V25M239 7V29M244 9V27M249 12V24M254 4V32M259 14V22M264 12V24M269 8V28M274 14V22M279 11V25M284 15V21M289 9V27M294 8V28"/></svg></div></div>
+      <div class="tv-row tv-r1"><span class="tv-tag" data-i18n>Speaker 1</span><div class="tv-lane"><i class="tv-b1"></i><i class="tv-b2"></i></div></div>
+      <div class="tv-row tv-r2"><span class="tv-tag" data-i18n>Speaker 2</span><div class="tv-lane"><i class="tv-b3"></i><i class="tv-b4"></i></div></div>
+      <i class="tv-head"></i>
+    </div></div>
+    </div>
+  </div>
+</div>
+
+<!-- A job's end, while the app is in front (ui/src/notice.mjs; in another
+     window the system's own notification says it instead). -->
+<div id="noticeToast" class="notice-toast" role="status" aria-live="polite" hidden>
+  <div class="notice-text"><div id="noticeTitle" class="notice-title"></div><div id="noticeBody" class="notice-body"></div></div>
+  <button id="noticeOpenBtn" class="btn btn-primary btn-sm" type="button" hidden></button>
+  <button id="noticeCloseBtn" class="notice-close" type="button" aria-label="Close" data-i18n-aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
+</div>
 
 <!-- The app's script is ui/src/app.mjs. It is imported in the "from" form
      because that is the form app/main.py stamps with the launch token: a bare

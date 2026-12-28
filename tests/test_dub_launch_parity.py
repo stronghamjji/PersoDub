@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import engines_status, pipeline, state
+from app import engines_status, languages, pipeline, state
 from app.api import _launch as launch_api
 from app.api import dub as dub_api
 from app.config import QWEN_N_TAKES
@@ -332,14 +332,15 @@ def test_start_a_perso_cloud_dub(recorder):
         "source_code": "en",
         "target_code": "ko",
         "num_speakers": 2,
-        # Nobody chose a Perso voice model: LINNET_4, which Korean has.
-        "tts_model": "LINNET_4",
+        # Nobody chose a Perso voice model: none is named, and the dubbing
+        # takes its plan's default when it runs (app/dub_launch.py run_cloud_dub).
+        "tts_model": None,
         # The project's name, which Perso's workspace shows it under: here
         # the uploaded file's, as the app names the project.
         "title": "v",
     }
     assert recorder["run_dub"] == []
-    assert state.job_store.get(jid)["perso_model"] == "LINNET_4"
+    assert state.job_store.get(jid)["perso_model"] is None
 
 
 def _start_cloud(**extra):
@@ -377,10 +378,12 @@ def test_a_voice_model_the_language_does_not_have_is_refused_by_name(recorder):
     assert r.status_code == 422
     assert "Wren" in r.json()["detail"] and "English (Australia)" in r.json()["detail"]
     assert recorder["cloud"] == []
-    # Left to the app, that language gets the one model it has.
+    # Left to the app, it starts with none named, and the dubbing takes the
+    # one model that language has when it runs (app/dub_launch.py run_cloud_dub).
     r = _start_cloud(language="English (Australia)", language_code="en-AU")
     assert r.status_code == 200
-    assert _wait(recorder["cloud"])[0]["tts_model"] == "NIGHTINGALE"
+    assert _wait(recorder["cloud"])[0]["tts_model"] is None
+    assert languages.model_for(languages.lookup("perso", "en-AU")) == "NIGHTINGALE"
 
 
 def test_a_dubbing_on_this_computer_takes_no_perso_voice_model(recorder):
@@ -623,7 +626,7 @@ def test_the_cloud_path_names_the_plan_limit_when_perso_refuses_a_long_video(mon
     assert notice["limit_seconds"] == 60
     assert notice["link"] == pc_module.PRICING_LINK
     assert notice["message"] == ("This video is longer than your Perso plan allows. Upgrade your plan, "
-                                 "or set Choose a model to Local model. Perso said: 영상 길이가 60000ms를 초과했습니다 (F4008)")
+                                 "or set Choose a model to Free (on your PC). Perso said: 영상 길이가 60000ms를 초과했습니다 (F4008)")
 
 
 def test_the_cloud_path_says_a_higher_plan_is_needed_when_perso_refuses_the_model(monkeypatch, tmp_path):
@@ -662,7 +665,7 @@ def test_the_cloud_path_hands_perso_the_voice_model(monkeypatch, tmp_path):
     dub_api._run_cloud_dub(state.job_store.create(), *args, tts_model="NIGHTINGALE", title="Paris steps")
     # A record from before the model was kept: the language's own.
     dub_api._run_cloud_dub(state.job_store.create(), *args[:3], "ko", None, lambda m: None)
-    assert [kw["tts_model"] for kw in sent] == ["NIGHTINGALE", "LINNET_4"]
+    assert [kw["tts_model"] for kw in sent] == ["NIGHTINGALE", "LINNET_4_LITE"]
     assert sent[0]["target_tag"] == "en-AU"
     # The project's name goes with it, for Perso's workspace to show.
     assert [kw["title"] for kw in sent] == ["Paris steps", None]
@@ -762,3 +765,41 @@ def test_try_again_on_a_cloud_job_names_no_local_engines(recorder, tmp_path):
     _wait(recorder["cloud"])
     record = state.job_store.get(r.json()["job_id"])
     assert [record.get(k) for k in ("stt_engine", "translator", "tts", "quality", "separation")] == [None] * 5
+
+
+def test_a_cloud_dub_left_on_auto_detect_comes_back_with_the_language_perso_heard(monkeypatch, tmp_path):
+    """Checklist D34: the script's file was named AUTOtoES-MX. Perso's project names its source language."""
+    from app import perso_client as pc_module
+
+    asked = []
+
+    class FakeClient:
+        credits_used = None
+
+        def describe_workspace(self):
+            return None
+
+        def dub_video(self, *a, on_project=None, **kw):
+            on_project(7, 3)
+
+        def get_project_script(self, seq, space):
+            return {}
+
+        def project_detail(self, seq, space):
+            asked.append((seq, space))
+            return {"sourceLanguage": {"code": "ko"}}
+
+    monkeypatch.setattr(pc_module, "PersoClient", FakeClient)
+    monkeypatch.setattr(dub_api.dub_launch, "keep_perso_script", lambda *a: None, raising=False)
+    monkeypatch.setattr(dub_api.dub_launch.media, "video_duration", lambda p: 10.0)
+
+    def run(source):
+        jid = state.job_store.create()
+        return dub_api._run_cloud_dub(jid, str(tmp_path / "in.mp4"), str(tmp_path / "out.mp4"),
+                                      source, "es-MX", None, lambda line: None, tts_model="m")
+
+    assert run(None)["detected_source_language"] == "ko"
+    assert asked == [(7, 3)]
+    # A language the user chose is the source: Perso is not asked what it heard.
+    assert "detected_source_language" not in run("en")
+    assert asked == [(7, 3)]

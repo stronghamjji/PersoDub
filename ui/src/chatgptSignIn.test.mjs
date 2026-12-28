@@ -1,5 +1,5 @@
 // The ChatGPT sign-in window says whose sign-in it asks for: a dub's
-// ("Translation uses your ChatGPT account.", then "Starting...") or the Dub
+// (Default's translation line, then "Starting...") or the Dub
 // Agent's ("Codex uses your ChatGPT account.", then "Ready"). One video and a
 // draft hand it a retry of their own, and those were given the agent's words
 // (2026-10-10). The page here is paper-thin: elements that are plain objects,
@@ -10,6 +10,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initChatgptSignIn } from "./chatgptSignIn.mjs";
+
+// A dub's words: a free account does, and sign-in is all it takes (design 5.2).
+const ASK = "Works with a free ChatGPT account. Just sign in to translate fast and well, with no download.";
 
 function makeEl() {
   const classes = new Set();
@@ -28,7 +31,7 @@ function makeEl() {
   };
 }
 
-function harness() {
+function harness({ canTranslateHere } = {}) {
   const els = new Map();
   const $ = (id) => {
     if (!els.has(id)) els.set(id, makeEl());
@@ -44,12 +47,15 @@ function harness() {
   globalThis.setTimeout = (fn) => setImmediate(fn);
   // What each sign-in went on with, and the window's line at that moment.
   const ran = [];
+  const steps = [];   // how each sign-in ended, as recorded
   const signIn = initChatgptSignIn({
     $, startDubbing: async () => { ran.push(["startDubbing", $("csLine").textContent]); },
     onTranslateHere: () => { ran.push(["translate here"]); },
+    ...(canTranslateHere ? { canTranslateHere } : {}),
+    record: (name, props) => steps.push([name, props]),
   });
   return {
-    $, signIn, ran,
+    $, signIn, ran, steps,
     line: () => $("csLine").textContent,
     // What ui/src/agentStrip.mjs's emit does: the event, with what to do next as its detail.
     agentAsks: (then) => windowListeners
@@ -67,14 +73,16 @@ test("a dub asks with the translation words, with its own retry (one video, a dr
   const page = harness();
   try {
     page.signIn.askChatgptSignIn(() => { page.ran.push(["retry", page.line()]); });
-    assert.equal(page.line(), "Translation uses your ChatGPT account.");
+    assert.equal(page.line(), ASK);
     await page.$("csSignIn").click();
 
     page.signIn.askChatgptSignIn();
-    assert.equal(page.line(), "Translation uses your ChatGPT account.");
+    assert.equal(page.line(), ASK);
     await page.$("csSignIn").click();
 
     assert.deepEqual(page.ran, [["retry", "✓ Starting…"], ["startDubbing", "✓ Starting…"]]);
+    // How each ended is a step, with who asked (2026-12-09).
+    assert.deepEqual(page.steps, [["chatgpt_sign_in", { outcome: "done", from: "dub" }], ["chatgpt_sign_in", { outcome: "done", from: "dub" }]]);
   } finally {
     page.restore();
   }
@@ -87,9 +95,10 @@ test("the Dub Agent's sign-in asks with the Codex words, and a dub after it has 
     assert.equal(page.line(), "Codex uses your ChatGPT account.");
     await page.$("csSignIn").click();
     assert.deepEqual(page.ran, [["agent", "✓ Ready"]]);
+    assert.deepEqual(page.steps, [["chatgpt_sign_in", { outcome: "done", from: "agent" }]]);
 
     page.signIn.askChatgptSignIn(() => {});
-    assert.equal(page.line(), "Translation uses your ChatGPT account.");
+    assert.equal(page.line(), ASK);
   } finally {
     page.restore();
   }
@@ -130,5 +139,26 @@ test("the link is gone while the sign-in runs", async () => {
     assert.equal(page.$("csLocal").hidden, true);
   } finally {
     page.restore();
+  }
+});
+
+// Greek, Danish, Hungarian, Swedish: Hunyuan cannot translate them, so the way
+// round led to a refusal and back to this window (review, 2026-11-25).
+test("no way round the sign-in for a language the local model cannot translate, nor on Default's own Sign in", async () => {
+  const page = harness({ canTranslateHere: () => false });
+  try {
+    page.signIn.askChatgptSignIn(() => {});
+    assert.equal(page.$("csLocal").hidden, true);
+  } finally {
+    page.restore();
+  }
+  const only = harness();
+  try {
+    only.signIn.askChatgptSignIn(() => { only.ran.push(["then", only.line()]); }, false, true);
+    assert.equal(only.$("csLocal").hidden, true, "nothing starts after it, so there is no dub to go on with");
+    await only.$("csSignIn").click();
+    assert.deepEqual(only.ran, [["then", "\u2713 Ready"]]);
+  } finally {
+    only.restore();
   }
 });

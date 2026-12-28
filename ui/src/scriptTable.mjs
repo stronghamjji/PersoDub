@@ -25,25 +25,25 @@
 // places is how the two would come to disagree.
 //
 // The elements this file touches: #scriptBox, #scriptSaving, #scriptCount --
-// the count beside the pane's own name -- and the pane head's three buttons
-// (Translate again, Remake voices, All at once) with the strip under them
-// (#scriptChanged), all inside the script pane. It never reaches the top bar,
-// the timeline or `state`.
+// the count beside the pane's own name -- the pane head's More menu (Translate
+// again, All at once: the app's own, which Perso's workspace has not) with
+// the strip under it (#scriptChanged), and under the video Apply changes
+// (#remakeVoicesBtn in #videoApply), where Perso has its own (owner,
+// 2026-11-25). It never reaches the top bar, the timeline or `state`.
+import { record as recordStep } from "./events.mjs";
+import { modelWord } from "./dubTrack.mjs";
 import { escapeHtml, fmtClockTenths, errorText } from "./format.mjs";
-import { lucide } from "./icons.mjs";
-import { numberSpeakers, speakerLetter } from "./speakers.mjs";
+import { lucide, perso } from "./icons.mjs";
+import { numberSpeakers } from "./speakers.mjs";
 import { withTranslator } from "./translatorChoice.mjs";
 import { translatorLabel } from "./dubApi.mjs";
 import { t } from "./i18n.mjs";
 
-// A hair over the slot is not "too long" -- the assembly step lets a line spill
-// that much into the silence after it.
-const OVER_TOLERANCE = 0.05;
-
-// A cut under a tenth of a second reads "0.0s": the assembly took nothing
-// anybody hears, so it is no cut, on its row or in the notice above the
-// table (owner, 2026-10-22).
-const MIN_CUT = 0.1;
+// Half a second off its slot or more is what gets marked, too long, cut or
+// too short alike; under it a line fits (owner, 2026-12-03: at 0.05s over and
+// a fifth short nearly every row was marked). The hair under is float noise:
+// 3.1 - 2.6 comes out a breath short of 0.5.
+const MISFIT = 0.5 - 1e-9;
 
 // How long a line actually takes to say: the voice that was made for it if that
 // is still on disk, otherwise the estimate from its characters.
@@ -58,24 +58,23 @@ function lineLength(l) {
 export function lineOverBy(l) {
   if (l.audio_sec == null && l.fits) return 0;
   const over = lineLength(l) - l.slot;
-  return over > OVER_TOLERANCE ? over : 0;
+  return over >= MISFIT ? over : 0;
 }
 
 // What a line's length comes to, in one word, and the seconds behind it
 // (owner, 2026-10-20): "over" by what the assembly step cut off (clippedMap,
-// from job.result.clipped, the cuts of MIN_CUT or more) -- whatever its own
+// from job.result.clipped, the cuts of MISFIT or more) -- whatever its own
 // numbers say, because the true story is not "it fits", it is "it was made to
 // fit by force" -- and said as any overrun is, never as a word of its own
 // (owner, 2026-10-22); else "over" by the line's own overrun; "short" by the
-// shortfall, once more than a second of the slot, or more than a fifth of it,
-// is left empty; and "fit" in between.
+// shortfall, once MISFIT of the slot is left empty; and "fit" in between.
 export function lineVerdict(l, clippedMap) {
   const cut = clippedMap && clippedMap.get(l.line);
   if (cut != null) return { kind: "over", by: cut };
   const over = lineOverBy(l);
   if (over) return { kind: "over", by: over };
   const under = l.slot - lineLength(l);
-  if (under > 1.0 || under > 0.2 * l.slot) return { kind: "short", by: under };
+  if (under >= MISFIT) return { kind: "short", by: under };
   return { kind: "fit", by: 0 };
 }
 
@@ -83,7 +82,10 @@ export function lineVerdict(l, clippedMap) {
 // 2026-09-29): a solid play triangle to listen, a turning arrow to remake a
 // voice (coloured by CSS, never a different glyph), and a curled-back arrow
 // to revert an edited line. Sized by the stylesheet, not here.
-const PLAY_ICON = lucide("play", 14, true);
+const PLAY_ICON = perso("play", 14);
+const VOICE_SPEEDS = [0.75, 1, 1.25, 1.5, 2];   // as Voice maker's (voiceScreen.mjs SPEEDS)
+const ARROW_ICON = perso("arrow-right", 24);
+const CHEVRON_ICON = perso("chevron-down", 14);
 const WAVE_ICON = lucide("refresh-cw", 14);
 const UNDO_ICON = lucide("undo-2", 14);
 // The length's mark for a line that fits: a tick in the dot's place, as a
@@ -95,7 +97,7 @@ const FIT_MARK = `<span class="sc-tick">${lucide("check", 12)}</span>`;
  *
  * @param {object} deps
  * @param {(id: string) => any} deps.$  the page's getElementById helper
- * @param {() => {source: string, target: string}} deps.scriptLangNames  the two
+ * @param {() => {source: string, target: string, sourceFlag?: string, targetFlag?: string}} deps.scriptLangNames  the two
  *        language names this table heads its columns with -- the page's own,
  *        because the timeline labels its lanes with the same pair and the two
  *        must never disagree
@@ -134,7 +136,8 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
                                     paintPlayhead, getVideo, showVideoSource,
                                     playRange, reloadVideo, getJob = () => null,
                                     persoPollMs = 5000, askTranslator = () => {},
-                                    needModels = () => {}, onSeekLine = () => {} }) {
+                                    needModels = () => {}, onSeekLine = () => {}, openVoiceMaker = () => {}, setVoiceSpeed = async () => {},
+                                    record = recordStep }) {
   // Which job's script is on screen. The page reads it back (getJobId) because
   // the assistant's events arrive with no job attached to them.
   let scriptJobId = null;
@@ -154,8 +157,25 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
   // line's voice is remade by Perso, in the voice Perso dubbed with.
   let persoEdit = null;
   // A project whose voices are Perso's: its lines have no voice button of
-  // their own, and Remake voices sends every changed line to Perso at once.
+  // their own, and Apply changes sends every changed line to Perso at once.
   // Not one a voice was made for on this computer: that one is edited here.
+  // Every remake of a finished dubbing's lines leaves a record, a free
+  // model's too (owner, 2026-11-27): which kind, how many lines, how it
+  // ended and, failed, the one word for why -- never the words themselves.
+  function remade(jobId, what, lines, outcome, extra = {}) {
+    const job = getJob();
+    const own = job && job.id === jobId ? job : {};
+    const model = what === "voice" ? own.tts : extra.translator || own.translator;
+    record("lines_remade", { what, mode: viaPerso() ? "perso" : "local", lines, outcome,
+      ...(outcome === "failed" ? { reason: extra.reason || "unknown" } : {}),
+      ...(Number.isFinite(extra.credits) && extra.credits > 0 ? { credits: Math.round(extra.credits) } : {}),
+      ...(model && !viaPerso() ? { [what === "voice" ? "voice" : "translator"]: modelWord(model) } : {}) });
+  }
+  // A fetch that never reached the engine is the network; one the engine
+  // answered with a 5xx is the engine's; the rest have no word yet.
+  const reasonOf = (e) => (e && e.status >= 500 ? "engine-500" : e instanceof TypeError ? "network" : "unknown");
+  const refused = (r, detail, fallback) => Object.assign(new Error(detail || fallback), { status: r.status });
+
   const viaPerso = () => !!persoEdit
     && (persoEdit.available || !!persoEdit.working || persoEdit.unfetched);
   // Whether Perso's voice is one that cannot remake a single line
@@ -198,14 +218,17 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     // (point 4, user 2026-09-29): Perso's own change, so it runs only there --
     // a local dub's chip stays a plain span.
     // Not on a NIGHTINGALE dub: Perso makes none of its lines' voices alone.
+    // Perso's pill (owner, 2026-11-25): the number on the speaker's colour,
+    // the timeline lane's own, then the name; the arrow only where it opens something.
+    const who = n ? `<b class="s${((n - 1) % 6) + 1}">${n}</b><span>${t("Speaker {n}", { n })}</span>` : "";
     const chip = !n ? "" : isPersoJob() && !nightingale
       ? `<button type="button" class="spk-chip" data-speaker="${l.line}"
          title="${t("Speaker {n}. Perso can give this line a new voice.", { n })}"
-         aria-label="${t("Speaker {n}. Give this line a new voice", { n })}"><b>${speakerLetter(n)}</b></button>`
-      : `<span class="spk-chip" title="${t("Speaker {n}", { n })}" aria-label="${t("Speaker {n}", { n })}"><b>${speakerLetter(n)}</b></span>`;
+         aria-label="${t("Speaker {n}. Give this line a new voice", { n })}">${who}${CHEVRON_ICON}</button>`
+      : `<span class="spk-chip" title="${t("Speaker {n}", { n })}" aria-label="${t("Speaker {n}", { n })}">${who}</span>`;
     // "1.9 / 2.5s · +0.6s": the time the line has, how long its voice runs
     // (in bold) and the difference, behind a dot in the verdict's colour --
-    // red over time (or cut off by that much), orange much shorter. A line
+    // red over time (or cut off by that much) and red much shorter. A line
     // that fits has a green tick instead and says nothing past its numbers
     // (owner, 2026-10-20 and 2026-10-22).
     const verdict = lineVerdict(l, clippedMap);
@@ -251,7 +274,7 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
       ? `<button class="sc-undo" data-undo="${l.line}" type="button"
          title="${t("Revert to the original translation")}" aria-label="${t("Revert to the original translation")}">${UNDO_ICON}</button>` : "<span></span>";
     // A Perso project has no voice button on its lines: revert takes its place
-    // at the row's end, and Remake voices in the pane's head does them all.
+    // at the row's end, and Apply changes in the pane's head does them all.
     const wave = `<button class="sc-wave${stale ? " stale" : fresh ? " fresh" : ""}${off}" data-voice="${l.line}"
         type="button"${offAttr} title="${untr ? WRITE_FIRST : stale ? t("The words changed - press to make this line's voice again") : fresh ? t("New voice - press to make it once more") : t("Make this line's voice again")}">${WAVE_ICON}</button>`;
     // Perso put its own words in place of the user's when it made the voice
@@ -261,15 +284,16 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
       ? ` data-note="${t("Perso reworded this line.")}" title="${t("You wrote: {words}", { words: escapeHtml(l.reworded) })}"` : "";
     const tick = picked.has(l.line);
     return `<div class="sc-row${tick ? " sc-picked" : ""}${l.line === selectedLine ? " sc-sel" : ""}" data-line="${l.line}" data-start="${l.start}" data-end="${l.end}">
-    <label class="sc-n"><input class="sc-pick" type="checkbox" data-pick="${l.line}"${tick ? " checked" : ""}
+    <div class="sc-who"><label class="sc-n"><input class="sc-pick" type="checkbox" data-pick="${l.line}" data-press="line_pick"${tick ? " checked" : ""}
       aria-label="${t("Choose line {n}", { n: l.line })}"><span>${l.line}</span></label>
-    <div>${chip}</div>
+    ${chip}
     <div class="sc-time"><span class="sc-t-a">${escapeHtml(fmtClockTenths(l.start))}</span><span
-      class="sc-t-b"> – ${escapeHtml(fmtClockTenths(l.end))}</span></div>
+      class="sc-t-b"> – ${escapeHtml(fmtClockTenths(l.end))}</span></div></div>
     <div class="sc-src">${escapeHtml(l.source || "")}</div>
+    <span class="sc-arrow" aria-hidden="true">${ARROW_ICON}</span>
     <button class="sc-listen${off}" data-play="${l.line}" type="button"${offAttr}
       title="${untr ? WRITE_FIRST : t("Play this line in the video")}">${PLAY_ICON}</button>
-    <div class="sc-dst" contenteditable="plaintext-only" spellcheck="false"
+    <div class="sc-dst" contenteditable="plaintext-only" spellcheck="false" data-press="line_text"
       data-line="${l.line}"${untr ? ` data-empty="${t("Not translated")}"` : ""}${stale && !untr ? ` data-note="${t("Words changed")}"` : mute ? ` data-note="${t("No sound")}"` : reworded}>${escapeHtml(l.text)}</div>
     <div class="sc-tools"><span class="sc-len${verdictClass}">${lengthCell}</span>${viaPerso() ? `<span></span>${undo}` : `${undo}${wave}`}</div>
   </div>`;
@@ -286,6 +310,8 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
   // mouseup comes before click, and only blur ever reads this, so clearing it
   // here covers the press that slid off the button and never became a click.
   document.addEventListener("mouseup", () => { revertPressedLine = null; });
+  // The More menu (the pane head's two app-only buttons) shuts on a press anywhere else.
+  document.addEventListener("click", (e) => { if (!e.target.closest("#scriptActs")) $("scriptActs").open = false; });
 
   // A press on a line's time, its words, its length or an empty part of its
   // row marks the line and puts the video at its start, still (owner,
@@ -316,11 +342,17 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
       // one's button is its own.
       $("retranslateBtn").disabled = false;
       nightingale = null;
+      scriptSaving("", $("applyStatus"));
     }
     scriptJobId = jobId;
-    const data = await fetch(`/api/dub/jobs/${jobId}/script`)
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
+    const res = await fetch(`/api/dub/jobs/${jobId}/script`).catch(() => null);
+    const body = res ? await res.json().catch(() => null) : null;
+    const data = res && res.ok ? body : null;
+    // Why the engine could not hand the script over (Perso not reached, no
+    // workspace picked): its own sentence, shown in place of "no script". A
+    // Perso dubbing whose script only failed to load used to say it had none
+    // (owner, 2026-12-03).
+    const why = res && !res.ok && res.status !== 404 ? String((body && body.detail) || "") : "";
     // Another job was opened while this one's script was on its way: a slow
     // answer (a Perso job's took seconds) emptied the table and the timeline
     // of the job on screen (Windows, 2026-09-29).
@@ -334,36 +366,37 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     const count = $("scriptCount");
     if (count) count.textContent = data && data.lines && data.lines.length
       ? t("{n} lines", { n: data.lines.length }) : "";
-    // Beside it, in grey: what translated these lines ("Translation ChatGPT
-    // (gpt-5.6-luna)"), in sight of Translate again.
-    const by = $("scriptModel");
-    if (by) {
-      const open = getJob();
-      const label = data && data.lines && data.lines.length && open && open.id === jobId ? translatorLabel(open) : "";
-      by.textContent = label ? `${t("Translation")} ${label}` : "";
-      by.title = by.textContent;
-    }
     if (!data || !data.lines || !data.lines.length) {
-      const perso = isPersoJob();
-      box.innerHTML = `<div class="script-empty">${perso
-        ? t("Perso dubbing arrives as a finished video, so this project has no script.")
-        : t("No script was recorded for this project.")}</div>`;
+      box.innerHTML = `<div class="script-empty">${escapeHtml(why) || t("No script was recorded for this project.")}</div>`;
+      if (why) {
+        const again = document.createElement("button");
+        again.type = "button";
+        again.className = "keys-link";
+        again.setAttribute("data-press", "script_try_again");
+        again.textContent = t("Try again");
+        again.addEventListener("click", () => renderScript(jobId));
+        box.querySelectorAll(".script-empty").forEach((el) => el.append(" ", again));
+      }
       renderTimeline([], 0);
       wirePicks(box, 0, false);
       return;
     }
 
     // English words ("Original", "Translated"), said in the page's language where drawn.
-    const { source: sourceName, target: targetName } = scriptLangNames();
+    const { source: sourceName, target: targetName, sourceFlag, targetFlag } = scriptLangNames();
+    const job = getJob();
+    const flag = (f) => (f ? `<span class="sc-flag" aria-hidden="true">${f}</span>` : "");
+    // What translated these lines ("ChatGPT (gpt-5.6-luna)"), a chip after the
+    // translation's language as Perso's model is; only the job on screen knows.
+    const model = job && job.id === jobId ? translatorLabel(job) : "";
     const speakers = numberSpeakers(data.lines);
     // The lines the assembly step had to cut short, keyed by line number (a
     // finished job before this version carries no `clipped` at all -- absent
     // means unknown, not "nothing was cut", so job/result stay optional).
-    const job = getJob();
     // The script's own list wins: a remade line changed it after the job
-    // record was written. A cut under MIN_CUT is no cut, here or above.
+    // record was written. A cut under MISFIT is no cut, here or above.
     const clipped = (data.clipped
-      || (job && job.id === jobId && job.result && job.result.clipped) || []).filter((c) => c.cut_s >= MIN_CUT);
+      || (job && job.id === jobId && job.result && job.result.clipped) || []).filter((c) => c.cut_s >= MISFIT);
     const clippedMap = new Map(clipped.map((c) => [c.line, c.cut_s]));
     unfit = data.lines.filter((l) => lineVerdict(l, clippedMap).kind === "over").map((l) => l.line);
     voicedJob = !isPersoJob() && data.lines.some((l) => l.audio_sec != null);
@@ -371,9 +404,8 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     // the column it had inline rather than stepping in with this file.
     box.innerHTML = `
     <div class="sc-row head">
-      <label class="sc-h-n"><input class="sc-pick" type="checkbox" data-pick="all" aria-label="${t("Choose every line")}">#</label><div class="sc-h-spk">${t("Who")}</div><div class="sc-h-t">${t("Time")}</div><div class="sc-h-src">${escapeHtml(t(sourceName))}</div>
-      <div class="sc-h-dst">${escapeHtml(t(targetName))}</div>
-      <div class="sc-tools"><span><span class="sc-h-len">${t("Original / Translated (s)")}</span><span class="sc-h-len-narrow">${t("Length")}</span></span><span></span>${viaPerso() ? "<span></span>" : `<span class="sc-h-voice">${t("Voice")}</span>`}</div>
+      <label class="sc-h-n"><input class="sc-pick" type="checkbox" data-pick="all" data-press="line_pick_all" aria-label="${t("Choose every line")}"></label><div class="sc-h-src">${flag(sourceFlag)}${escapeHtml(t(sourceName))}</div>
+      <div class="sc-h-dst">${flag(targetFlag)}${escapeHtml(t(targetName))}${model ? `<em class="sc-h-model" title="${escapeHtml(model)}">${escapeHtml(model)}</em>` : ""}</div><span class="sc-h-len">${t("Original / Translated (s)")}</span>
     </div>
     ${data.lines.map((l) => scriptRow(l, speakers, clippedMap)).join("")}`;
     // The timeline draws the same lines, under the table, to the video's real
@@ -399,7 +431,41 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
       note.textContent = t("This Perso dubbing is read-only.") + " ";
       // NIGHTINGALE: Perso cannot remake one of its lines, and fetching it for
       // editing ended in Perso's HTTP 500 every time (Windows, 2026-10-06).
-      if (nightingale) {
+      // A free-plan workspace: Perso hands over neither the parts nor the
+      // video, so it is said first, with no button to try (owner, 2026-11-09).
+      if (data.voice) {
+        // A voice made from text (app/voice_maker.py): moved here, worded on its own page.
+        note.textContent = t("Drag a line on the timeline to move it. Its words are changed in Text to Speech.") + " ";
+        const open = document.createElement("button");
+        open.type = "button"; open.className = "keys-link"; open.dataset.press = "voice_open_maker";
+        open.textContent = t("Open Text to Speech");
+        open.addEventListener("click", () => openVoiceMaker(jobId));
+        // Every line's speed, pressed beside the video. One line's is its block's end, or Voice maker.
+        const speeds = document.createElement("div");
+        speeds.className = "sc-voice-speeds";
+        const word = document.createElement("span");
+        word.textContent = t("Speed of every line");
+        speeds.append(word);
+        for (const s of VOICE_SPEEDS) {
+          const b = document.createElement("button");
+          b.type = "button"; b.dataset.press = `voice_speed_every_${s}`; b.textContent = `${s}×`;
+          if (data.lines.every((l) => (l.speed || 1) === s)) b.className = "on";
+          b.addEventListener("click", () => {
+            // The takes are paced and the video written again, seconds: the blocks are greyed meanwhile (app.mjs setVoiceSpeed).
+            for (const other of speeds.children) other.disabled = true;
+            setVoiceSpeed(s);
+          });
+          speeds.append(b);
+        }
+        bar.append(note, open, speeds);
+      } else if (data.saved_copy) {
+        // Perso was not reached: the copy kept on this computer, and why.
+        note.textContent = data.saved_copy;
+        bar.append(note);
+      } else if (data.free_plan) {
+        note.textContent = t("A free plan cannot edit this dubbing, and it cannot be downloaded.");
+        bar.append(note);
+      } else if (nightingale) {
         note.textContent = t("Nightingale dubbings cannot be edited line by line.");
         bar.append(note);
       } else {
@@ -473,6 +539,7 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "keys-link";
+    btn.setAttribute("data-press", "make_editable");
     btn.textContent = t("Make it editable");
     btn.addEventListener("click", async () => {
       btn.disabled = true;
@@ -501,6 +568,7 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
   function clippedNotice(box, cut) {
     const bar = document.createElement("div");
     bar.className = "sc-clipped";
+    bar.dataset.press = "script_clipped";
     bar.style.gridColumn = "1 / -1";
     bar.tabIndex = 0;
     const n = cut.length;
@@ -531,13 +599,13 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
   // Lines whose words were rewritten and not voiced since: the ones Remake
   // voices does. Except on a NIGHTINGALE dub (whose new words ride along with
   // All at once), Perso does not know those words yet, so All at once would
-  // throw them away: Remake voices sends them first.
+  // throw them away: Apply changes sends them first.
   function unvoiced(lines) {
     return lines.filter((l) => l.voice_stale && (l.text || "").trim()).map((l) => l.line);
   }
 
   // The pane head's three buttons and the strip under them, for the script
-  // just drawn: Remake voices counts the changed lines and rests at none, All
+  // just drawn: Apply changes counts the changed lines and rests at none, All
   // at once is a Perso project's alone.
   function paintActs(jobId) {
     const waiting = unvoiced(shown);
@@ -548,18 +616,16 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     remake.title = n
       ? t("Makes new voices for the lines whose words changed and puts them in the video. The other lines stay as they are.")
       : t("You can press it after you change a line's words or translate again.");
-    remake.classList.remove(n ? "btn-outline" : "btn-primary");
-    remake.classList.add(n ? "btn-primary" : "btn-outline");
     $("remakeVoicesCount").textContent = n ? ` (${n})` : "";
     const all = $("allAtOnceBtn");
     all.disabled = !perso || !!persoEdit.working;
     all.title = perso ? t("Perso makes the translation and voice of every line again.")
-      : t("Only for projects dubbed with the Perso API.");
+      : t("Only for projects dubbed with High quality (credits).");
     const strip = $("scriptChanged");
     strip.hidden = !n;
     strip.innerHTML = !n ? "" : `<b>${n === 1 ? t("1 line changed.") : t("{n} lines changed.", { n })}</b> ${perso
-      ? t("Remake voices when you are done.")
-      : n === 1 ? t("Press Remake voices to hear it in the video.") : t("Press Remake voices to hear them in the video.")}`;
+      ? t("Apply changes when you are done.")
+      : n === 1 ? t("Press Apply changes to hear it in the video.") : t("Press Apply changes to hear them in the video.")}`;
     if (!perso) return;
     if (persoEdit.working === "proofread") watchAll(jobId);
     else if (persoEdit.unfetched) scriptSaving(persoEdit.reason);
@@ -567,23 +633,23 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     else if (persoEdit.available) askAhead(jobId, waiting);
   }
 
-  // Remake voices: every changed line's voice, in one press. On this computer
+  // Apply changes: every changed line's voice, in one press. On this computer
   // the app speaks them and rebuilds the video once; on a Perso project each
-  // goes to Perso in turn, which is also what sends Perso the new words --
-  // pressed twice there, it may spend credits. Perso names no price for a
-  // line's voice, so none is said.
+  // goes to Perso in turn, which is also what sends Perso the new words.
+  // One press there too and no word of credits before it: Perso takes none
+  // for a line's voice (owner, 2026-11-19 and 2026-12-01), and any it did
+  // take are said when it is done. What the press says is said under the
+  // button, not at the foot of the script pane across the window (owner,
+  // 2026-12-01).
   async function remakeVoices(jobId) {
     const waiting = unvoiced(shown);
     if (!jobId || left(jobId) || !waiting.length) return;
     const perso = viaPerso();
     const n = waiting.length;
+    const status = $("applyStatus");
+    const say = (text) => scriptSaving(text, status);
     if (perso && nightingale) {
-      scriptSaving(t("This Perso voice remakes every line together. Use All at once."));
-      return;
-    }
-    if (perso && !pressedTwice(`voices:${jobId}`)) {
-      scriptSaving(n === 1 ? t("Perso makes a new voice for 1 line. It may use credits. Press again to go ahead.")
-        : t("Perso makes new voices for {n} lines. It may use credits. Press again to go ahead.", { n }));
+      say(t("This Perso voice remakes every line together. Use All at once."));
       return;
     }
     const btn = $("remakeVoicesBtn");
@@ -593,35 +659,39 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     try {
       if (perso) {
         for (const line of waiting) {
-          scriptSaving(t("Remaking line {line} ({i} of {total})…", { line, i: made + 1, total: waiting.length }));
+          say(t("Remaking line {line} ({i} of {total})…", { line, i: made + 1, total: waiting.length }));
           const r = await fetch(`/api/dub/jobs/${jobId}/perso/script/${line}/voice`, {
             ...CONFIRMED, body: JSON.stringify({ confirm: true, changed_only: true }) });
           const data = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(data.detail || t("Could not remake line {line}.", { line }));
+          if (!r.ok) throw refused(r, data.detail, t("Could not remake line {line}.", { line }));
           freshLines.add(`${jobId}:${line}`);
           credits += data.credits || 0;
           made += 1;
         }
       } else {
-        scriptSaving(n === 1 ? t("Remaking 1 line…") : t("Remaking {n} lines…", { n }));
+        say(n === 1 ? t("Remaking 1 line…") : t("Remaking {n} lines…", { n }));
         const r = await fetch(`/api/dub/jobs/${jobId}/voices/stale`, { method: "POST" });
         const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data.detail || t("Could not remake the voices."));
+        if (!r.ok) throw refused(r, data.detail, t("Could not remake the voices."));
         (data.remade || []).forEach((line) => freshLines.add(`${jobId}:${line}`));
         made = waiting.length;
       }
+      remade(jobId, "voice", n, "done", { credits });
       if (left(jobId)) return;
-      scriptSaving(credits
+      // Fractions add with binary noise (0.48 + 0.48 + 0.36): show 2 decimals, a whole sum with none.
+      credits = Math.round(credits * 100) / 100;
+      say(credits
         ? (n === 1 ? t("1 line remade. {credits} credits used.", { credits }) : t("{n} lines remade. {credits} credits used.", { n, credits }))
         : (n === 1 ? t("1 line remade") : t("{n} lines remade", { n })));
       await refreshAfterVoices(jobId);
-      clearSoon(2000);
+      clearSoon(2000, status);
     } catch (e) {
+      remade(jobId, "voice", n, "failed", { reason: reasonOf(e), credits });
       if (left(jobId)) return;
       // The lines Perso did voice before it stopped are drawn as made.
       if (made) await refreshAfterVoices(jobId);
       else btn.disabled = false;
-      scriptSaving(errorText(e));
+      say(errorText(e));
     }
   }
 
@@ -689,8 +759,8 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
           // Rewritten lines Perso has not voiced: it would refuse (or lose
           // them), so the press says what to do first.
           if (waiting.length && !live.nightingale) {
-            scriptSaving(waiting.length === 1 ? t("1 line changed. Remake voices first.")
-              : t("{n} lines changed. Remake voices first.", { n: waiting.length }));
+            scriptSaving(waiting.length === 1 ? t("1 line changed. Apply changes first.")
+              : t("{n} lines changed. Apply changes first.", { n: waiting.length }));
             btn.disabled = false;
             return;
           }
@@ -713,6 +783,8 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
         const r = await fetch(`/api/dub/jobs/${jobId}/perso/proofread`, CONFIRMED);
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.detail || t("Could not start it."));
+        // A paid press that left no record (2026-12-08); its end is watchAll's.
+        record("tool_started", { tool: "proofread", from: "dub" });
       }
       await watchAll(jobId);
     } catch (e) {
@@ -738,6 +810,9 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
         if (scriptJobId !== jobId || mine !== watch) return;
         const live = await persoLive(jobId);
         if (live.working) continue;
+        // Its end, whoever started it (this button, the Dub Agent, a Claude outside), with what it took.
+        record("tool_finished", { tool: "proofread", outcome: live.error ? "failed" : "done",
+          ...(Number.isFinite(live.spent) ? { credits: Math.round(live.spent) } : {}) });
         if (live.error) throw new Error(live.error);
         break;
       }
@@ -765,14 +840,14 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     btn.title = `${t("Translates again with the same translator, so each line fits the time it has. The voices stay as they are.")} ${
       n === 1 ? t("Only the selected line is translated again.")
         : n ? t("Only the {n} selected lines are translated again.", { n })
-        : unfit.length ? t("With no line selected, only the lines whose length does not fit (marked red) are translated again.")
-        : t("No line's length is off (marked red). Select the lines you want translated again.")}`;
+        : unfit.length ? t("With no line selected, only the lines that run over their time are translated again.")
+        : t("No line runs over its time. Select the lines you want translated again.")}`;
     const all = $("scriptBox").querySelector('[data-pick="all"]');
     if (all) all.checked = n > 0 && n === lineCount;
   }
   function wirePicks(box, count, editable) {
     lineCount = count;
-    $("scriptActs").hidden = !editable;
+    $("scriptActs").hidden = $("videoApply").hidden = !editable;
     if (!editable) $("scriptChanged").hidden = true;
     box.querySelectorAll(".sc-pick").forEach((b) => { b.hidden = !editable; });
     if (!editable) { picked.clear(); $("scriptPickCount").textContent = ""; return; }
@@ -815,6 +890,7 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     const job = getJob();
     const by = withTranslator(viaPerso() ? "perso" : (translator || (job && job.id === jobId && job.translator)));
     const many = lines ? lines.length : 0;
+    const askedFor = lines ? many : shown.length;
     scriptSaving(by
       ? (!lines ? t("Translating all lines {with}…", { with: by }) : many === 1 ? t("Translating 1 line {with}…", { with: by })
         : t("Translating {n} lines {with}…", { n: many, with: by }))
@@ -844,17 +920,19 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
         needModels(data.detail, () => retranslate(jobId, lines, translator, true));
         return;
       }
-      if (!r.ok) throw new Error(data.detail || t("Could not translate those lines again."));
+      if (!r.ok) throw refused(r, data.detail, t("Could not translate those lines again."));
       const changed = data.changed || [];
+      remade(jobId, "translate", askedFor, "done", { translator });
       changed.forEach((c) => translated.add(`${jobId}:${c.line}`));
       picked.clear();
       scriptSaving(!changed.length ? t("Same words. Nothing changed.")
-        : changed.length === 1 ? t("1 line translated again. Press Remake voices to hear it.")
-        : t("{n} lines translated again. Press Remake voices to hear them.", { n: changed.length }));
+        : changed.length === 1 ? t("1 line translated again. Press Apply changes to hear it.")
+        : t("{n} lines translated again. Press Apply changes to hear them.", { n: changed.length }));
       forgetLive(jobId);
       await renderScript(jobId);
       clearSoon(4000);
     } catch (e) {
+      remade(jobId, "translate", askedFor, "failed", { reason: reasonOf(e), translator });
       if (!left(jobId)) scriptSaving(errorText(e));
     } finally {
       if (retranslating === jobId) retranslating = null;
@@ -862,17 +940,15 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     }
   }
 
-  function scriptSaving(text) {
-    const el = $("scriptSaving");
+  function scriptSaving(text, el = $("scriptSaving")) {
     if (el) el.textContent = text || "";
   }
   // A done message goes after a while -- but only if it is still the one
   // showing: a later press's "Translating…" stays while it works (sweep
   // D7, 2026-10-24: a "Saved" from just before wiped it).
-  function clearSoon(ms) {
-    const el = $("scriptSaving");
+  function clearSoon(ms, el = $("scriptSaving")) {
     const was = el ? el.textContent : "";
-    setTimeout(() => { if (el && el.textContent === was) scriptSaving(""); }, ms);
+    setTimeout(() => { if (el && el.textContent === was) scriptSaving("", el); }, ms);
   }
 
   async function saveLine(jobId, line, text) {
@@ -924,13 +1000,15 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     try {
       const r = await fetch(`/api/dub/jobs/${jobId}/script/${line}/voice`, { method: "POST" });
       const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw refused(r, data.detail, t("Could not remake that line."));
+      remade(jobId, "voice", 1, "done");
       if (left(jobId)) return;
-      if (!r.ok) throw new Error(data.detail || t("Could not remake that line."));
       scriptSaving(t("Line {line} done", { line }));
       freshLines.add(`${jobId}:${line}`);
       await refreshAfterVoices(jobId);
       clearSoon(2000);
     } catch (e) {
+      remade(jobId, "voice", 1, "failed", { reason: reasonOf(e) });
       if (!left(jobId)) scriptSaving(errorText(e));
       btn.disabled = false;
     }
@@ -984,6 +1062,7 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
   function reset() {
     $("scriptBox").innerHTML = "";
     scriptSaving("");
+    scriptSaving("", $("applyStatus"));
     scriptJobId = null;
     persoEdit = null;
     nightingale = null;
@@ -992,8 +1071,7 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     picked.clear();
     $("scriptPickCount").textContent = "";
     if ($("scriptCount")) $("scriptCount").textContent = "";
-    if ($("scriptModel")) $("scriptModel").textContent = "";
-    $("scriptActs").hidden = true;
+    $("scriptActs").hidden = $("videoApply").hidden = true;
     $("scriptChanged").hidden = true;
   }
 

@@ -111,14 +111,26 @@ def _transcribe_with(model, audio_path, language, word_timestamps, allow_split=T
     segments, info = model.transcribe(
         audio_path, language=language, word_timestamps=word_timestamps,
     )
-    cues = _cues_from(segments, word_timestamps)
+    try:
+        cues = _cues_from(segments, word_timestamps)
+    except IndexError:
+        if not word_timestamps:
+            raise
+        # faster-whisper's word alignment dies on a last window a few frames
+        # long (find_alignment, a 30.016 s clip on Mac and Windows, 2026-12-19):
+        # the lines again without word times, which they can do without.
+        segments, info = model.transcribe(audio_path, language=language, word_timestamps=False)
+        cues = _cues_from(segments, False)
 
     if allow_split and needs_split(cues) and info.language in SENTENCE_PROMPTS:
         segments, info = model.transcribe(
             audio_path, language=info.language, word_timestamps=True,
             initial_prompt=SENTENCE_PROMPTS[info.language],
         )
-        split = split_by_sentence([w for s in segments for w in (s.words or [])])
+        try:
+            split = split_by_sentence([w for s in segments for w in (s.words or [])])
+        except IndexError:   # the same alignment failure: the one line stays one
+            split = []
         if len(split) > 1:
             cues = split
     return cues, info.language

@@ -112,83 +112,10 @@ test("the update check names its feed, and the download the release file's full 
   // No tag in the info: the release's own naming, v<version>.
   assert.equal(updateFileUrl(github, { ...info, tag: undefined }),
     "https://github.com/stronghamjji/PersoDub/releases/download/v0.8.6/PersoDub-0.8.6-arm64-mac.zip");
+  // A test feed (PERSODUB_UPDATE_URL), with or without its last slash.
   const local = { provider: "generic", url: "http://127.0.0.1:8099" };
   assert.equal(feedText(local), "http://127.0.0.1:8099 (provider generic)");
   assert.equal(updateFileUrl(local, info), "http://127.0.0.1:8099/PersoDub-0.8.6-arm64-mac.zip");
-});
-
-// The update window shows the new version's own list of changes in the app's
-// language, read from its app/whats_new.json at the release tag: the GitHub
-// release's description stays English only (owner, 2026-10-21).
-import { whatsNewUrl, readWhatsNew } from "./updater.js";
-
-const NOTES_URL = "https://raw.githubusercontent.com/stronghamjji/PersoDub/v0.8.7/app/whats_new.json";
-// shell.log as a list, each line with its level.
-const shellLines = () => {
-  const lines = [];
-  return { lines, log: (line, level = "INFO") => lines.push(`${level} ${line}`) };
-};
-
-test("the list is the new version's own whats_new.json, at its release tag in the repository", () => {
-  const github = { provider: "github", owner: "stronghamjji", repo: "PersoDub" };
-  assert.equal(whatsNewUrl(github, { version: "0.8.7", tag: "v0.8.7" }), NOTES_URL);
-  assert.equal(whatsNewUrl(github, { version: "0.8.7" }), NOTES_URL, "no tag in the info: v<version>");
-  assert.equal(whatsNewUrl({ provider: "generic", url: "http://127.0.0.1:8099" }, { version: "0.8.7" }), null,
-    "a test feed has no repository to read it from");
-});
-
-test("the list is read with a time limit, both languages kept for the page to pick from, each step in shell.log", async () => {
-  const { lines, log } = shellLines();
-  const asked = [];
-  const body = JSON.stringify({ notes: ["Faster dubbing.", "", 7], notes_ko: ["더빙이 빨라졌어요."] });
-  const fetch = async (url, init) => {
-    asked.push([url, init.signal instanceof AbortSignal]);
-    return { ok: true, status: 200, text: async () => body };
-  };
-  assert.deepEqual(await readWhatsNew(NOTES_URL, { fetch, log }),
-    { notes: ["Faster dubbing."], notes_ko: ["더빙이 빨라졌어요."] });
-  assert.deepEqual(asked, [[NOTES_URL, true]]);
-  assert.equal(lines[0], `INFO DOWNLOAD START update notes from ${NOTES_URL}`);
-  assert.equal(lines[1], `INFO CONNECTED update notes: HTTP 200 from ${NOTES_URL}`);
-  assert.match(lines[2], /^INFO DOWNLOAD DONE update notes: \d+ B in \d+\.\ds, 1 English and 1 Korean lines$/);
-});
-
-test("a list that cannot be read is none, and the window keeps the release's own notes", async () => {
-  const { lines, log } = shellLines();
-  // No answer: the limit ends the wait (five seconds in the app, a moment here).
-  // The wait is held open by a timer of its own: AbortSignal.timeout's keeps
-  // nothing alive, and with nothing else to do Node 22's test run ended
-  // before it fired (CI, 2026-10-26).
-  const silent = (url, { signal }) => new Promise((ok, no) => {
-    const held = setTimeout(() => {}, 1000);
-    signal.addEventListener("abort", () => { clearTimeout(held); no(signal.reason); });
-  });
-  assert.equal(await readWhatsNew(NOTES_URL, { fetch: silent, log, timeoutMs: 20 }), null);
-  const answers = [
-    async () => ({ ok: false, status: 404, text: async () => "404: Not Found" }),    // no such file at that tag
-    async () => { throw new Error("net::ERR_INTERNET_DISCONNECTED"); },
-    async () => ({ ok: true, status: 200, text: async () => "<html>" }),            // not the file
-    async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ notes: [], notes_ko: [" "] }) }),
-  ];
-  for (const fetch of answers) assert.equal(await readWhatsNew(NOTES_URL, { fetch, log }), null);
-  const failed = lines.filter((l) => l.startsWith(`WARNING DOWNLOAD FAILED update notes from ${NOTES_URL} after `));
-  assert.equal(failed.length, 5);
-  assert.match(failed[0], /timeout/);
-  assert.match(failed[1], /: HTTP 404; the update window shows the release's own notes$/);
-  assert.match(failed[2], /net::ERR_INTERNET_DISCONNECTED/);
-  assert.match(failed[4], /the file has no lines/);
-});
-
-test("the list rides along with the update, and an update already on disk stays ready when the list comes", () => {
-  const whatsNew = { notes: ["Faster dubbing."], notes_ko: ["더빙이 빨라졌어요."] };
-  const found = nextUpdateState(null, "update-available", { version: "0.8.7", whatsNew });
-  assert.deepEqual(found, { version: "0.8.7", phase: "downloading", pct: 0, whatsNew });
-  assert.equal(nextUpdateState(found, "update-downloaded", { version: "0.8.7" }).whatsNew, whatsNew);
-  // The update is announced once its list is read, which a download already
-  // on disk can beat: what that said stands.
-  const ready = nextUpdateState(null, "update-downloaded", { version: "0.8.7" });
-  assert.deepEqual(nextUpdateState(ready, "update-available", { version: "0.8.7", whatsNew }),
-    { version: "0.8.7", phase: "ready", pct: 100, whatsNew });
 });
 
 test("a downloaded update waits for Restart to update on every platform, quitting does not install it", () => {
@@ -232,7 +159,7 @@ test("a prerelease build (1.0.0-rc.1) still looks for stable releases: prereleas
   const webRequest = { onResponseStarted() {}, onBeforeRedirect() {}, onErrorOccurred() {} };
   const modules = {
     "electron-updater": { default: { autoUpdater } },
-    electron: { session: { fromPartition: () => ({ webRequest }) }, net: {} },
+    electron: { session: { fromPartition: () => ({ webRequest }) } },
   };
   const lines = [];
   const updater = createUpdater({
@@ -242,4 +169,32 @@ test("a prerelease build (1.0.0-rc.1) still looks for stable releases: prereleas
   await updater.startUpdater({ isDestroyed: () => false, webContents: { send() {} } }, kitDir);
   assert.deepEqual(seen, { atFeed: false, atCheck: false }, lines.join("\n"));
   assert.equal(autoUpdater.allowPrerelease, false);
+});
+
+// The update window's notes in one language (owner, 2026-12-04): the new
+// version's app/whats_new.json at its release tag, or a copy beside a test
+// feed, and only what a window may show comes out of that file.
+test("an update's notes file is the version's whats_new.json at its tag, and only its lists of lines are kept", async () => {
+  const { releaseNotesUrl, notesByLanguage, nextUpdateState } = await import("./updater.js");
+  const github = { provider: "github", owner: "stronghamjji", repo: "PersoDub" };
+  const atTag = "https://raw.githubusercontent.com/stronghamjji/PersoDub/v0.8.7/app/whats_new.json";
+  assert.equal(releaseNotesUrl(github, "0.8.7"), atTag, "no tag in the info: v<version>");
+  assert.equal(releaseNotesUrl(github, "0.8.7", "v0.8.7"), atTag);
+  assert.equal(releaseNotesUrl({ url: "https://example.com/app/desktop/" }, "1.3.0"), "https://example.com/app/desktop/release-notes-1.3.0.json");
+  assert.equal(releaseNotesUrl({ url: "https://example.com/app/desktop" }, "1.3.0"), "https://example.com/app/desktop/release-notes-1.3.0.json");
+  assert.deepEqual(notesByLanguage({ version: "1.3.0", notes: ["One.", " ", 7, "Two."], notes_ko: ["하나."], "notes_es-MX": ["Uno."],
+                                     notes_x: "not a list", other: ["no"], notes_pt: [] }),
+    { notes: ["One.", "Two."], notes_ko: ["하나."], "notes_es-MX": ["Uno."] });
+  assert.equal(notesByLanguage({ version: "1.3.0" }), null);
+  assert.equal(notesByLanguage("<html>not found</html>"), null);
+  assert.equal(notesByLanguage({ notes: Array(50).fill("x".repeat(900)) }).notes.length, 20);
+  assert.equal(notesByLanguage({ notes: ["x".repeat(900)] }).notes[0].length, 500);
+  // Folded into the state only for the version it was read for.
+  const found = nextUpdateState(null, "update-available", { version: "1.3.0", releaseNotes: "English\n한국어" });
+  const withNotes = nextUpdateState(found, "release-notes", { version: "1.3.0", notes: { notes: ["One."] } });
+  assert.deepEqual(withNotes.notesByLanguage, { notes: ["One."] });
+  assert.equal(nextUpdateState(found, "release-notes", { version: "1.2.9", notes: { notes: ["Old."] } }), found);
+  assert.equal(nextUpdateState(null, "release-notes", { version: "1.3.0", notes: { notes: ["One."] } }), null);
+  // The download finishing keeps them.
+  assert.deepEqual(nextUpdateState(withNotes, "update-downloaded", { version: "1.3.0" }).notesByLanguage, { notes: ["One."] });
 });

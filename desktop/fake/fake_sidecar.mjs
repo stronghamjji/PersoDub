@@ -1,6 +1,7 @@
 // Fake Qwen3-TTS sidecar for tests: /health -> {"status": str, "model_loaded": bool}
 // usage: node fake_sidecar.mjs <port> [--never-ready] [--no-model] [--loading=<ms>] [--die] [--die-out-of-memory]
 import { createServer } from "node:http";
+import { homedir } from "node:os";
 
 const port = Number(process.argv[2]);
 const neverReady = process.argv.includes("--never-ready");
@@ -13,9 +14,13 @@ const loadingMs = loadingArg ? Number(loadingArg.split("=")[1]) : 0;
 const started = Date.now();
 
 // Mirrors a sidecar whose start fails (a missing library, no memory): a
-// traceback on stderr, then exit.
-if (process.argv.includes("--die")) {
-  process.stderr.write(`Traceback (most recent call last):\nRuntimeError: fake engine could not load (${process.env.HOME || "home"}/secret)\n`);
+// traceback on stderr, then exit. The home folder as node knows it, not
+// $HOME: a Windows PowerShell has no HOME, and the test is that the path is
+// masked.
+// PERSODUB_FAKE_SIDECAR_DIE does the same for a boot with the fake engines,
+// whose command line the shell fixes (bootFlow.test.mjs).
+if (process.argv.includes("--die") || process.env.PERSODUB_FAKE_SIDECAR_DIE === "1") {
+  process.stderr.write(`Traceback (most recent call last):\nRuntimeError: fake engine could not load (${homedir()}/secret)\n`);
   setTimeout(() => process.exit(3), 100);
 }
 

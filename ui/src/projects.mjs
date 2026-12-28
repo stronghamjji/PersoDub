@@ -15,7 +15,7 @@
 // that a test can call renderQueueCard without leaving a timer running.
 //
 // Everything this file touches is #historyList (drawn only while
-// #historySidebar is open) and the #queueCard box.
+// #historySidebar is open) and the #queueCard box, which stands on Home's own page only.
 import { escapeHtml, fmtLength } from "./format.mjs";
 import { parseProgress } from "./dubApi.mjs";
 import { erasePercent } from "./eraseArea.mjs";
@@ -70,7 +70,7 @@ const SEPARATE_META = { get done() { return t("Separated"); }, get error() { ret
                         get cancelled() { return t("Separate audio"); } };
 export const isSeparate = (job) => job.kind === "separate";
 /** What a running job of this kind is doing, as the queue and the cards say it. */
-export const doingWord = (job) => (isErase(job) ? t("Erasing") : isSeparate(job) ? t("Separating") : t("Dubbing"));
+export const doingWord = (job) => (isErase(job) ? t("Erasing") : isSeparate(job) ? t("Separating") : job.kind === "voice" ? t("Text to Speech") : t("Dubbing"));
 
 // The line under a project's name: which way the dub goes and how long it is.
 // Length is only known for a job the user trimmed -- the record says what was
@@ -82,6 +82,8 @@ export function projectMeta(job, langName) {
   if (isSeparate(job)) return SEPARATE_META[job.status] || t("Separating the audio");
   // A video with the user's own subtitles (a Burn in subtitles project).
   if (job.kind === "captions") return t("Burn in subtitles");
+  // A script spoken in one of a model's voices (ui/src/voiceScreen.mjs).
+  if (job.kind === "voice") return t("Text to Speech");
   const langs = `${langName(job.source_lang) || t("Auto")} → ${langName(job.language_code, job.language) || t("Script")}`;
   const length = job.trim ? fmtLength(job.trim.end - job.trim.start) : "";
   return [langs, length].filter(Boolean).join(" · ");
@@ -160,6 +162,7 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
     waiting.reverse();       // the list is newest first; the line is oldest first
 
     let pct = null;
+    let step = "";      // a dub's "4/6 Making the voices", beside its percent
     if (running.length) {
       try {
         const detail = await (await fetch(`/api/dub/jobs/${running[0].id}`)).json();
@@ -167,8 +170,9 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
         // The two kinds of work count themselves differently: a dub logs the
         // stage it is on, an erase logs a percentage of one long stage.
         // A separation has no percentage of its own to give.
-        pct = isErase(running[0]) ? erasePercent(detail.logs || [])
-          : isSeparate(running[0]) ? null : parseProgress(detail.logs || []).percent;
+        const dub = isErase(running[0]) || isSeparate(running[0]) ? null : parseProgress(detail.logs || []);
+        pct = isErase(running[0]) ? erasePercent(detail.logs || []) : dub ? dub.percent : null;
+        if (dub && dub.stage && dub.label) step = `${dub.stage}/${dub.total} ${dub.label}`;
       } catch { /* the row just says Dubbing... */ }
       if (onRunningPct) onRunningPct(running[0].id, pct);
     }
@@ -181,7 +185,7 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
     const stateText = (job) => {
       const doing = doingWord(job);
       return job.status === "cancelling" ? t("Stopping…")
-        : job.status !== "queued" ? (pct != null ? `${doing} ${pct}%` : `${doing}…`) : t("Waiting");
+        : job.status !== "queued" ? (pct == null ? `${doing}…` : step ? `${step} · ${pct}%` : `${doing} ${pct}%`) : t("Waiting");
     };
     const rows = $("queueRows");
     const lineKey = JSON.stringify(queue.map((job) => [job.id, job.status, shownName(job)]));
@@ -200,9 +204,12 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
       const row = document.createElement("button");
       row.type = "button";
       row.className = "queue-row";
-      row.innerHTML = `<span class="q-name">${escapeHtml(shownName(job))}${
+      row.setAttribute("data-press", "queue_row");
+      // Which way it goes, and whether it costs: a dub on Perso is the paid one.
+      const about = `${projectMeta(job, langName)}${job.kind && job.kind !== "dub" ? "" : ` · ${t(job.dub_mode === "perso" ? "Paid" : "Free")}`}`;
+      row.innerHTML = `<span class="q-name">${escapeHtml(shownName(job))}<small class="q-about">${escapeHtml(about)}</small>${
         live ? `<div class="queue-bar"><i style="width:${pct ?? 0}%"></i></div>` : ""
-      }</span><span class="q-state${live ? " run" : ""}">${stateText(job)}</span>`;
+      }</span><span class="q-state${live ? " run" : ""}">${stateText(job)}</span><span class="q-view">${t("View")}</span>`;
       row.addEventListener("click", () => onOpenJob(job.id));
       const line = document.createElement("div");
       line.className = "queue-line";
@@ -215,6 +222,7 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
         const x = document.createElement("button");
         x.type = "button";
         x.className = "queue-x";
+        x.setAttribute("data-press", "queue_stop");
         // One whole sentence per kind of work, not "Stop " + the word.
         x.title = !live ? t("Take this video out of line")
           : isErase(job) ? t("Stop erasing") : isSeparate(job) ? t("Stop separating") : t("Stop dubbing");
@@ -253,6 +261,7 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
     for (const job of jobs) {
       const row = document.createElement("button");
       row.className = "job-row" + (job.id === getActiveJobId() ? " current" : "");
+      row.setAttribute("data-press", "job_row");
       row.type = "button";
       row.innerHTML = `<span class="job-dot ${JOB_DOT[job.status] || "dot-running"}">${jobMark(job.status)}</span>
       <div class="job-info"><div class="job-name">${isErase(job) ? ERASE_ICON : ""}${escapeHtml(shownName(job))}</div><div class="job-meta">${escapeHtml(projectMeta(job, langName))}</div></div>`;
@@ -260,6 +269,7 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
 
       const del = document.createElement("button");
       del.className = "job-del";
+      del.setAttribute("data-press", "job_delete");
       del.type = "button";
       del.title = t("Delete this project's files");
       del.textContent = t("Delete");

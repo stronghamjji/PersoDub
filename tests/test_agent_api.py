@@ -220,6 +220,17 @@ def test_home_screen_turn_says_no_job_is_open(monkeypatch, tmp_path):
     assert "No job is open" in seen["input_text"]
 
 
+def test_a_draft_turn_names_the_drafts_language(monkeypatch, tmp_path):
+    # A draft is no job yet, so its language picker is the only place the
+    # language is: an estimate went out in English while it said Korean (2026-11-23).
+    seen = _capture(monkeypatch, tmp_path)
+    r = client.post("/api/agent/chat", json={"message": "얼마야?", "agent": "claude",
+                                             "draft_language": "ko"})
+    assert r.status_code == 200
+    assert 'target language set to "ko"' in seen["input_text"]
+    assert seen["input_text"].endswith("얼마야?")
+
+
 def test_claude_still_gets_claudes_command_line(monkeypatch, tmp_path):
     seen = _capture(monkeypatch, tmp_path)
     r = client.post("/api/agent/chat", json={"message": "안녕", "agent": "claude"})
@@ -256,6 +267,24 @@ def test_every_turn_asks_to_carry_on_the_conversation(monkeypatch, tmp_path):
     (tmp_path / "codex-thread").write_text("01a0-main-thread", encoding="utf-8")
     client.post("/api/agent/chat", json={"message": "또", "agent": "codex"})
     assert seen["args"][:3] == ["exec", "resume", "01a0-main-thread"]
+
+
+def test_every_turn_is_numbered_for_the_yes_gate_and_new_chat_clears_its_plans(monkeypatch, tmp_path):
+    # A plan turned down stayed on file into later replies and new
+    # conversations (paid test P-6, 2026-11-29); app/mcp_server.py reads these.
+    _capture(monkeypatch, tmp_path)
+    asked = tmp_path / ".persodub-asked.json"
+    asked.write_text('{"queue_dub": [{"plan": "a", "reply": 1}]}', encoding="utf-8")
+    # The jobs the conversation started, which "that earlier one" may mean (checklist F55): a new one has none.
+    jobs = tmp_path / ".persodub-jobs"
+    jobs.write_text("e1\n", encoding="utf-8")
+    client.post("/api/agent/chat", json={"message": "또", "agent": "claude"})
+    client.post("/api/agent/chat", json={"message": "또", "agent": "claude"})
+    assert (tmp_path / ".persodub-reply").read_text(encoding="utf-8") == "2"
+    assert asked.exists() and jobs.exists()
+    client.post("/api/agent/chat", json={"message": "새로", "agent": "claude", "resume": False})
+    assert (tmp_path / ".persodub-reply").read_text(encoding="utf-8") == "3"
+    assert not asked.exists() and not jobs.exists()
 
 
 # --- which account each assistant is signed in with -------------------------
@@ -547,6 +576,23 @@ def test_the_pages_job_id_reaches_the_log_as_id_characters_only(monkeypatch, tmp
     assert start.endswith("job abc?2026-10-28?FAKE?LINE") and "\n" not in start
 
 
+def test_each_tool_call_logs_its_name_and_nothing_it_was_given(monkeypatch, tmp_path, caplog):
+    # Which tools a turn used was in no log (F-2, 2026-11-29).
+    def fake_run(binary, args, translate, **kw):
+        yield {"kind": "progress", "tool": "transport", "label": "Reconnecting…"}
+        yield {"kind": "progress", "tool": "erase_subtitles", "label": "/Users/me/secret.mp4"}
+        yield {"kind": "progress", "done": True}
+        yield {"kind": "done", "text": "ok"}
+
+    _capture(monkeypatch, tmp_path)
+    monkeypatch.setattr(agent_api.agent_base, "run", fake_run)
+    with caplog.at_level("INFO", logger="persodub.api.agent"):
+        client.post("/api/agent/chat", json={"message": "hi", "agent": "claude"})
+    _, tool, _ = _agent_lines(caplog)
+    assert re.fullmatch(r"AGENT TURN \d+ TOOL erase_subtitles", tool)
+    assert "secret" not in caplog.text
+
+
 def test_a_stopped_or_failed_turn_says_so_and_why(monkeypatch, tmp_path, caplog):
     endings = [
         [{"kind": "done", "stopped": True, "text": ""}],
@@ -617,6 +663,56 @@ def test_an_email_address_never_reaches_the_panel_even_cut_in_pieces(monkeypatch
     shown = "".join(e.get("text", "") for e in events if e.get("kind") == "text")
     assert "@" not in r.text and "some.on" not in shown
     assert shown == "You're signed in as (email hidden). Anything else?"
+
+
+def _turn(monkeypatch, tmp_path, message, said):
+    """The events the panel gets for one turn in which the assistant does `said`."""
+    _capture(monkeypatch, tmp_path)
+    monkeypatch.setattr(agent_api.agent_base, "run", lambda *a, **kw: iter(said))
+    r = client.post("/api/agent/chat", json={"message": message, "agent": "claude"})
+    assert r.status_code == 200
+    return [json.loads(line) for line in r.text.splitlines() if line.strip()]
+
+
+def test_a_note_the_assistant_wrote_to_itself_before_a_tool_is_not_a_bubble(monkeypatch, tmp_path, caplog):
+    # To Korean questions Claude wrote "Listing first." or "Cut clip is free, quick, local; no
+    # confirmation needed." before a tool call, and each was a bubble of English: 5 of 99, and 2 of
+    # 18 once the instructions forbade it (checklist F43, 2026-12-20).
+    cut = {"kind": "progress", "tool": "cut_clip", "label": "Cutting a clip"}
+    with caplog.at_level("INFO", logger="persodub.api.agent"):
+        events = _turn(monkeypatch, tmp_path, "이 영상 20초에서 30초만 잘라줘", [
+            {"kind": "text", "text": "Cut clip is free, local, "}, {"kind": "text", "text": "quick; no confirmation needed."},
+            cut, {"kind": "progress", "done": True},
+            {"kind": "text", "text": "20초부터 30초까지 "}, {"kind": "text", "text": "잘랐어요. clip.mp4"},
+            {"kind": "done", "text": "20초부터 30초까지 잘랐어요. clip.mp4"}])
+    # (The pieces are cut where an address could still be running on: _HideEmails.)
+    assert "".join(e["text"] for e in events if e["kind"] == "text") == "20초부터 30초까지 잘랐어요. clip.mp4"
+    assert [e["kind"] for e in events][:3] == ["progress", "progress", "text"] and events[-1]["kind"] == "done"
+    # How much was kept off the screen is in the log, never what.
+    hidden = [r.getMessage() for r in caplog.records if "NOTE HIDDEN" in r.getMessage()]
+    assert len(hidden) == 1 and "55 characters" in hidden[0] and "confirmation" not in hidden[0]
+
+
+def test_only_a_note_before_a_tool_is_held_back_and_nothing_of_an_answer(monkeypatch, tmp_path):
+    cut = {"kind": "progress", "tool": "cut_clip", "label": "Cutting a clip"}
+
+    def shown(message, said):
+        events = _turn(monkeypatch, tmp_path, message, said)
+        # The words, and the kind of the event that came first: text held to the end comes after the tool.
+        return "".join(e["text"] for e in events if e["kind"] == "text"), events[0]["kind"]
+    # A line to the user in their own letters before the tool stays, and comes before the tool.
+    assert shown("잘라줘", [{"kind": "text", "text": "바로 "}, {"kind": "text", "text": "자를게요."}, cut,
+                           {"kind": "done", "text": ""}]) == ("바로 자를게요.", "text")
+    # Words in Latin letters that no tool follows are an answer (a file name, "OK."): shown at the end.
+    assert shown("파일 이름만 말해줘", [{"kind": "text", "text": "clip-20s-30s.mp4"}, {"kind": "done", "text": ""}]) == ("clip-20s-30s.mp4", "text")
+    # So is a long one: past a line's length it is not a note.
+    long = "word " * 50
+    assert shown("영어로 번역해서 보여줘", [{"kind": "text", "text": long}, cut, {"kind": "done", "text": ""}]) == (long, "text")
+    # A question in Latin letters: every word streams as before, a note too.
+    assert shown("cut 20 to 30", [{"kind": "text", "text": "Cutting now."}, cut, {"kind": "text", "text": "Done."},
+                                  {"kind": "done", "text": ""}]) == ("Cutting now.Done.", "text")
+    # An error is not a tool: what was held is said before it.
+    assert shown("잘라줘", [{"kind": "text", "text": "Sorry."}, {"kind": "error", "message": "stopped"}]) == ("Sorry.", "text")
 
 
 def test_the_agent_folder_stays_where_it_was_when_the_logs_move():

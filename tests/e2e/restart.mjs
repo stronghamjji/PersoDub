@@ -22,6 +22,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { connect, sleep, shown, isOpen, isClosed, onHome } from "./lib/cdp.mjs";
+import { dubFromHome } from "./lib/home.mjs";
 import { parseEnvFile, withKitEnvValue } from "../../desktop/src/kitEnv.js";
 
 const { values: opt } = parseArgs({ options: {
@@ -236,7 +237,7 @@ async function toHome() {
   for (const id of ["#exportOverlay", "#deleteOverlay"]) {
     if (await app.inPage(isOpen, id).catch(() => false)) await app.key("Escape");
   }
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn", 20000);
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome", 20000);
   await app.waitFor("the Home screen", 10000, onHome);
 }
 const dubOnScreen = (jid) => document.body.dataset.screen === "done" && document.body.dataset.jobId === jid
@@ -406,15 +407,13 @@ const steps = [
       await closeExport();
       notes.push(`erase ${er.id}: "${after}", ${rel(files[0])} ${(statSync(files[0]).size / 1e6).toFixed(2)} MB, 0 new under ~/Downloads`);
     }
-    // Save video: a copy of the clip through Home's banner, the Video row alone.
+    // Save video: a copy of the clip through Home's Dubbing page, the Video row alone.
     await toHome();
     const drafts = await app.js(`localStorage.getItem("persodub.drafts") || "[]"`);
     mkdirSync(join(out, "in"), { recursive: true });
     const clip = join(out, "in", `e2e-restart-save-${stamp}.mp4`);
     copyFileSync(opt.video, clip);
-    await app.click("#homeSaveCard");
-    await app.waitFor("the link field asked for", 5000, () => document.activeElement === document.querySelector("#linkInput"));
-    await app.feed("#uploadZone .home-banner-head", clip);
+    await dubFromHome(app, clip);
     await app.waitFor("the held video with Start lit", 120000, () => !document.querySelector("#draftSetup").hidden
       && !document.querySelector("#draftStartBtn").disabled);
     const rows = await openExport();
@@ -433,6 +432,8 @@ const steps = [
     await toHome();
     const left = await app.js(`JSON.parse(localStorage.getItem("persodub.drafts") || "[]").map((d) => d.downloadId)`);
     for (const id of left.filter((id) => !JSON.parse(drafts).some((d) => d.downloadId === id))) {
+      // The "..." button shows only on a card the pointer or the focus is on.
+      await app.js(`document.querySelector('#projectsGrid .proj-more[data-more-draft="${id}"]').closest(".proj-card").focus()`);
       await app.click(`#projectsGrid .proj-more[data-more-draft="${id}"]`);
       await app.waitFor("the card menu", 5000, shown, "#projectMenuDelete");
       await app.click("#projectMenuDelete");
@@ -510,7 +511,8 @@ const steps = [
     await quit();
     await bootNormally();
     await attach();
-    await app.waitFor("Home", 20000, onHome);
+    // A normal boot opens a new dubbing, not Home, unless a project was open.
+    await toHome();
     if (starts1 !== 1 || starts2 !== 2) throw new Error(`backend START lines: ${starts1} then ${starts2}, not 1 then 2`);
     if (!same) throw new Error(`the screen after Try again differs: ${JSON.stringify(again.text)}`);
     if (port !== PORT) throw new Error(`the failing boot used port ${port}`);
@@ -543,7 +545,8 @@ const steps = [
     rmdirSync(empty);
     await bootNormally();
     await attach();
-    await app.waitFor("Home", 20000, onHome);
+    // A normal boot opens a new dubbing, not Home, unless a project was open.
+    await toHome();
     if (kitShown !== empty) throw new Error(`the screen names the kit "${kitShown}", not the empty folder`);
     if (missing !== 4) throw new Error(`the screen lists ${missing} missing files, not 4`);
     return `"${text.join(" / ")}"; kit shown = the empty folder, ${missing} missing; terminal commands in its words: `

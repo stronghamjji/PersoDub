@@ -8,6 +8,7 @@ import {
   stagePattern,
   stepLabels,
   buildDubFormData,
+  buildBatchForms,
   parseProgress,
   pollDubJob,
   cancelDubJob,
@@ -24,6 +25,8 @@ import {
   saveJoin,
   uploadJoinVideo,
   joinVideoUrl,
+  startDubJob,
+  persoSizeProblem,
 } from "./dubApi.mjs";
 
 test("buildDubFormData sends exactly the fields app/main.py:dub_start expects", () => {
@@ -35,6 +38,15 @@ test("buildDubFormData sends exactly the fields app/main.py:dub_start expects", 
   assert.equal(fd.get("n_takes"), "1");
   // "auto" STT engine means: don't send the field, so the server default applies
   assert.equal(fd.get("stt_engine"), null);
+});
+
+test("a batch is one form for each file, whole, under its own name", () => {
+  const files = ["a", "b", "c"].map((n) => new Blob([n], { type: "video/mp4" }));
+  const opts = { direction: "en_to_ko", project: "x", trim: { start: 1, end: 2 }, downloadId: "d" };
+  const forms = buildBatchForms(opts, files);
+  assert.deepEqual(forms.map((fd) => [fd.get("download_id"), fd.get("project"), fd.get("trim_start")]),
+                   [[null, null, null], [null, null, null], [null, null, null]]);
+  assert.equal(forms[1].get("video").size, 1);
 });
 
 test("buildDubFormData: advanced overrides (n_takes, speakers, translate engine, stt engine)", () => {
@@ -111,7 +123,7 @@ test("parseProgress on an empty/just-started job", () => {
 test("parseProgress labels are the plain global stage names, not internal jargon", () => {
   const logs = ["1/6 Separating background audio locally (Demucs)…"];
   const p = parseProgress(logs);
-  assert.equal(p.label, "Separating audio");
+  assert.equal(p.label, "Separating background");
   assert.doesNotMatch(p.label, /Demucs|Whisper|Qwen/);
 
   const logs4 = [...logs, "4/6 Cloning & synthesizing voices (Qwen3-TTS)…"];
@@ -282,8 +294,8 @@ test("LANGUAGES lists the 10 Qwen3-TTS languages, English and Korean first", () 
   assert.deepEqual(codes, ["de", "en", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh"]);
 });
 
-// GET /api/languages: the local ten, Perso's list and OmniVoice's own.
-test("fetchLanguages hands over OmniVoice's list, and the ten wherever the app has none", async (t) => {
+// GET /api/languages: the local list, Perso's list and OmniVoice's own.
+test("fetchLanguages hands over OmniVoice's list, and none where the app has none", async (t) => {
   const realFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = realFetch; });
   const ten = LANGUAGES.map((l) => ({ id: l.code, code: l.code, name: l.name, tag: null }));
@@ -293,11 +305,11 @@ test("fetchLanguages hands over OmniVoice's list, and the ten wherever the app h
   assert.deepEqual((await fetchLanguages()).omnivoice.at(-1), arb);
   // An app from before the list existed answers without it.
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ local: ten, perso: ten }) });
-  assert.deepEqual((await fetchLanguages()).omnivoice, ten);
+  assert.deepEqual((await fetchLanguages()).omnivoice, []);
   globalThis.fetch = async () => ({ ok: false, status: 500 });
-  assert.deepEqual((await fetchLanguages()).omnivoice, ten);
+  assert.deepEqual((await fetchLanguages()).omnivoice, []);
   globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
-  assert.deepEqual(await fetchLanguages(), { local: ten, perso: ten, omnivoice: ten });
+  assert.deepEqual(await fetchLanguages(), { local: ten, perso: ten, omnivoice: [] });
 });
 
 test("buildDubFormData accepts a source/target pair and sends the whisper hint", () => {
@@ -414,7 +426,7 @@ test("applyEngineAvailability: a translation runtime that failed to start is a w
 test("applyEngineAvailability: a computer whose memory makes this dub slow says so, with its size", () => {
   const av = { ...ALL_AVAILABLE, ram_gb: 14, ram_slow: ["gemma"] };
   assert.equal(applyEngineAvailability(av, { translate: "gemma", dubMode: "local" }).warning,
-    "This computer has 14 GB of memory, so dubbing may take a while. Dubbing with the Perso API uses almost no memory.");
+    "This computer has 14 GB of memory, so dubbing may take a while. Dubbing with High quality (credits) uses almost no memory.");
   assert.equal(applyEngineAvailability(av, { translate: "chatgpt", dubMode: "local" }).warning, null);
   assert.equal(applyEngineAvailability(av, { translate: "gemma", dubMode: "perso" }).warning, null);
   // Under a failed voice engine, one line each.
@@ -512,7 +524,7 @@ test("engineChips: the voice chip carries its model when the page knows it", () 
 test("engineLine names the role beside every engine", () => {
   const job = { separation: "perso", stt_engine: "perso", translator: "chatgpt", tts: "qwen3", quality: 1 };
   assert.equal(engineLine(job, { voiceModels: { qwen3: "1.7B" } }),
-    "Fast mode · Separation Perso · Transcription Perso · Translation ChatGPT · Voice Qwen3-TTS 1.7B");
+    "Fast mode · Background separation Perso · Transcription Perso · Translation ChatGPT · Voice Qwen3-TTS 1.7B");
   // Local separation is the default and stays unsaid, as on the chips.
   assert.equal(engineLine({ separation: "demucs", stt_engine: "whisper", translator: "gemma", tts: "qwen3" }),
     "Transcription Whisper · Translation Gemma 3 · Voice Qwen3-TTS");
@@ -661,7 +673,7 @@ test("a stage with a label of its own is one more step on the progress card", ()
   // The card (ui/src/runningScreen.mjs) draws one step per name this returns, so
   // a seventh stage must arrive there by adding a row here and nothing else.
   assert.deepEqual(stepLabels(STAGES),
-    ["Separating audio", "Transcribing", "Translating", "Dubbing"]);
+    ["Separating background", "Transcribing", "Translating", "Dubbing"]);
 
   const seven = [...STAGES, { name: "desubtitle", label: "Cleaning up", weight: 0 }];
   assert.deepEqual(stepLabels(seven), [...stepLabels(STAGES), "Cleaning up"]);
@@ -675,7 +687,7 @@ test("a stage with a label of its own is one more step on the progress card", ()
 test("the stage table describes the four bar steps the UI shows", () => {
   // One step per distinct label, in order, and the weights add up to 100.
   const labels = [...new Set(STAGES.map((s) => s.label))];
-  assert.deepEqual(labels, ["Separating audio", "Transcribing", "Translating", "Dubbing"]);
+  assert.deepEqual(labels, ["Separating background", "Transcribing", "Translating", "Dubbing"]);
   assert.equal(STAGES.reduce((n, s) => n + (s.weight || 0), 0), 100);
   // Exactly one stage drives the per-line voice math, and the stages that
   // floor the bar come after it.
@@ -812,4 +824,37 @@ test("bringing a video in posts the file as `video`, and a refusal carries the a
   } finally {
     globalThis.fetch = real;
   }
+});
+
+// The 2 GB limit is Perso's: a dubbing on this computer takes a video of any size (owner, 2026-12-20).
+test("startDubJob refuses a Perso dubbing of a video over 2 GB, before anything is sent", async () => {
+  const big = { size: 3 * 1024 ** 3 };
+  const fd = { get: (k) => ({ dub_mode: "perso", video: big })[k] ?? null };
+  let sent = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { sent += 1; return { ok: true, json: async () => ({ job_id: "j1" }) }; };
+  try {
+    await assert.rejects(startDubJob(fd), (e) => e.status === 413 && /3072\.0 MB.*2 GB/.test(e.message));
+    assert.equal(sent, 0);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("a dubbing on this computer takes a video over 2 GB", async () => {
+  const fd = { get: (k) => ({ dub_mode: "local", video: { size: 3 * 1024 ** 3 } })[k] ?? null };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ job_id: "j1" }) });
+  try { assert.equal(await startDubJob(fd), "j1"); } finally { globalThis.fetch = realFetch; }
+});
+
+test("a Perso dubbing of a held video asks the app how big it is", async () => {
+  const fd = { get: (k) => ({ dub_mode: "perso", download_id: "ab12cd34" })[k] ?? null };
+  assert.match(await persoSizeProblem(fd, { fetchHeld: async () => ({ size: 2049 * 1024 ** 2 }) }), /limit is 2 GB/);
+  assert.equal(await persoSizeProblem(fd, { fetchHeld: async () => ({ size: 2048 * 1024 ** 2 }) }), null);
+  // An answer that does not come is no word on the video.
+  assert.equal(await persoSizeProblem(fd, { fetchHeld: async () => { throw new Error("gone"); } }), null);
+});
+
+test("a Perso dubbing of one part of a big video is not refused for the whole video's size", async () => {
+  const fd = { get: (k) => ({ dub_mode: "perso", video: { size: 3 * 1024 ** 3 }, trim_start: "0" })[k] ?? null };
+  assert.equal(await persoSizeProblem(fd), null);
 });

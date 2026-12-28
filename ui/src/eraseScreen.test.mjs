@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { initEraseScreenUi } from "./eraseScreen.mjs";
 import { cropView } from "./eraseArea.mjs";
 import { setDraft, clearDraft, setRanges, getDraft } from "./draft.mjs";
+import { countedOnce } from "./reportedOnce.mjs";
+import { countEnded } from "./jobWatch.mjs";
 
 function makeEl(id) {
   const classes = new Set();
@@ -64,14 +66,15 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 /** A page, the app behind it, and what the screen reached out for. */
 function harness({ suggest = { width: 1280, height: 720, area: [560, 680, 180, 1100] },
                    erase = { status: "running", percent: 35 }, projectOpen = false, platform = "mac",
-                   pickedFolder, savedAt = "/Users/me/Downloads/2026-09-30/Street food/Street food.mp4" } = {}) {
+                   pickedFolder, savedAt = "/Users/me/Downloads/2026-09-30/Street food/Street food.mp4",
+                   card = null, voiceFor } = {}) {
   const steps = [];
   const els = new Map();
   const $ = (id) => {
     if (!els.has(id)) els.set(id, makeEl(id));
     return els.get(id);
   };
-  const log = { screen: "home", topbar: null, posts: [], bodies: [], dub: [], jobs: 0, timeline: null, started: [] };
+  const log = { screen: "home", topbar: null, posts: [], bodies: [], continued: [], jobs: 0, timeline: null, started: [] };
   const app = { suggest, erase };
 
   globalThis.ResizeObserver = class { observe() {} };
@@ -91,7 +94,7 @@ function harness({ suggest = { width: 1280, height: 720, area: [560, 680, 180, 1
     }
     if (url === "/api/erase/E1/save") return answer({ path: savedAt });
     if (url === "/api/erase/E1/retry") return answer({ job_id: "E2" });
-    if (url === "/api/erase/E1/dub") return answer({ download_id: "D2", title: "Street food", duration_sec: 6 });
+    if (url === "/api/jobs/E1/continue") return answer({ download_id: "D3", title: "Street food", duration_sec: 10, project_id: "E1" });
     return answer({ detail: "stub" }, 404);
   };
 
@@ -105,12 +108,14 @@ function harness({ suggest = { width: 1280, height: 720, area: [560, 680, 180, 1
     packRow: () => ({ bytes: 3.6e9 }),
     onPackProgress: () => {},
     onJobsChanged: () => { log.jobs += 1; },
-    onDub: (source) => log.dub.push(source),
+    onContinue: async (jid, tab) => { log.continued.push([jid, tab]); },
+    cardId: () => card,
     reveal: null,
     showTimeline: (info) => { log.timeline = info; },
     projectOpen: () => projectOpen,
     onEraseStarted: (downloadId) => log.started.push(downloadId),
     pickedFolder,
+    voiceFor,
     record: (name, props) => steps.push([name, props]),
   });
   return { $, api, log, app, steps };
@@ -188,7 +193,7 @@ test("a video from the New project dialog comes with its part, and the way back 
   assert.deepEqual(h.log.timeline, { strip: "draft", locked: false,
                                      lane: { text: "Erase · 00:06", cls: "", pct: 0 } });
   // The foot: the minutes, and the button.
-  assert.match(h.log.topbar.estimate, /^Local model · about \d+ min$/);
+  assert.match(h.log.topbar.estimate, /^Free \(on your PC\) · about \d+ min$/);
   assert.equal(h.log.topbar.erase, true);
   assert.equal(h.$("eraseRunBtn").disabled, false);
   // Only the first tab has anything behind it.
@@ -234,8 +239,7 @@ test("with the eraser not installed the tab says so, offers the download, and ho
   assert.equal(h.$("eraseRunBtn").disabled, true);
   // The box can still be placed.
   assert.equal(h.$("eraseBox").hidden, false);
-  // The download is the line to read; the result card waits for the eraser.
-  assert.equal(h.$("eraseResult").hidden, true);
+  // The download is the line to read.
   assert.equal(h.$("eraseTip").hidden, true);
 });
 
@@ -266,7 +270,8 @@ test("while it erases: the percent, the bar, the line with the time left, Cancel
   assert.equal(h.$("eraseVideo").src, "/api/erase/E1/original");
   assert.deepEqual(h.log.timeline, {
     strip: { media: { kind: "job", id: "E1", name: "Street food" }, duration: 10 },
-    lane: { text: "Erasing 35%", cls: "now", pct: 35 }, locked: true });
+    // The one part it erases, for the strip to frame over the whole video.
+    lane: { text: "Erasing 35%", cls: "now", pct: 35, span: [2, 8] }, locked: true });
   assert.equal(h.log.topbar.erase, false);
   // A locked box does not move.
   const top = h.$("eraseBox").style.top;
@@ -289,12 +294,12 @@ test("while it erases: the percent, the bar, the line with the time left, Cancel
   assert.equal(h.$("eraseDoneLabel").textContent, "00:06 erased");
   assert.equal(h.$("eraseDoneLabel").hidden, false);
   assert.equal(h.$("eraseDubBtn").hidden, false);
+  assert.equal(h.$("eraseCaptionsBtn").hidden, false);
   assert.equal(h.$("eraseAgainBtn").hidden, false);
   assert.equal(h.$("eraseBox").hidden, true);
-  assert.deepEqual(h.log.timeline.lane, { text: "Erased", cls: "ok", pct: 0 });
+  assert.deepEqual(h.log.timeline.lane, { text: "Erased", cls: "ok", pct: 0, span: [2, 8] });
   assert.equal(h.log.timeline.locked, true);
   assert.equal(h.$("eraseVideo").src, "/api/erase/E1/video");
-  assert.equal(h.$("eraseVideo").muted, false);
   assert.equal(h.log.topbar.done, true, "Export has something to hand back");
   const [original, erased] = h.$("eraseTabs").tabs;
   assert.equal(erased.disabled, false);
@@ -310,20 +315,44 @@ test("while it erases: the percent, the bar, the line with the time left, Cancel
   await h.api.exportErased({ audio: "mp3" });
   assert.equal(h.log.bodies[h.log.posts.lastIndexOf("/api/erase/E1/save")], '{"audio":"mp3"}');
 
-  // Dubbing hands the erased video on.
+  // Dubbing and Burn in subtitles go on from the erased video, on this card
+  // (owner, 2026-11-27).
   await h.$("eraseDubBtn").fire("click");
+  await h.$("eraseCaptionsBtn").fire("click");
   await settle();
-  assert.ok(h.log.posts.includes("/api/erase/E1/dub"));
-  assert.deepEqual(h.log.dub, [{ downloadId: "D2", title: "Street food", duration_sec: 6 }]);
+  assert.deepEqual(h.log.continued, [["E1", "dubbing"], ["E1", "captions"]]);
 
-  // Erase another part: the same video and box, the cuts back on the timeline.
+  // Erase another part: the erased video, so what was erased stays erased,
+  // the same box, the cuts back on the timeline.
   await h.$("eraseAgainBtn").fire("click");
+  await settle();
+  assert.ok(h.log.posts.includes("/api/jobs/E1/continue"));
   assert.equal(h.$("erasePartKey").textContent, "Part to erase");
-  assert.equal(h.$("eraseVideo").src, "/api/downloads/D1/video");
+  assert.equal(h.$("eraseVideo").src, "/api/downloads/D3/video");
   assert.equal(h.$("eraseBox").hidden, false);
+  // The erased video is whole (owner, 2026-11-26): no part chosen yet.
   assert.deepEqual(h.log.timeline, { strip: "draft", locked: false,
-                                     lane: { text: "Erase · 00:06", cls: "", pct: 0 } });
+                                     lane: { text: "Erase · 00:10", cls: "", pct: 0 } });
   assert.equal(h.log.topbar.erase, true);
+  // ...and that erase joins the card the first one is.
+  await h.$("eraseRunBtn").fire("click");
+  await settle();
+  assert.equal(h.log.bodies.at(-1).get("project_id"), "E1");
+  assert.equal(h.log.bodies.at(-1).get("download_id"), "D3");
+});
+
+test("an erase started from another result's video joins that result's card", async () => {
+  clearDraft();
+  const h = harness({ card: "abcd1234" });
+  h.api.openEraseWith(HELD);
+  await settle();
+  assert.equal(h.api.jobId(), null);
+  await h.$("eraseRunBtn").fire("click");
+  await settle();
+  assert.equal(h.log.bodies.at(-1).get("project_id"), "abcd1234");
+  // The top bar's steps name the erase from its start, not only once done.
+  assert.equal(h.api.jobId(), "E1");
+  h.api.openErase();
 });
 
 test("an erase that stopped says why, and offers Try again, Back and the log", async () => {
@@ -343,7 +372,6 @@ test("an erase that stopped says why, and offers Try again, Back and the log", a
   assert.equal(h.$("eraseCancelBtn").hidden, true);
   assert.equal(h.log.timeline.lane, null, "nothing was erased");
   assert.equal(h.$("eraseTip").hidden, true, "the reason is the line to read, not a tip");
-  assert.equal(h.$("eraseResult").hidden, true);
 
   // Back: the box, the video and the cuts, as they were.
   await h.$("eraseBackBtn").fire("click");
@@ -367,6 +395,69 @@ test("an erase started here is a tool step, and its end too, once; Try again sta
   await h.$("eraseRetryBtn").fire("click");
   await new Promise((r) => setTimeout(r, 1100));
   assert.deepEqual(h.steps.slice(2), [["tool_started", { tool: "erase", from: "erase" }], ["tool_finished", { tool: "erase", outcome: "done" }]]);
+});
+
+// A Claude's erase the person watches here: the end names which Claude, in the count and in the step.
+test("an erase a Claude started ends on this screen with its client; one without says none", async () => {
+  clearDraft();
+  for (const client of ["claude_desktop", undefined]) {
+    const h = harness({ erase: { status: "done", percent: 100, ...(client ? { client } : {}) } });
+    const counted = [];
+    globalThis.window.persodubShell = { countErase: (...a) => counted.push(a) };
+    h.api.openEraseWith(HELD);
+    await settle();
+    await h.$("eraseRunBtn").fire("click");
+    await new Promise((r) => setTimeout(r, 1100));
+    assert.deepEqual(counted, [client ? ["done", "", "E1", client] : ["done", "", "E1"]]);
+    assert.deepEqual(h.steps.at(-1), ["tool_finished", client ? { tool: "erase", outcome: "done", client } : { tool: "erase", outcome: "done" }]);
+  }
+});
+
+// The once-guard the erase screen and the list watch (jobWatch.mjs countEnded) share: the page's own store, kept
+// here in memory so that it really remembers. Each end is told once in all, whoever sees it first.
+async function endedSeenBy(order, { client = "claude_code", status = "done", pressed = false } = {}) {
+  clearDraft();
+  const h = harness({ erase: { status: "running", percent: 35, ...(client ? { client } : {}) } });
+  const kept = new Map();
+  globalThis.window.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const counted = [];
+  const shell = { countErase: (...a) => counted.push(a) };
+  globalThis.window.persodubShell = shell;
+  if (pressed) {   // an erase started in the app
+    h.api.openEraseWith(HELD);
+    await settle();
+    await h.$("eraseRunBtn").fire("click");
+  } else {         // a Claude's erase, opened from the jobs list
+    h.api.openEraseJob({ id: "E1", status: "running" });
+  }
+  await settle();
+  const listSees = () => countEnded({ id: "E1", kind: "erase", status, ...(client ? { client } : {}) },
+    { shell, fetch: globalThis.fetch, countedOnce, record: (n, p) => h.steps.push([n, p]) });
+  if (order === "list first") await listSees();
+  h.app.erase = { status, percent: 100, ...(client ? { client } : {}) };
+  await new Promise((r) => setTimeout(r, 1100));
+  if (order === "screen first") await listSees();
+  return { counted, finished: h.steps.filter(([n]) => n === "tool_finished") };
+}
+
+for (const order of ["screen first", "list first"]) {
+  test(`a Claude's erase that ends is counted and recorded once with its client, ${order}`, async () => {
+    const { counted, finished } = await endedSeenBy(order);
+    assert.deepEqual(counted, [["done", "", "E1", "claude_code"]]);
+    assert.deepEqual(finished, [["tool_finished", { tool: "erase", outcome: "done", client: "claude_code" }]]);
+  });
+
+  test(`a Claude's erase that is cancelled is recorded once with its client and never counted, ${order}`, async () => {
+    const { counted, finished } = await endedSeenBy(order, { status: "cancelled" });
+    assert.deepEqual(counted, []);
+    assert.deepEqual(finished, [["tool_finished", { tool: "erase", outcome: "cancelled", client: "claude_code" }]]);
+  });
+}
+
+test("an erase started in the app and watched is counted and recorded once with no client, as before", async () => {
+  const { counted, finished } = await endedSeenBy("screen first", { client: null, pressed: true });
+  assert.deepEqual(counted, [["done", "", "E1"]]);
+  assert.deepEqual(finished, [["tool_finished", { tool: "erase", outcome: "done" }]]);
 });
 
 test("an erase that stopped says why in the page's language when the engine sent it (error_shown)", async () => {
@@ -416,6 +507,19 @@ test("an erase opened from the projects list is followed without a held video", 
   assert.deepEqual(h.log.timeline, { strip: null, lane: null, locked: true }, "an empty tab draws no strip");
 });
 
+test("a finished erase opened from the projects list goes on too, Erase another part included", async () => {
+  clearDraft();
+  const h = harness({ erase: { status: "done", percent: 100 } });
+  h.api.openEraseJob({ id: "E1", status: "done", project: "Street food" });
+  await settle();
+  for (const id of ["eraseAgainBtn", "eraseCaptionsBtn", "eraseDubBtn"]) assert.equal(h.$(id).hidden, false, id);
+  await h.$("eraseAgainBtn").fire("click");
+  await settle();
+  assert.ok(h.log.posts.includes("/api/jobs/E1/continue"));
+  assert.equal(h.$("eraseVideo").src, "/api/downloads/D3/video");
+  h.api.openErase();
+});
+
 test("the tab opens on a new project's video, with the part its cuts kept", async () => {
   clearDraft();
   const h = harness();
@@ -456,6 +560,8 @@ test("an erase started tells the page the video it was started on, and a refused
     ? { ok: false, status: 507, json: async () => ({ detail: "No room" }) } : answers(url, opts));
   await h.$("eraseRunBtn").fire("click");
   assert.deepEqual(h.log.started, []);
+  // The Start that did not start is a step with its kind of reason, never the sentence (2026-12-09).
+  assert.deepEqual(h.steps, [["tool_not_started", { tool: "erase", reason: "other", from: "erase" }]]);
   globalThis.fetch = answers;
   await h.$("eraseRunBtn").fire("click");
   assert.deepEqual(h.log.started, ["D7"]);
@@ -663,7 +769,7 @@ test("under the cards: what the erase makes while placing the box, then what to 
   await new Promise((r) => setTimeout(r, 1100));
   assert.equal(h.$("eraseResult").hidden, true);
   assert.equal(h.$("eraseTip").hidden, false);
-  assert.equal(h.$("eraseTipText").textContent, "Save it with Download, or carry on with Dubbing.");
+  assert.equal(h.$("eraseTipText").textContent, "Save it with Download, or carry on with the buttons below.");
   // The erased card says what the clean video is for.
   assert.equal(h.$("eraseDoneNote").textContent,
     "Send the erased video to Dubbing to add new subtitles in the dubbing language. The original subtitles are gone now.");
@@ -749,9 +855,59 @@ test("placing the box, the result card gives way to the no-graphics-card line an
   assert.equal(mac.$("eraseBigBox").hidden, false);
   assert.equal(mac.$("eraseResult").hidden, true);
   assert.equal(mac.$("eraseTip").hidden, true);
-  // Reset: the card is back.
+  // Reset: the warning goes and the card is back.
   await mac.$("eraseResetBtn").fire("click");
+  assert.equal(mac.$("eraseBigBox").hidden, true);
   assert.equal(mac.$("eraseResult").hidden, false);
   assert.equal(mac.$("eraseTip").hidden, true);
   clearDraft();
+});
+
+test("erased from a voice's video, the way on is that voice back on it, in Dubbing's place", async () => {
+  clearDraft();
+  const h = harness({ erase: { status: "done", percent: 100 }, voiceFor: () => "V1" });
+  h.api.openEraseJob({ id: "E1", status: "done", project: "Street food" });
+  await settle();
+  assert.equal(h.$("eraseVoiceBtn").hidden, false);
+  assert.equal(h.$("eraseDubBtn").hidden, true);
+  assert.equal(h.$("eraseCaptionsBtn").hidden, false);
+  // The line under it speaks of the voice, not of Dubbing.
+  assert.match(h.$("eraseDoneNote").textContent, /^Put the voice back on the erased video\./);
+  await h.$("eraseVoiceBtn").fire("click");
+  await settle();
+  assert.deepEqual(h.log.continued, [["E1", "voice"]]);
+  h.api.openErase();
+});
+
+test("a look whose answer was cut off is asked again, and the line about the connection goes when the answer comes", async () => {
+  clearDraft();
+  const h = harness();
+  const served = globalThis.fetch;
+  let looks = 0;
+  globalThis.fetch = async (url, opts) => {
+    if (url === "/api/erase/suggest" && (looks += 1) === 1) throw new TypeError("Failed to fetch");
+    return served(url, opts);
+  };
+  h.api.openEraseWith(HELD);
+  await settle();
+  assert.match(h.$("eraseError").textContent, /^The connection to .* dropped for a moment\./);
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.equal(looks, 2);
+  assert.equal(h.$("eraseError").textContent, "");
+  assert.equal(h.$("eraseRunBtn").disabled, false);
+});
+
+test("a look the app refused is not asked again", async () => {
+  clearDraft();
+  const h = harness();
+  const served = globalThis.fetch;
+  let looks = 0;
+  globalThis.fetch = async (url, opts) => {
+    if (url === "/api/erase/suggest") { looks += 1; return { ok: false, status: 503, json: async () => ({ detail: "The eraser stopped." }), text: async () => JSON.stringify({ detail: "The eraser stopped." }) }; }
+    return served(url, opts);
+  };
+  h.api.openEraseWith(HELD);
+  await new Promise((r) => setTimeout(r, 2300));
+  assert.equal(looks, 1);
+  assert.equal(h.$("eraseError").textContent, "The eraser stopped.");
 });

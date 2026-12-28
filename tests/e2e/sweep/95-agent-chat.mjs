@@ -33,7 +33,7 @@ async function ready(app, s) {
   if (!s || !s.jobId) throw new Error("no finished dub was opened in the first step");
   const here = await app.inPage((jid) => document.body.dataset.screen === "done" && document.body.dataset.jobId === jid, s.jobId);
   if (!here) {
-    if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+    if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
     await app.waitFor("the Home screen", 10000, onHome);
     await app.click(`#projectsGrid .proj-card[data-job="${s.jobId}"]`, 20000);
     await app.waitFor("the finished dub and its table", 20000, (jid) => document.body.dataset.screen === "done"
@@ -307,7 +307,7 @@ export const steps = [
       st.label = await app.inPage(() => document.querySelector("#assistantModelLabel").textContent.trim());
       const dialog = await app.js(`document.querySelector(".modal-overlay.open")?.id || ""`);
       if (dialog) throw new Error(`#${dialog} is open; the area starts with no dialog in the way`);
-      if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+      if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
       const { jobs } = await app.api("/api/dub/jobs");
       // Only a dub Home has a card for: a dub that finished after Home last drew its grid has none yet.
@@ -342,7 +342,7 @@ export const steps = [
       const label = await app.inPage(() => document.querySelector("#assistantModelLabel").textContent.trim());
       await app.click("#paneAgent");
       await app.waitFor("the conversation to fold", 5000, () => !document.body.classList.contains("agent-open"));
-      await app.click("#homeBtn");
+      await app.click("#topbarBackHome");
       await app.waitFor("Home", 10000, onHome);
       await app.waitFor("the panel to be off Home", 5000, () => !document.querySelector("#agentStrip").getClientRects().length);
       return `picked ${vendor} · ${p.model} again, label "${label}" (was "${st.label}"), saved pick restored; conversation folded, on Home, panel closed`;

@@ -8,5 +8,5 @@ test("a run reads the page's words with {app} as the name the page shows", () =>
   assert.equal(ko("What {app} does"), "PersoDub로 할 수 있는 일");
   assert.equal(ko("What {app} does", { app: "Other" }), "Other로 할 수 있는 일");
   assert.equal(ko("{n} of {all}", { n: 2 }), "{all}개 중 2개", "a value not given stays as written");
-  assert.equal(translator({}, "PersoDub")("What {app} does"), "What PersoDub does");
+  assert.equal(translator({}, "Another")("What {app} does"), "What Another does");
 });

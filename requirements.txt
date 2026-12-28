@@ -1,10 +1,12 @@
+# Every version, of these and of what they bring along, is in this file
+# beside this one.
+-c constraints.txt
 fastapi
 uvicorn[standard]
 httpx
 requests
 google-auth
 python-multipart
-pytest
 yt-dlp
 mcp==2.2.0
 

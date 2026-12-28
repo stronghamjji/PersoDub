@@ -295,6 +295,7 @@ def test_whisper_code_maps_names_and_codes():
     assert qsc.whisper_code("korean") == "ko"
     assert qsc.whisper_code("Japanese") == "ja"
     assert qsc.whisper_code("pt") == "pt"
+    assert qsc.whisper_code("Greek") == "el"      # a MOSS-only language, Whisper's same code
     assert qsc.whisper_code("Klingon") is None
     assert qsc.whisper_code(None) is None
 

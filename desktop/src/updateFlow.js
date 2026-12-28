@@ -1,11 +1,12 @@
 import { dirname, join } from "node:path";
-import { resolveUpdateMode, resolveFeed, nextUpdateState, INSTALL_ON_QUIT, feedText, updateFileUrl, updateErrorText,
-  whatsNewUrl, readWhatsNew } from "./updater.js";
+import { resolveUpdateMode, resolveFeed, nextUpdateState, INSTALL_ON_QUIT, feedText, updateFileUrl, updateErrorText, releaseNotesUrl, notesByLanguage } from "./updater.js";
 import { findForeignLockers } from "./lockCheck.js";
 import { markCleanExit } from "./cleanExit.js";
 import { envWithKit } from "./kitEnv.js";
+import { writeRuntime } from "./runtimeFile.js";
 import { t } from "./i18n.js";
 import { homeText, secondsSince, sizeText, urlText } from "./logLine.js";
+import { classifyError } from "./analytics.js";
 
 // Auto-update (packaged builds only -- see updater.js for the decision
 // rules). Checks GitHub Releases after the window is up, downloads in the
@@ -24,6 +25,7 @@ export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => imp
                                 track = () => {}, beforeQuit = async () => {} }) {
   let updaterStarted = false;
   let updateDownloaded = false;
+  let readyVersion;   // the version downloaded, for the restart's line and step
 
   async function startUpdater(win, kitDir) {
     // Boot can run more than once (the error screen's Retry); the updater's
@@ -82,7 +84,7 @@ export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => imp
       // file's sha512, which it does before it announces the download.
       let downloadFrom = null;
       let checkFrom = null;
-      autoUpdater.on("update-available", async (info) => {
+      autoUpdater.on("update-available", (info) => {
         shellLog(`PERSODUB_UPDATE available ${info?.version ?? ""}`);
         track("update_available", { version: info?.version });
         const file = info?.files?.[0];
@@ -92,14 +94,21 @@ export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => imp
           downloadFrom = Date.now();
         }
         checkFrom = null;
-        // The new version's own list for the window, read first so the window
-        // opens on it rather than on the release's English notes that it then
-        // replaces; five seconds at most (updater.js readWhatsNew). Electron's
-        // own fetch, so the computer's proxy and certificates apply, as they do
-        // to electron-updater's requests.
-        const url = whatsNewUrl(feed, info);
-        const whatsNew = url ? await readWhatsNew(url, { fetch: (u, o) => net.fetch(u, o), log: shellLog }) : null;
-        announce("update-available", whatsNew ? { ...info, whatsNew } : info);
+        announce("update-available", info);
+        // The notes in each language, for the window to show the app's own
+        // (updater.js releaseNotesUrl). net.fetch: the system's proxy and
+        // certificates, as the check itself. A release without the file, or
+        // a read that fails, leaves the window on the feed's own notes.
+        if (info?.version && net?.fetch) {
+          net.fetch(releaseNotesUrl(feed, info.version, info.tag), { signal: AbortSignal.timeout(15000) })
+            .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+            .then((data) => {
+              const notes = notesByLanguage(data);
+              shellLog(`UPDATE NOTES ${info.version}: ${notes ? Object.keys(notes).join(", ") : "none in the file"}`);
+              if (notes) announce("release-notes", { version: info.version, notes });
+            })
+            .catch((err) => shellLog(`UPDATE NOTES ${info.version}: not read (${updateErrorText(err)}), the window shows the feed's own`));
+        }
       });
       autoUpdater.on("update-not-available", (info) => {
         shellLog(`UPDATE CHECK DONE (${secondsSince(checkFrom)}s): up to date, the latest release is ${info?.version ?? "unknown"}`);
@@ -108,7 +117,10 @@ export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => imp
       autoUpdater.on("download-progress", (info) => announce("download-progress", info));
       autoUpdater.on("update-downloaded", (info) => {
         updateDownloaded = true;
+        readyVersion = info?.version;
         shellLog(`PERSODUB_UPDATE downloaded ${info?.version ?? ""}`);
+        // How far an update got, beside update_available and the next launch's update_installed (owner, 2026-12-08).
+        track("update_ready", { version: info?.version });
         const file = info?.files?.[0];
         if (file && downloadFrom) {
           shellLog(`DOWNLOAD FILE update: ${homeText(info.downloadedFile)} ${sizeText(file.size)} from ${urlText(updateFileUrl(feed, info))}`);
@@ -129,6 +141,8 @@ export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => imp
       // or the download after it began (updater.js updateErrorText).
       autoUpdater.on("error", (err) => {
         reported = true;
+        // A failed check or download was only in shell.log: the step says which part, and the one word for why.
+        track("update_failed", { phase: downloadFrom ? "download" : checkFrom ? "check" : "other", reason: classifyError(updateErrorText(err)) });
         if (downloadFrom) {
           shellLog(`DOWNLOAD FAILED update after ${secondsSince(downloadFrom)}s: ${updateErrorText(err)}`, "ERROR");
           downloadFrom = null;
@@ -193,10 +207,19 @@ export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => imp
           defaultId: 0,
           cancelId: 1,
         });
+        // The box is the system's, so the page's listener never sees its buttons: said here.
+        track(response === 1 ? "update_lock_not_now" : "update_lock_anyway");
         if (response === 1) return;
       }
     }
-    const { default: electronUpdater } = await import("electron-updater");
+    const { default: electronUpdater } = await load("electron-updater");
+    // Before the engines stop: Claude's tool server opens a closed app by itself
+    // (app/mcp_server.py), and must not while the installer replaces it. The next boot clears it.
+    try { writeRuntime(ctx.bootedKitDir, { app_updating_at: Date.now() }); } catch (err) {
+      shellLog(`PERSODUB_UPDATE could not mark the update in runtime.json: ${err.message}`, "ERROR");
+    }
+    shellLog(`PERSODUB_UPDATE restarting to install ${readyVersion ?? ""}`);
+    track("update_restart", { version: readyVersion });
     await beforeQuit();
     // quitAndInstall bypasses will-quit in some paths -- stop the engines
     // explicitly first so no uvicorn is orphaned across the swap.

@@ -104,7 +104,7 @@ def test_space_seq_ignores_studio_twin_spaces(monkeypatch):
     monkeypatch.setenv("PERSO_API_KEY", "dummy")
     monkeypatch.delenv("PERSO_SPACE_SEQ", raising=False)
     spaces = [
-        {"spaceSeq": 567306, "spaceName": "acme", "serviceType": "studio",
+        {"spaceSeq": 600002, "spaceName": "acme", "serviceType": "studio",
          "useVideoTranslatorEdit": True},
         {"spaceSeq": 48, "spaceName": "acme", "serviceType": "video_translator",
          "useVideoTranslatorEdit": True},
@@ -191,14 +191,17 @@ def test_describe_workspace_names_the_active_space_with_credits(monkeypatch):
     def fake_get(url, **kwargs):
         if url.endswith("/portal/api/v1/spaces"):
             return _FakeSpacesResponse([
-                {"spaceSeq": 999999, "spaceName": "ACME", "serviceType": "video_translator"},
+                {"spaceSeq": 999999, "spaceName": "ACME", "tier": "Free", "serviceType": "video_translator"},
                 {"spaceSeq": 48, "spaceName": "other", "serviceType": "video_translator"},
             ])
         assert "/spaces/999999/" in url
-        return _FakePlanResponse(200, 191175)
+        return _FakePlanResponse(200, 190075)
 
     monkeypatch.setattr(perso_client_module.httpx, "get", fake_get)
-    assert PersoClient().describe_workspace() == {"seq": 999999, "name": "ACME", "credits": 191175}
+    # The plan too, from the same read: a dubbing nobody chose a model for
+    # takes the plan's default (app/languages.py model_for).
+    assert PersoClient().describe_workspace() == {"seq": 999999, "name": "ACME", "tier": "Free",
+                                                  "credits": 190075}
 
 
 def test_describe_workspace_fails_soft(monkeypatch):
@@ -210,7 +213,7 @@ def test_describe_workspace_fails_soft(monkeypatch):
         raise httpx.ConnectError("down")
 
     monkeypatch.setattr(perso_client_module.httpx, "get", fake_get)
-    assert PersoClient().describe_workspace() == {"seq": 999999, "name": None, "credits": None}
+    assert PersoClient().describe_workspace() == {"seq": 999999, "name": None, "tier": None, "credits": None}
 
 
 def test_list_dubbing_spaces_credits_fail_soft(monkeypatch):
@@ -664,7 +667,9 @@ def test_separate_with_perso_uses_client_and_maps_tracks(tmp_path):
     assert pc is fake
     assert sep_paths == {"vocals": "/w/perso_vocals.wav", "background": "/w/perso_background.wav"}
     assert fake.calls == [("/v/in.mp4", "/w")]
-    assert any("My Space" in l for l in logs)
+    # Which workspace pays, by its number: never its name (Mac paid test, 2026-11-29).
+    assert any(l.startswith("   Perso workspace ") for l in logs)
+    assert not any("My Space" in l for l in logs)
 
 
 def test_separate_with_perso_credit_exhausted_notice():
@@ -758,7 +763,7 @@ def test_perso_client_dub_video_happy_path(monkeypatch, tmp_path):
     assert any(t.startswith("[Step 3/3] download DONE (") for t in traced)
     assert [t for t in traced if " Context: " in t] == [
         "[Step 1/3] upload Context: bytes=10",
-        "[Step 2/3] perso-dubbing Context: target=en model=LINNET_4 speakers=2",
+        "[Step 2/3] perso-dubbing Context: target=en model=LINNET_4_LITE speakers=2",
         "[Step 3/3] download Context: project=888",
     ]
     assert screen == ["   Uploading the video to Perso…", "   Perso is dubbing… this takes a few minutes.",
@@ -770,8 +775,8 @@ def test_perso_client_dub_video_happy_path(monkeypatch, tmp_path):
     assert body["mediaSeq"] == 555
     assert body["isVideoProject"] is True
     assert body["sourceLanguageCode"] == "ko"
-    # LINNET_4 unless a model is named, as Perso's own default since 2026-10-12.
-    assert body["targetLanguages"] == [{"languageCode": "en", "ttsModel": "LINNET_4"}]
+    # LINNET_4_LITE unless a model is named, as Perso's own service default (2026-11-18).
+    assert body["targetLanguages"] == [{"languageCode": "en", "ttsModel": "LINNET_4_LITE"}]
     assert body["numberOfSpeakers"] == 2
     assert body["preferredSpeedType"] == "GREEN"
     # download-info gate ran before the download link was asked for
@@ -878,7 +883,7 @@ def test_get_project_script_paginates_and_returns_sentences(monkeypatch):
 
     monkeypatch.setattr(perso_client_module.httpx, "get", fake_get)
     client = PersoClient(api_key="dummy-key", space_seq=999)
-    script = client.get_project_script(409873)
+    script = client.get_project_script(400001)
 
     assert [s["seq"] for s in script["sentences"]] == [1, 2]
     # the cursor from page 1 drives page 2
@@ -897,10 +902,10 @@ def test_add_speaker_from_sentence_posts_the_sentence(monkeypatch):
 
     monkeypatch.setattr(perso_client_module.httpx, "post", fake_post)
     client = PersoClient(api_key="dummy-key", space_seq=999)
-    client.add_speaker_from_sentence(409873, 11056763)
+    client.add_speaker_from_sentence(400001, 11000001)
     url, body = calls[0]
-    assert url.endswith("/projects/409873/spaces/999/speakers/from-sentence")
-    assert body == {"sourceSentenceSeq": 11056763}
+    assert url.endswith("/projects/400001/spaces/999/speakers/from-sentence")
+    assert body == {"sourceSentenceSeq": 11000001}
 
 
 def test_download_target_scans_for_the_link_and_saves(monkeypatch, tmp_path):
@@ -917,7 +922,7 @@ def test_download_target_scans_for_the_link_and_saves(monkeypatch, tmp_path):
     monkeypatch.setattr(perso_client_module.httpx, "get", fake_get)
     client = PersoClient(api_key="dummy-key", space_seq=999)
     out = tmp_path / "bg.src"
-    client.download_target(409873, "backgroundAudio", str(out))
+    client.download_target(400001, "backgroundAudio", str(out))
     assert out.read_bytes() == b"BG-BYTES"
 
 
@@ -1189,7 +1194,8 @@ def test_a_video_longer_than_the_plan_gets_its_own_error():
     assert e.value.limit_seconds == 60
     assert e.value.code == "F4008"
     assert e.value.reason == "영상 길이가 60000ms를 초과했습니다"
-    assert e.value.link.startswith("https://perso.ai/pricing?utm_source=")
+    assert e.value.link.startswith("https://perso.ai/workspace/vt?pricing&utm_source=")
+    assert e.value.link.endswith("&utm_content=pricing")
     # Another code is still a plain refusal with Perso's reason.
     with pytest.raises(httpx.HTTPStatusError):
         perso_client_module._raise_for_status(_refusal(400, {"message": "no", "code": "F4001"}))
@@ -1203,7 +1209,8 @@ def test_a_model_the_plan_does_not_cover_is_not_a_wrong_key():
         perso_client_module._raise_for_status(r)
     assert e.value.reason == "Pro plan required"
     assert e.value.code == "VT40314"
-    assert e.value.link.startswith("https://perso.ai/pricing?utm_source=")
+    assert e.value.link.startswith("https://perso.ai/workspace/vt?pricing&utm_source=")
+    assert e.value.link.endswith("&utm_content=pricing")
     with pytest.raises(perso_client_module.PersoInvalidKeyError):
         perso_client_module._raise_for_status(_refusal(403, {"message": "invalid key"}))
 
@@ -1232,6 +1239,61 @@ def test_note_credits_logs_the_difference_and_adds_it_up():
     assert logs == ["   Perso credits used: 6", "   Perso credits used: 4"]
     assert not any("94" in line or "90" in line or "left" in line for line in logs)
     assert pc.credits_used == 10
+
+
+def test_note_credits_counts_a_fraction_exactly():
+    # Linnet 4 Lite costs 0.24 a second, so balances are decimals (seen
+    # 2026-11-19): the old whole-number cut recorded 2 and 17 for costs of 2.4
+    # and 16.8, and float subtraction alone gives 2.3999999999999773.
+    from app.perso_client import note_credits
+
+    class FakeClient:
+        def __init__(self):
+            self.balance = 1002.55
+
+        def describe_workspace(self):
+            return {"seq": 1, "name": "WS", "credits": self.balance}
+
+    pc = FakeClient()
+    logs = []
+    before = pc.describe_workspace()
+    pc.balance = 1000.15
+    note_credits(before, pc, logs.append, "the Perso cloud dub")
+    assert logs == ["   Perso credits used: 2.4"]
+    assert pc.credits_used == 2.4
+    before = pc.describe_workspace()
+    pc.balance = 983.35
+    note_credits(before, pc, logs.append, "the Perso cloud dub")
+    assert logs[1] == "   Perso credits used: 16.8"
+    assert pc.credits_used == 19.2
+
+
+def test_note_credits_total_stays_clean_across_small_costs_and_a_whole_one_stays_whole():
+    from app.perso_client import note_credits
+
+    class FakeClient:
+        def __init__(self):
+            self.balance = 100.0
+
+        def describe_workspace(self):
+            return {"seq": 1, "name": "WS", "credits": self.balance}
+
+    pc = FakeClient()
+    logs = []
+    for _ in range(3):
+        before = pc.describe_workspace()
+        pc.balance = round(pc.balance - 0.24, 2)
+        note_credits(before, pc, logs.append, "Perso STT")
+    assert logs == ["   Perso credits used: 0.24"] * 3
+    assert pc.credits_used == 0.72
+
+    # A whole cost is a whole number in the line and the total: never "6.0".
+    pc.credits_used = 0
+    before = {"seq": 1, "name": "WS", "credits": 100.0}
+    pc.balance = 94.0
+    note_credits(before, pc, logs.append, "Perso STT")
+    assert logs[-1] == "   Perso credits used: 6"
+    assert isinstance(pc.credits_used, int) and pc.credits_used == 6
 
 
 def test_note_credits_survives_a_client_that_cannot_say():
@@ -1529,10 +1591,35 @@ FREE_PLAN_REFUSAL = {"code": "VT5003", "detailCode": "FREE_USER_CAN_NOT_DOWNLOAD
                      "message": "Free user cannot download"}
 
 
-def test_a_free_plan_workspaces_refused_download_is_its_own_error_and_not_asked_again(monkeypatch):
+# A finished project's own answer (unwrapped, as Perso sends it): the storage
+# path of the dubbed video, which the media host serves with no key.
+FREE_PLAN_PROJECT = {"seq": 888, "progressReason": "Completed",
+                     "translatedMetaData": {"filePath": "/perso-storage/abc/2026_11/translated.mp4",
+                                            "width": 1280, "height": 720, "durationMs": 10000}}
+
+
+def test_a_free_plan_workspace_takes_the_video_the_project_names_instead_of_the_refused_download(monkeypatch, tmp_path):
+    """The web player shows a free-plan workspace its dubbing from the
+    project's translatedMetaData file; the app takes that same file, so the
+    job finishes with a video like any other (owner, 2026-11-07)."""
+    waits = _answering(monkeypatch, [(200, {"result": {"hasTranslatedVideo": True}}), (500, FREE_PLAN_REFUSAL),
+                                     (200, FREE_PLAN_PROJECT)])
+    fetched = []
+    client = PersoClient(api_key="dummy-key", space_seq=999)
+    monkeypatch.setattr(client, "download_media", lambda url, out, what: fetched.append((url, out, what)) or out)
+    out = str(tmp_path / "dub.mp4")
+    assert client.download_dub(888, out) == out
+    assert waits == []
+    assert fetched == [("/perso-storage/abc/2026_11/translated.mp4", out, "perso dubbing")]
+    # The result plays in the app and is not handed back (owner, 2026-11-09).
+    assert client.free_plan is True
+
+
+def test_a_free_plan_workspaces_refused_download_is_its_own_error_when_the_project_names_no_video(monkeypatch):
     from app.perso_client import PersoFreePlanError
 
-    waits = _answering(monkeypatch, [(200, {"result": {"hasTranslatedVideo": True}}), (500, FREE_PLAN_REFUSAL)])
+    waits = _answering(monkeypatch, [(200, {"result": {"hasTranslatedVideo": True}}), (500, FREE_PLAN_REFUSAL),
+                                     (200, {"seq": 888, "translatedMetaData": {"filePath": None}})])
     client = PersoClient(api_key="dummy-key", space_seq=999)
     with pytest.raises(PersoFreePlanError) as caught:
         client.download_dub(888, "/nowhere/out.mp4")
@@ -1541,3 +1628,58 @@ def test_a_free_plan_workspaces_refused_download_is_its_own_error_and_not_asked_
     assert str(caught.value) == ("Perso does not let a free-plan workspace download the result "
                                  "(HTTP 500, VT5003 / FREE_USER_CAN_NOT_DOWNLOAD)")
     assert caught.value.response.status_code == 500   # for the job log's HTTP line
+    assert client.free_plan is False
+
+
+def test_a_free_plan_workspaces_refused_download_stays_its_own_error_when_the_project_cannot_be_read(monkeypatch):
+    # The project read that looks for the video is an extra step: Perso
+    # answering it badly (down, or an answer of another shape) must not turn
+    # "done on Perso" into a server error -- dub_launch.py tells the two apart.
+    from app.perso_client import PersoFreePlanError
+
+    # Perso down (a 503 the read asks again after its waits, then gives up on),
+    # or an answer of another shape.
+    for project_answer in [(503, {"message": "down"}), (200, {"result": "not an object"}), (200, None)]:
+        _answering(monkeypatch, [(200, {"result": {"hasTranslatedVideo": True}}), (500, FREE_PLAN_REFUSAL),
+                                 project_answer])
+        client = PersoClient(api_key="dummy-key", space_seq=999)
+        with pytest.raises(PersoFreePlanError) as caught:
+            client.download_dub(888, "/nowhere/out.mp4")
+        assert not isinstance(caught.value, PersoUnavailableError), project_answer
+        assert caught.value.response.status_code == 500, project_answer
+
+
+def test_a_perso_call_that_did_not_finish_still_says_what_it_spent_and_only_once():
+    from app.perso_client import begin_credit_watch, end_credit_watch, note_credits
+
+    class FakeClient:
+        balance = 100
+
+        def describe_workspace(self):
+            return {"seq": 1, "credits": self.balance}
+
+    def log(line):
+        logs.append(line)
+    log.stage_seconds = {}   # a job's log (app/jobs.py _launch)
+    logs = []
+
+    # Failed half way: the closer counts it, onto the client and the job's log.
+    pc = FakeClient()
+    ws = begin_credit_watch(pc)
+    pc.balance = 88
+    end_credit_watch(ws, pc, log)
+    assert logs == ["   Perso credits used: 12"]
+    assert pc.credits_used == 12 and log.perso_credits == 12
+
+    # One that cost nothing adds no line, and the total stays.
+    ws = begin_credit_watch(pc)
+    end_credit_watch(ws, pc, log)
+    assert logs == ["   Perso credits used: 12"] and log.perso_credits == 12
+
+    # Finished: note_credits counted it, and the closer after it adds nothing.
+    ws = begin_credit_watch(pc)
+    pc.balance = 80
+    note_credits(ws, pc, log, "Perso STT")
+    pc.balance = 70
+    end_credit_watch(ws, pc, log)
+    assert pc.credits_used == 20 and log.perso_credits == 20

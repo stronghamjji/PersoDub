@@ -50,7 +50,7 @@ def posted_form(monkeypatch, tmp_path):
     # (the same stand-in as tests/test_mcp_server.py's _new_reply).
     monkeypatch.setattr(mcp_server, "_asked", {})
     monkeypatch.setattr(mcp_server, "_ASK_FILE", str(tmp_path / "asked.json"))
-    mcp_server._write_asks({"queue_dub": {"plan": "*", "pid": 0}})
+    mcp_server._write_asks({"queue_dub": {"plan": "*", "reply": mcp_server._REPLY - 1}})
     monkeypatch.setattr(languages, "_fetch", lambda: None)   # Perso's language list: the bundled copy
     # A local dub reads the saved defaults first (which stages are paid).
     monkeypatch.setattr(mcp_server.httpx, "get", lambda url, **kw: _Answer({"defaults": {}}))

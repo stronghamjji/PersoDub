@@ -46,7 +46,7 @@ def _fake_to_wav(src, dest, **kw):
 
 def test_materialize_writes_every_file_the_editor_reads(tmp_path):
     work = str(tmp_path)
-    perso_materialize.materialize(_FakeClient(), 409873, work, "en",
+    perso_materialize.materialize(_FakeClient(), 400001, work, "en",
                                   to_wav=_fake_to_wav, log=lambda m: None)
 
     # the scripts, with the right lines in the right slots
@@ -82,10 +82,10 @@ def test_materialize_writes_every_file_the_editor_reads(tmp_path):
 
 def test_materialize_is_idempotent(tmp_path):
     work = str(tmp_path)
-    perso_materialize.materialize(_FakeClient(), 409873, work, "en",
+    perso_materialize.materialize(_FakeClient(), 400001, work, "en",
                                   to_wav=_fake_to_wav, log=lambda m: None)
     # a second run must not fail or duplicate anything
-    perso_materialize.materialize(_FakeClient(), 409873, work, "en",
+    perso_materialize.materialize(_FakeClient(), 400001, work, "en",
                                   to_wav=_fake_to_wav, log=lambda m: None)
     with open(os.path.join(work, "lines.json"), encoding="utf-8") as f:
         assert len(json.load(f)["lines"]) == 2
@@ -102,7 +102,7 @@ def test_materialize_reports_a_line_perso_is_still_making(tmp_path):
 
     work = str(tmp_path)
     logs = []
-    out = perso_materialize.materialize(_RegeneratingClient(), 409873, work, "en",
+    out = perso_materialize.materialize(_RegeneratingClient(), 400001, work, "en",
                                         to_wav=_fake_to_wav, log=logs.append)
     assert out["missing_audio"] == 1
     assert any("no audio on Perso yet" in l for l in logs)

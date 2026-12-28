@@ -25,6 +25,7 @@ class SynthesisRequest:
     ref_text: Optional[str] = None    # Transcript of the sample voice (audio and text must match)
     voice_id: Optional[str] = None    # Pre-registered voice (skip re-cloning; Qwen /clone-once flow)
     mode: Optional[str] = None        # Qwen voice-clone mode: "timbre" | "icl" (None = engine default)
+    instruct: Optional[str] = None    # Qwen CustomVoice: how the line is said, in English (app/voice_maker.py MOODS)
     language: Optional[str] = None
     duration: Optional[float] = None  # Length (seconds) of the slot this line goes into — a hint
     num_step: int = 32

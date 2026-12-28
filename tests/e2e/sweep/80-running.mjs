@@ -8,13 +8,14 @@
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { sleep, shown, pressable, isOpen, isClosed, onHome, textOf } from "../lib/cdp.mjs";
+import { dubFromHome, openAdvanced } from "../lib/home.mjs";
 
 export const area = "running";
 
 const CHOICES_KEY = "persodub.lastChoices";
 const LIVE = ["queued", "running", "cancelling"];
 const AREA_PREFIX = "e2e-running-";
-const STAGES = ["Separating audio", "Transcribing", "Translating", "Dubbing"];
+const STAGES = ["Separating background", "Transcribing", "Translating", "Dubbing"];
 const since = (t0) => Math.round((Date.now() - t0) / 100) / 10;
 const nameOf = (j) => String(j.title || j.project || "");
 const getJob = (app, id) => app.api(`/api/dub/jobs/${id}`);
@@ -87,7 +88,7 @@ async function toHome(app) {
     await app.key("Escape");
     await sleep(300);
   }
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
 }
 
@@ -98,9 +99,7 @@ async function newDraft(app, ctx, tag) {
   const file = join(ctx.out, `${name}.mp4`);
   copyFileSync(ctx.video, file);
   await toHome(app);
-  await app.click("#homeDubCard");
-  await app.waitFor("the Dubbing tab's Import block", 10000, shown, "#dubbingZone .import-head");
-  await app.feed("#dubbingZone .import-head", file);
+  await dubFromHome(app, file);
   const ready = await app.waitFor("the Before dubbing card with Start lit", 120000, () => {
     const s = document.querySelector("#dubbingImportStatus");
     if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
@@ -387,11 +386,12 @@ export const steps = [
       const r = ctx.state.run;
       if (!r) throw new Error("step 1 did not run");
       const onSetup = () => !document.querySelector("#draftSetup").hidden && !document.querySelector("#draftStartBtn").disabled;
-      if (r.draft && (await app.inPage(pressable, '#leftTabs [data-tab="dubbing"]'))) {
-        await app.click('#leftTabs [data-tab="dubbing"]');
+      if (r.draft && (await app.inPage(pressable, '#leftTabs .left-tab.on:not([data-tab="dubbing"])'))) {
+        await app.click('#leftTabs .left-tab.on:not([data-tab="dubbing"])');
         await app.waitFor("the Before dubbing card", 10000, onSetup).catch(() => {});
       }
       if (!(await app.inPage(onSetup))) await newDraft(app, ctx, "e");
+      await openAdvanced(app);   // the Translation row is the Advanced face's
       const was = await app.js(`document.querySelector("#translateSelect").value`);
       await app.click("#translateSelectBtn");
       const opts = await app.waitFor("the Translation list", 15000, () => {

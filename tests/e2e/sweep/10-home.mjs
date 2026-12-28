@@ -2,6 +2,7 @@
 // project from its card's menu, and a finished dub's card opening its screen.
 // Only a card named e2e-click-* or e2e-dub* is ever deleted.
 import { shown, pressable, isOpen, isClosed, onHome, textOf, Skip } from "../lib/cdp.mjs";
+import { openHomePage, PAGES } from "../lib/home.mjs";
 
 export const area = "home";
 
@@ -10,7 +11,7 @@ const DELETABLE = /^(e2e-click-|e2e-dub)/;
 async function toHome(app) {
   const dialog = await app.js(`document.querySelector(".modal-overlay.open")?.id || ""`);
   if (dialog) throw new Error(`#${dialog} is open; the step starts with no dialog in the way`);
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
 }
 
@@ -35,12 +36,13 @@ export const steps = [
     async run(app) {
       await toHome(app);
       const n = await app.waitFor("the project grid to paint", 15000, () => document.querySelectorAll("#projectsGrid .proj-card").length);
-      const tools = { "#homeDubCard": "Dubbing", "#homeEraseCard": "Erase subtitles", "#homeCaptionsCard": "Burn in subtitles", "#homeSaveCard": "Save video" };
-      for (const [sel, key] of Object.entries(tools)) {
-        await app.waitFor(`${sel} on show`, 5000, shown, sel);
-        const said = await app.inPage(textOf, `${sel} .home-card-title`);
-        if (said !== app.tr(key)) throw new Error(`${sel} is named "${said}", not "${app.tr(key)}"`);
+      // The four pages in the left menu: each button shows its own page, named in the header, and the button lights.
+      const pages = [];
+      for (const name of ["erase", "cap", "save", "dub"]) {
+        await openHomePage(app, name);
+        pages.push(app.tr(PAGES[name].title));
       }
+      for (const sel of ["#homeNavAgent", "#homeNavSettings", "#homeAgentBtn"]) await app.waitFor(`${sel} on show`, 5000, shown, sel);
       const pill = await app.inPage(() => {
         const b = document.querySelector("#homePerso"), img = b.querySelector("img");
         return { label: b.getAttribute("aria-label"), alt: img.alt, loaded: img.naturalWidth > 0, on: b.getClientRects().length > 0 };
@@ -48,7 +50,7 @@ export const steps = [
       if (!pill.on || !pill.loaded || pill.label !== "Perso Dubbing") throw new Error(`the Perso pill: ${JSON.stringify(pill)}`);
       const gh = await app.inPage(textOf, "#homeGhName");
       if (gh !== app.tr("PersoDub on GitHub") || !(await app.inPage(pressable, "#homeGhName"))) throw new Error(`the GitHub button reads "${gh}"`);
-      return `${n} cards; tool cards ${Object.values(tools).map((k) => app.tr(k)).join(", ")}; Perso pill "${pill.label}" with its wordmark; "${gh}"`;
+      return `${n} cards; menu pages ${pages.join(", ")} each shown alone under its name; Perso pill "${pill.label}" with its wordmark; "${gh}"`;
     } },
 
   { name: "projects fold and unfold", looks: ["#projectsHead", "#projectsGrid"],
@@ -113,8 +115,10 @@ export const steps = [
       const title = await app.inPage(textOf, "#homeWhatsNewTitle");
       await app.click("#homeWhatsNew");
       await app.waitFor("the update window", 5000, isOpen, "#updateOverlay");
+      // A build with no update address names the version in the
+      // title alone, and no line under it (ui/src/updateWindow.mjs, check-off).
       const head = await app.waitFor("its version line", 5000, () => {
-        const v = document.querySelector("#updCurrent").textContent.trim();
+        const v = document.querySelector("#updCurrent").textContent.trim() || document.querySelector("#updTitle").textContent.trim();
         return /\d+\.\d+\.\d+/.test(v) ? { h: document.querySelector("#updHead").textContent.trim(), v, notes: document.querySelectorAll("#updNotes li").length } : null;
       });
       await app.shot("home-whats-new-open");
@@ -123,21 +127,22 @@ export const steps = [
       return `"${title}" opened "${head.h}" (${head.v}, ${head.notes} notes); Escape closed it`;
     } },
 
-  { name: "help", looks: ["#helpOverlay"],
+  { name: "help", looks: ["#homeHelp", "#helpOverlay"],
     async run(app) {
       await toHome(app);
       const label = await app.inPage(textOf, "#homeHelp");
       if (label !== app.tr("Help")) throw new Error(`the Help button reads "${label}"`);
+      // Help is Bangul's Help window (ui/src/helpSheet.mjs); its User guide and FAQ links open the repository's docs.
       await app.click("#homeHelp");
-      await app.waitFor("the Help dialog", 5000, isOpen, "#helpOverlay");
-      const help = await app.inPage(() => ({ title: document.querySelector("#helpTitle").textContent.trim(),
-                                             items: document.querySelectorAll("#helpOverlay .help-item").length }));
-      await app.shot("home-help-open");
-      // Dubbing, Erase subtitles, Save video and the Dub Agent: Separate audio left the tools (2026-10-23).
-      if (help.title !== app.tr("What {app} does") || help.items !== 4) throw new Error(`Help shows "${help.title}" with ${help.items} items`);
+      await app.waitFor("Bangul's Help", 5000, isOpen, "#helpOverlay");
+      const tabs = await app.js(`document.querySelectorAll("#helpNav [role=tab]").length`);
+      if (tabs !== 11) throw new Error(`Help has ${tabs} items, not 11`);
+      const urls = await app.opened(async () => { await app.click("#helpGuide"); await app.click("#helpFaq"); });
+      const docs = urls.map((u) => (u.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/main\/docs\/(\w+)\.md$/) || [])[1]);
+      if (docs.join() !== "usage,faq") throw new Error(`${app.tr("User guide")} and ${app.tr("FAQ")} opened ${urls.join(", ") || "nothing"}`);
       await app.key("Escape");
-      await app.waitFor("the Help dialog to close", 5000, isClosed, "#helpOverlay");
-      return `"${label}" opened the Help dialog "${help.title}" (${help.items} tools, not an external link); Escape closed it`;
+      await app.waitFor("Escape to close Help", 5000, isClosed, "#helpOverlay");
+      return `"${label}" opened Help (${tabs} items); ${app.tr("User guide")} and ${app.tr("FAQ")} → the repository's docs/usage.md and docs/faq.md; Escape closed it`;
     } },
 
   { name: "delete a test project", looks: ["#deleteOverlay", "#projectCardMenu", "#projectsGrid"],
@@ -190,7 +195,7 @@ export const steps = [
       const got = await app.waitFor("the finished screen", 15000, (id) => document.body.dataset.screen === "done" && document.body.dataset.jobId === id
         && !!document.querySelector("#scriptBox .sc-row, #scriptBox .script-empty") && document.querySelector("#topbarTitle").textContent.trim(), job.id);
       await app.shot("home-finished-screen");
-      await app.click("#homeBtn");
+      await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
       return `card ${job.id} opened data-screen=done, title "${got}"; ${app.tr("Home")} returned`;
     } },

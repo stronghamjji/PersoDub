@@ -18,14 +18,24 @@ from pydantic import BaseModel
 
 from app import i18n, state
 from app.i18n import t
-from app.perso_client import APP_VERSION, RECHARGE_LINK, SIGNUP_LINK, UTM_TAIL, WORKSPACE_LINK, list_dubbing_spaces
+from app.models import _dir_bytes
+from app.perso_client import (
+    APP_VERSION,
+    RECHARGE_LINK,
+    SIGNUP_LINK,
+    UTM_TAIL,
+    WORKSPACE_LINK,
+    list_dubbing_spaces,
+)
 from app.settings_env import (
     current_value,
     read_key_status,
+    read_outside_chat_approval,
     read_share_usage,
     read_value,
     write_keys,
     write_language,
+    write_outside_chat_approval,
     write_share_usage,
 )
 
@@ -38,6 +48,7 @@ class SettingsRequest(BaseModel):
     perso_api_key: Optional[str] = None
     perso_space_seq: Optional[str] = None
     share_usage: Optional[bool] = None
+    outside_chat_approval: Optional[bool] = None
     ui_language: Optional[str] = None
 
 
@@ -72,6 +83,8 @@ def settings_get():
             # Settings > Privacy's one switch: usage counts, button and screen
             # events, job records and failure reports. On until it is turned off.
             "share_usage": read_share_usage(),
+            # A yes in the user's own Claude chat approves credit work: on until saved off.
+            "outside_chat_approval": read_outside_chat_approval(),
             # "auto", "en" or "ko" (app/i18n.py): the page resolves "auto"
             # against the computer's language itself.
             "ui_language": i18n.saved_setting(),
@@ -115,6 +128,9 @@ def settings_post(body: SettingsRequest):
     # re-reads kit.env before every send, so the next one already obeys it.
     if body.share_usage is not None:
         write_share_usage(body.share_usage)
+    # The ledger reads it again at every take (app/api/outside.py), so no restart either.
+    if body.outside_chat_approval is not None:
+        write_outside_chat_approval(body.outside_chat_approval)
     # The language, saved and then in force for the engine's next sentence:
     # the engine keeps the one it decided on (app/i18n.py), so it is told.
     if body.ui_language is not None:
@@ -150,6 +166,13 @@ def settings_reveal_output():
     except OSError as e:
         raise HTTPException(500, t("Could not open the folder: {reason}", reason=e))
     return {"ok": True}
+
+
+@router.get("/api/settings/storage")
+def settings_storage():
+    """Bytes the finished projects take on this computer, for Home's "Saved on
+    this computer" line (owner, 2026-11-26); 0 before the first dub made the folder."""
+    return {"bytes": _dir_bytes(state.WORKSPACE)}
 
 
 @router.get("/api/perso/spaces")

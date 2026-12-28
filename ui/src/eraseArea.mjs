@@ -243,10 +243,10 @@ export function noGpuNote(platformKey) {
     ? t("No graphics card found. Erasing will take about 5x longer.") : "";
 }
 
-/** "Local model · about 9 min" for the tab's foot, or "" when there is nothing to promise. */
+/** "Free (on your PC) · about 9 min" for the tab's foot, or "" when there is nothing to promise. */
 export function estimateLabel(seconds) {
   if (!seconds) return "";
-  return t("Local model · about {n} min", { n: Math.max(1, Math.ceil(seconds / 60)) });
+  return t("Free (on your PC) · about {n} min", { n: Math.max(1, Math.ceil(seconds / 60)) });
 }
 
 /**

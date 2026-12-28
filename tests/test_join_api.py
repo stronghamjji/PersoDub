@@ -489,7 +489,7 @@ def test_taking_the_video_out_removes_its_files_and_nothing_else(lengths, builds
     _bring(jid)
     _joined(jid)
     # What the timeline drew of it is kept beside it (app/media_preview.py).
-    for name in ("join.mp4.filmstrip.jpg", "join.mp4.waveform.json", "input.mp4.waveform.json"):
+    for name in ("join.mp4.filmstrip180.jpg", "join.mp4.waveform.json", "input.mp4.waveform.json"):
         open(os.path.join(work, name), "wb").close()
     r = client.delete(f"/api/dub/jobs/{jid}/join/video")
     assert r.status_code == 200 and r.json() == {"video": None}
@@ -511,7 +511,7 @@ def test_a_video_that_cannot_be_taken_out_yet_stays_in_with_everything_it_had(le
     _bring(jid)
     before = _put(jid, video=[[0, 4]], tempo=2).json()
     _joined(jid)
-    for name in ("join.mp4.filmstrip.jpg", "join.mp4.waveform.json"):
+    for name in ("join.mp4.filmstrip180.jpg", "join.mp4.waveform.json"):
         open(os.path.join(work, name), "wb").close()
     files = _files(work)
     refused = hold("join.mp4")

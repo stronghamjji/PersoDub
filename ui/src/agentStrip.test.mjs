@@ -88,7 +88,7 @@ function words(node) {
 
 /** A page, a fetch log, and the globals the strip reads. */
 function harness({ agents = [], stored = {}, screen = "done", jobId = "job-1",
-                   chat = null, breakPicker = false, models = [] } = {}) {
+                   chat = null, breakPicker = false, models = [], jobs = [] } = {}) {
   const els = new Map();
   const $ = (id) => {
     if (!els.has(id)) {
@@ -106,7 +106,7 @@ function harness({ agents = [], stored = {}, screen = "done", jobId = "job-1",
       set() { throw new Error("no label"); }, get() { return ""; },
     });
   }
-  const log = { calls: [], emitted: [], errors: [], timers: [],
+  const log = { calls: [], emitted: [], errors: [], timers: [], steps: [],
                 stored: new Map(Object.entries(stored)) };
 
   const real = { document: globalThis.document, localStorage: globalThis.localStorage,
@@ -165,6 +165,7 @@ function harness({ agents = [], stored = {}, screen = "done", jobId = "job-1",
     }
     if (url === "/api/agent/login" && refuseLogin) return { ok: false, json: async () => ({}) };
     if (url === "/api/models") return { ok: true, json: async () => ({ models }) };
+    if (url === "/api/dub/jobs") return { ok: true, json: async () => ({ jobs: typeof jobs === "function" ? jobs() : jobs }) };
     return { ok: true, json: async () => ({}) };
   };
 
@@ -174,6 +175,7 @@ function harness({ agents = [], stored = {}, screen = "done", jobId = "job-1",
     // A test opens another project by naming it here.
     getJobId: () => ("jobId" in log ? log.jobId : jobId),
     emit: (name) => log.emitted.push(name),
+    record: (name, props) => log.steps.push([name, props]),
   });
   return { $, log, body, refuseLogin: () => { refuseLogin = true; } };
 }
@@ -324,6 +326,21 @@ test("the assistant's markdown comes back as three tags and nothing else", () =>
     "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
 });
 
+test("a file name keeps its underscores, a link keeps its words, and a | table is a table (F-4, C-1)", () => {
+  assert.equal(replyHtml("`여행_둘째날_영상.mp4` and 여행_둘째날_영상.mp4"),
+    "<code>여행_둘째날_영상.mp4</code> and 여행_둘째날_영상.mp4");
+  assert.equal(replyHtml("**`a_b_c.mp4`**"), "<strong><code>a_b_c.mp4</code></strong>");
+  assert.equal(replyHtml("Saved [F_x_.srt](/Users/me/_work_/F_x_.srt)."),
+    'Saved <span title="/Users/me/_work_/F_x_.srt">F_x_.srt</span>.');
+  // An address with a space in it comes in angle brackets, and was shown as it came, "](<" and all (F56).
+  assert.equal(replyHtml("[Saved](</Users/me/my clips/paris (no subtitles).mp4>). Next."),
+    '<span title="/Users/me/my clips/paris (no subtitles).mp4">Saved</span>. Next.');
+  assert.equal(replyHtml("[A](<C:\\x y\\a.mp4>) and [B](</b c.mp4>)"),
+    '<span title="C:\\x y\\a.mp4">A</span> and <span title="/b c.mp4">B</span>');
+  assert.equal(replyHtml("Here:\n| File | Size |\n|---|---|\n| `a_b.mp4` | 2 MB |\nThat is all."),
+    "Here:<table><tr><th>File</th><th>Size</th></tr><tr><td><code>a_b.mp4</code></td><td>2 MB</td></tr></table>That is all.");
+});
+
 test("a row of the picker: the name, the reason, the tick and the chevron", () => {
   const real = globalThis.document;
   globalThis.document = {
@@ -374,7 +391,7 @@ test("the four parts come up: the state line, the picker, the input and the butt
     assert.equal(h.$("assistantFold").getAttribute("aria-expanded"), "true");
     assert.equal(h.$("assistantFold").title, "Hide the conversation");
     assert.equal(h.log.stored.get("persodub.layout.agentOpen"), "1");
-    assert.equal(h.$("assistantInput").placeholder, "Ask anything");
+    assert.equal(h.$("assistantInput").placeholder, "Ask for anything");
     assert.equal(h.$("assistantInput").focused, true);
     // The strip follows the app's screens through document.body alone.
     // ...and the project that is open, the same way.
@@ -397,7 +414,7 @@ test("a part that throws is said once and leaves the other three working", async
   try {
     await flush();
     assert.equal(h.$("assistantState").textContent, "Claude · signed in as me@example.com");
-    assert.equal(h.$("assistantInput").placeholder, "Ask anything");
+    assert.equal(h.$("assistantInput").placeholder, "Ask for anything");
     assert.equal(h.$("assistantGo").title, "Send");
     // Said once, however many repaints ran -- and it names the part.
     const said = h.log.errors.filter((a) => String(a[0]).includes("picker"));
@@ -443,6 +460,7 @@ test("picking a model writes the choice down, and a saved one is read back", asy
     // A heading, then one row per assistant.
     assert.deepEqual(menu.children.slice(1).map((r) => words(r.children[0])),
       ["Claudesigned in as me@example.com", "Codexnot signed in"]);
+    assert.deepEqual(menu.children.slice(1).map((r) => r.getAttribute("data-press")), ["agent_menu_agent_claude", "agent_menu_agent_codex"]);
 
     // Codex is signed out, so its row is greyed out and does not open
     // (user, 2026-09-10) -- picking one that cannot answer only moves the dead
@@ -451,6 +469,9 @@ test("picking a model writes the choice down, and a saved one is read back", asy
 
     // Into Claude, then its first model.
     await menu.children[1].fire("click", { stopPropagation() {} });
+    // Back up and Claude's models have press names of their own, as Codex's do (G39).
+    assert.equal(menu.children[0].dataset.press, "agent_menu_back");
+    assert.match(menu.children[1].getAttribute("data-press"), /^agent_menu_model_\w/, "the model's own name, not one for every model");
     await menu.children[1].fire("click");
     assert.equal(JSON.parse(h.log.stored.get("persodub.assistantChoice")).agent, "claude");
     assert.equal(h.$("assistantModelLabel").textContent, "Claude · Opus");
@@ -566,6 +587,95 @@ test("on the erase screen no job is claimed, and the message still goes", async 
     const post = h.log.calls.find((c) => c.url === "/api/agent/chat");
     assert.ok(post, "the turn was sent");
     assert.equal(JSON.parse(post.body).job_id, null);
+  } finally { h.log.restore(); }
+});
+
+// A draft is no job yet: its language picker is the only place the language is,
+// and an estimate went out in English while it said Korean (2026-11-23).
+test("on a draft the message carries the language its picker is set to", async () => {
+  const chat = stream([{ kind: "done" }]);
+  const h = harness({ agents: [CLAUDE], chat, screen: "done", jobId: null });
+  try {
+    await flush();
+    h.$("targetLangSelect").value = "ko";
+    const input = h.$("assistantInput");
+    input.value = "how many credits?";
+    await input.fire("input", {});
+    await h.$("assistantGo").fire("click", {});
+    await flush(60);
+    const post = h.log.calls.find((c) => c.url === "/api/agent/chat");
+    assert.equal(JSON.parse(post.body).draft_language, "ko");
+  } finally { h.log.restore(); }
+});
+
+// A dubbing is set up on Home's Dubbing page: no job, and the screen is "home" (F49).
+test("on Home's Dubbing page the message carries the language its picker is set to, and on Home's own page none", async () => {
+  const chat = stream([{ kind: "done" }]);
+  const h = harness({ agents: [CLAUDE], chat, screen: "home", jobId: null });
+  try {
+    await flush();
+    h.$("targetLangSelect").value = "ko";
+    for (const hidden of [false, true]) {
+      h.$("homePageDub").hidden = hidden;
+      const input = h.$("assistantInput");
+      input.value = "how many credits?";
+      await input.fire("input", {});
+      await h.$("assistantGo").fire("click", {});
+      await flush(60);
+    }
+    const posts = h.log.calls.filter((c) => c.url === "/api/agent/chat").map((c) => JSON.parse(c.body).draft_language);
+    assert.deepEqual(posts, ["ko", undefined]);
+  } finally { h.log.restore(); }
+});
+
+// What the agent started is charted as a start on the screen is, once each,
+// and a plan it only priced is no start at all (F-8, 2026-11-29).
+test("a dub or an erase the agent started is one dub_started or tool_started, marked as the agent's", async () => {
+  const now = new Date();
+  const at = (s) => new Date(now.getTime() + s * 1000);
+  // jobs.py writes "created" in this computer's local time, without an offset.
+  const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 23);
+  const list = [
+    { id: "old", kind: "dub", created: local(at(-600)), dub_mode: "local", language_code: "en" },
+    { id: "d1", kind: "dub", created: local(at(1)), dub_mode: "local", language_code: "ko", tts: "moss", duration: 10 },
+    { id: "e1", kind: "erase", created: local(at(2)) },
+    { id: "v1", kind: "voice", created: local(at(3)), voice_model: "custom", language_code: "yue" },
+  ];
+  const chat = () => stream([
+    { kind: "progress", label: "Queueing dubbing", tool: "queue_dub" }, LANDED,
+    { kind: "progress", label: "Erasing subtitles", tool: "erase_subtitles" }, LANDED,
+    { kind: "done" },
+  ]);
+  const h = harness({ agents: [CLAUDE], chat: chat(), jobs: list });
+  try {
+    await flush();
+    await say(h, "dub it and erase the other one");
+    await flush(60);
+    // The message itself is a step first, however it was sent, and never its words (2026-12-09).
+    assert.deepEqual([h.log.steps[0][0], h.log.steps[0][1].agent], ["agent_asked", "claude"]);
+    assert.ok(!JSON.stringify(h.log.steps[0]).includes("dub it"));
+    assert.deepEqual(h.log.steps.slice(1), [
+      ["dub_started", { mode: "local", target_lang: "ko", minutes: 0, video_seconds: 10, speakers: 0, tts: "moss", voice: "moss", agent: true }],
+      ["tool_started", { tool: "erase", from: "agent" }],
+      ["tool_started", { tool: "voice", from: "agent", mode: "local", voice: "custom", target_lang: "yue" }],
+    ]);
+  } finally { h.log.restore(); }
+});
+
+test("Stop is charted apart from Send: the one button names its press by what it does", async () => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const h = harness({ agents: [CLAUDE], chat: stream([{ kind: "text", text: "Working" }], { tail: () => held }) });
+  try {
+    await flush();
+    assert.equal(h.$("assistantGo").dataset.press, "assistant_go");
+    await say(h, "Shorten line 4");
+    assert.equal(h.$("assistantGo").dataset.press, "assistant_stop");
+    await h.$("assistantGo").fire("click");
+    await flush();
+    assert.equal(h.$("assistantGo").dataset.press, "assistant_go");
+    release({ value: undefined, done: true });
+    await flush(40);
   } finally { h.log.restore(); }
 });
 
@@ -688,10 +798,10 @@ test("one call on its own is not counted at the user", async () => {
   } finally { h.log.restore(); }
 });
 
-// Between the message and the first thing back there is only the mascot with
-// its thought bubble. The word is in the page for a screen reader from the
+// Between the message and the first thing back there is only the mascot,
+// its head tilted under a question mark. The word is in the page for a screen reader from the
 // start; it is drawn only once the turn has run long enough to need saying.
-test("while it thinks the mascot holds the dots in a bubble, and a slow turn says so", async () => {
+test("while it thinks the mascot tilts its head under a question mark, and a slow turn says so", async () => {
   const chat = heldStream();
   const h = harness({ agents: [CLAUDE], chat });
   try {
@@ -701,8 +811,7 @@ test("while it thinks the mascot holds the dots in a bubble, and a slow turn say
     assert.deepEqual(drawn.map((c) => c.className), ["bubble me", "thinking"]);
     const dots = drawn[1];
     // Decoration, so no alt text: the span is what says it.
-    assert.match(dots.innerHTML, /^<img src="\/mascot\.png" alt="">/);
-    assert.match(dots.innerHTML, /<div class="think-bubble"><i><\/i><i><\/i><i><\/i><\/div>$/);
+    assert.equal(dots.innerHTML, '<div class="think-mascot"><img src="/mascot.png" alt=""><i>?</i></div>');
     const [label] = dots.children;
     assert.equal(label.tag, "span");
     assert.equal(label.textContent, "Thinking…");
@@ -814,6 +923,32 @@ test("Stop cuts the stream, asks the server to end the turn, and frees the row",
     // And the stream it was reading was cut rather than left pouring in.
     const post = h.log.calls.find((c) => c.url === "/api/agent/chat");
     assert.equal(post.signal.aborted, true);
+    release({ value: undefined, done: true });
+    await flush(40);
+  } finally { h.log.restore(); }
+});
+
+test("while a turn is thought over, the line shows the mascot under a question mark and the words", async () => {
+  // The stream stalls before any word, so the thinking line stays on the page.
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const chat = stream([], { tail: () => held });
+  const h = harness({ agents: [CLAUDE], chat });
+  try {
+    await flush();
+    const input = h.$("assistantInput");
+    input.value = "Shorten line 4";
+    await input.fire("keydown", { key: "Enter", isComposing: false, keyCode: 13,
+                                  preventDefault() {} });
+    await flush(40);
+    const line = h.$("assistantLog").children.find((k) => k.classes.has("thinking"));
+    assert.ok(line, "a thinking line is on the page");
+    assert.match(line.innerHTML, /<div class="think-mascot"><img src="\/mascot\.png" alt=""><i>\?<\/i><\/div>/);
+    // The label is the line's only span, after the mascot.
+    const spans = line.children.filter((k) => k.tag === "span");
+    assert.equal(spans.length, 1);
+    assert.match(spans[0].textContent, /Thinking/);
+
     release({ value: undefined, done: true });
     await flush(40);
   } finally { h.log.restore(); }
@@ -934,6 +1069,25 @@ test("a turn that cancelled or queued a job tells the page to re-read its jobs",
                                   preventDefault() {} });
     await flush(60);
     // Once when the cancel came back, once when the turn was over.
+    assert.deepEqual(h.log.emitted, ["persodub:jobs-changed", "persodub:jobs-changed"]);
+  } finally { h.log.restore(); }
+});
+
+
+test("a turn that resumed a job tells the page to re-read its jobs", async () => {
+  const chat = stream([
+    { kind: "progress", label: "Resuming dubbing", tool: "resume_dub" },
+    { kind: "progress", done: true },
+    { kind: "done", text: "Resumed." },
+  ]);
+  const h = harness({ agents: [CLAUDE], chat });
+  try {
+    await flush();
+    const input = h.$("assistantInput");
+    input.value = "Resume the stopped one";
+    await input.fire("keydown", { key: "Enter", isComposing: false, keyCode: 13,
+                                  preventDefault() {} });
+    await flush(60);
     assert.deepEqual(h.log.emitted, ["persodub:jobs-changed", "persodub:jobs-changed"]);
   } finally { h.log.restore(); }
 });
@@ -1145,6 +1299,8 @@ test("the first turn after the page opens starts a new conversation, the next co
     assert.deepEqual(resumes(), [false, true]);
     await h.$("assistantNewChat").fire("click");
     assert.deepEqual(h.$("assistantLog").children.map((d) => d.innerHTML), ["New conversation."]);
+    // Marked, so the examples to start from come back under it (static/css/app.css; checklist F58).
+    assert.equal(h.$("assistantLog").children[0].className, "bubble ai new-chat");
     await send("third");
     assert.deepEqual(resumes(), [false, true, false]);
   } finally { h.log.restore(); }
@@ -1178,3 +1334,4 @@ test("Codex's list shows at once, a model still being checked or out of the plan
     assert.deepEqual(rows().map((r) => r.disabled), [false, false, true]);
   } finally { h.log.restore(); }
 });
+

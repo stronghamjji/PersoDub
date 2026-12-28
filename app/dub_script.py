@@ -23,9 +23,9 @@ from app.text.cues import match_cue_index
 from app.text.length_fit import in_window
 from app.text.srt import Cue, build_srt, estimate_seconds, parse_srt
 
-# A hair over the slot is not "too long" -- the assembly step lets a line spill
-# that much into the silence after it. The same figure as the screen's.
-OVER_TOLERANCE = 0.05
+# Half a second over its slot or more is "too long"; under it a line fits. The
+# same figure as the screen's (ui/src/scriptTable.mjs MISFIT; owner, 2026-12-03).
+MISFIT = 0.5
 
 ORIGINAL_NAME = "original.srt"
 DUB_NAME = "translated.srt"
@@ -112,6 +112,32 @@ def _voice_is_older_than(wav_path: str, script: str) -> bool:
     return os.path.getmtime(wav_path) < os.path.getmtime(script)
 
 
+# A Perso dubbing's script as Perso last gave it, kept beside the video: shown
+# when Perso cannot be asked (another key saved, no workspace picked,
+# offline), so the project never opens empty (owner, 2026-12-03).
+PERSO_SCRIPT_NAME = "perso_script.json"
+_PERSO_KEPT = ("originalText", "translatedText", "offsetMs", "durationMs", "speakerOrderIndex")
+
+
+def keep_perso_script(work_dir: str, script: dict) -> None:
+    sentences = [{k: s.get(k) for k in _PERSO_KEPT} for s in script.get("sentences") or []]
+    if not sentences:
+        return
+    try:
+        with open(os.path.join(work_dir, PERSO_SCRIPT_NAME), "w", encoding="utf-8") as f:
+            json.dump({"sentences": sentences}, f, ensure_ascii=False)
+    except OSError:
+        pass  # a copy only: the script itself is on Perso
+
+
+def kept_perso_script(work_dir: str) -> Optional[dict]:
+    try:
+        with open(os.path.join(work_dir, PERSO_SCRIPT_NAME), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 def script_path(work_dir: str) -> str:
     """The script that currently counts: the edited one if it exists, else the dubbed one."""
     edited = os.path.join(work_dir, EDITED_NAME)
@@ -178,7 +204,11 @@ def load_lines(work_dir: str, lang: str) -> List[dict]:
         over = 0.0
         if audio_sec is not None or not fits_estimate:
             over = round((audio_sec if audio_sec is not None else estimated) - slot, 2)
-            over = over if over > OVER_TOLERANCE else 0.0
+            over = over if over >= MISFIT else 0.0
+        # Short of its slot by the same half second, which the screen marks as it does an overrun (lineVerdict):
+        # with `over` alone the agent named 2 lines where the screen had 7 in red (checklist F9, 2026-12-19).
+        short = round(slot - (audio_sec if audio_sec is not None else estimated), 2)
+        short = short if short >= MISFIT else 0.0
         lines.append({
             "line": n,
             "start": round(c["start"], 2),
@@ -192,6 +222,7 @@ def load_lines(work_dir: str, lang: str) -> List[dict]:
             "estimated": estimated,
             "fits": (over == 0.0) if audio_sec is not None else fits_estimate,
             "over": over,
+            "short": short,
             "speaker": speakers[s]["speaker"] if s is not None else None,
             "audio_sec": audio_sec,
             # A line written in after being left untranslated has never had a

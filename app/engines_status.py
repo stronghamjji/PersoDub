@@ -14,6 +14,7 @@ request itself fails, which ollama_model_status already reports as
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Callable
 
@@ -238,11 +239,11 @@ def _engine_words(which: str, state: str, failure: str = "") -> str:
         if state == "failed" and failure == "memory":
             return ("The voice engine is not running: this computer ran out of memory. "
                     "Close other programs, then press Start dubbing and it will start again. "
-                    "Dubbing with the Perso API uses almost no memory.")
+                    "Dubbing with High quality (credits) uses almost no memory.")
         return {
             "starting": i18n.t("The voice engine is still starting. Try again in a minute."),
             "failed": i18n.english("The voice engine is not running because it could not start, so this computer "
-                                   "cannot dub. Quit and reopen {app}, or use the Perso API."),
+                                   "cannot dub. Quit and reopen {app}, or use High quality (credits)."),
             "stopped": i18n.english("The voice engine is not running. Quit and reopen {app}."),
         }[state]
     return {
@@ -251,6 +252,45 @@ def _engine_words(which: str, state: str, failure: str = "") -> str:
                          "Quit and reopen {app}, or choose another translator."),
         "stopped": i18n.t("The translation runtime is not running. Quit and reopen {app}."),
     }[state]
+
+
+VOICE_WAIT = "The voice engine is still starting, so the voices wait for it. The dubbing goes on by itself once it is on."
+
+
+def wait_for_voice_engine(on_notice, check=lambda: None, limit_s: float = 600) -> None:
+    """A local dub that reaches its voices while the voice engine is still
+    starting waits here, saying why. The page opens before that engine is on
+    (owner, 2026-11-24), and the stages before the voices usually cover its
+    start. `check` raises to stop the wait (Cancel); a start that ends without
+    the engine is said as GET /api/engines says it."""
+    if runtime.url("tts") or runtime.state("tts") != "starting":
+        return
+    msg, shown = i18n.both(VOICE_WAIT)
+    on_notice({"type": "voice_engine_starting", "message": msg, "message_shown": shown})
+    end = time.monotonic() + limit_s
+    while not runtime.url("tts") and runtime.state("tts") == "starting" and time.monotonic() < end:
+        check()
+        time.sleep(1)
+    on_notice({"type": "voice_engine_ready", "message": ""})   # the line above goes from the screen
+    if not runtime.url("tts"):
+        raise RuntimeError(local_engine("voice")["message"] or "The voice engine is not running.")
+
+
+def _alive(pid) -> bool:
+    """Whether process `pid` is there; True when that cannot be told (no pid
+    written, no psutil), as before the pid was asked."""
+    if not pid:
+        return True
+    try:
+        import psutil
+    except ImportError:
+        return True
+    try:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+    except psutil.Error:
+        return True   # not ours to look at (access denied): as before
 
 
 def local_engine(which: str) -> dict:
@@ -262,7 +302,10 @@ def local_engine(which: str) -> dict:
     kit). message is one plain sentence, "" for running and not_installed.
     No network call: GET /api/engines runs on every page load."""
     name, pack = _LOCAL_ENGINES[which]
-    if runtime.url(name):
+    # The shell leaves the address behind when the process dies outright (a
+    # kill, a crash): "running" for an engine that was gone (Mac H, 2026-11-29).
+    # The pid beside it says whether anyone is still there.
+    if runtime.url(name) and _alive(runtime.pid(name)):
         return {"state": "running", "message": ""}
     # Before the pack check: right after an install the pack still reads as
     # downloading while the shell is already starting its process.

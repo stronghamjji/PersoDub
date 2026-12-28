@@ -19,6 +19,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSy
 import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { connect, isClosed, isOpen, onHome, shown, sleep } from "./lib/cdp.mjs";
+import { dubFromHome, captionsFromHome, openHomePage, PAGES } from "./lib/home.mjs";
 
 const { values: opt } = parseArgs({ options: {
   video: { type: "string" }, out: { type: "string" }, port: { type: "string", default: "9333" },
@@ -62,7 +63,7 @@ function seconds(path) {
 // ---- the control port ------------------------------------------------------
 // The connection and the presses are tests/e2e/lib/cdp.mjs's, shared with the other runs.
 const app = await connect({ port: opt.port, out });
-const { origin, page, send, js, inPage, waitFor, api, click, choose, feed, shot, snippet, tr } = app;
+const { origin, page, send, js, inPage, waitFor, api, click, choose, shot, snippet, tr } = app;
 
 // The look a project has saved, once its debounced save lands: how long that took.
 async function savedLook(jid, preset) {
@@ -103,7 +104,7 @@ async function closeExport() {
 // this run's own folder: [name, path, bytes] for each.
 function moveOut(job, project, count, into) {
   if (job.project !== project) throw new Error(`the job's project is "${job.project}", not ${project}; Downloads left alone`);
-  const dir = join(homedir(), "Downloads", job.day, job.project);
+  const dir = (process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS, job.day, job.project) : join(homedir(), "Downloads", job.day, job.project));
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => !f.startsWith(".")) : [];
   if (files.length !== count) throw new Error(`${dir} holds ${files.length} file(s) for ${count} saved`);
   mkdirSync(join(out, into), { recursive: true });
@@ -133,18 +134,20 @@ const run = { jobId: "", job: null, capJobId: "" };
 async function homeStep() {
   const dialog = await js(`document.querySelector(".modal-overlay.open")?.id || ""`);
   if (dialog) throw new Error(`#${dialog} is open; the run starts with no dialog in the way`);
-  if (!(await inPage(onHome))) await click("#homeBtn");
+  if (!(await inPage(onHome))) await click("#topbarBackHome");
   await waitFor("the Home screen", 10000, onHome);
-  for (const sel of ["#homePerso", "#homeGhName", "#homeDubCard", "#homeEraseCard", "#homeCaptionsCard", "#homeSaveCard"]) {
+  for (const sel of ["#homePerso", "#homeGhName", "#homeNavDub", "#homeNavErase", "#homeNavCaptions", "#homeNavSave"]) {
     await waitFor(`${sel} on show`, 5000, shown, sel);
   }
+  // Each menu button shows its own page under its name; the run ends on the Dubbing page, where it starts.
+  for (const name of ["erase", "cap", "save", "dub"]) await openHomePage(app, name);
   if (!(await js(`document.querySelector("#homePerso img").naturalWidth`))) throw new Error("the Perso pill's wordmark did not load");
   const grid = await waitFor("the project grid to paint", 15000, () => {
     const g = document.querySelector("#projectsGrid");
     const n = g.querySelectorAll(".proj-card").length;
     return n ? `${n} cards` : g.querySelector(".projects-empty") ? "no projects yet" : "";
   });
-  return { note: `Perso pill, GitHub button, four tool cards; grid ${grid}` };
+  return { note: `Perso pill, GitHub button, four menu pages (${Object.values(PAGES).map((p) => tr(p.title)).join(", ")}); grid ${grid}` };
 }
 
 async function settingsStep(snap) {
@@ -161,9 +164,8 @@ async function settingsStep(snap) {
 }
 
 async function newProjectStep(snap, base) {
-  await click("#homeDubCard");
-  await waitFor("the Dubbing tab's Import block", 10000, shown, "#dubbingZone .import-head");
-  await feed("#dubbingZone .import-head", video);
+  // Home's Dubbing page: the file in its box, held on the page, then Next.
+  await dubFromHome(app, video);
   const ready = await waitFor("the draft card with Start lit", 120000, () => {
     const s = document.querySelector("#dubbingImportStatus");
     if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
@@ -179,7 +181,7 @@ async function newProjectStep(snap, base) {
   await choose("#targetLangSelect", "ko");
   // Without --translator the dub keeps the one the app starts a new project
   // on, which hangs on whoever used the app last; with it, that translator is
-  // picked in its row, always in sight under Dubbing step settings.
+  // picked in its row under Advanced options.
   if (opt.translator) await choose("#translateSelect", opt.translator);
   await shot(`${base}-draft`);
   const before = await js(`document.body.dataset.jobId || ""`);
@@ -251,8 +253,8 @@ async function dubStep(snap, base) {
   });
   await snap();
   if (!c.rows) throw new Error(`the script table has no rows${c.empty ? `: ${c.empty}` : ""}`);
-  const want = c.narrow ? tr("Length") : tr("Original / Translated (s)");
-  if (c.header !== want) throw new Error(`the length column is headed "${c.header}", not "${want}"`);
+  // The head is Perso's since 2026-11-25: the two languages, no heading over the lengths.
+  if (c.header) throw new Error(`the head still names a length column: "${c.header}"`);
   if (c.noDot.length) throw new Error(`line(s) ${c.noDot.join(", ")} have no length mark (.sc-dot or .sc-tick)`);
   if (!c.legend.includes(tr("Much shorter"))) throw new Error(`the timeline legend reads "${c.legend}", without "${tr("Much shorter")}"`);
   const secs = (ms) => Math.round(ms / 1000);
@@ -313,7 +315,7 @@ async function exportStep(snap) {
 }
 
 async function backHomeStep(snap) {
-  await click("#homeBtn");
+  await click("#topbarBackHome");
   await waitFor("the Home screen", 10000, onHome);
   const card = await waitFor(`a card named ${PROJECT} in the grid`, 20000, (name) => {
     const el = [...document.querySelectorAll("#projectsGrid .proj-card")]
@@ -327,20 +329,10 @@ async function backHomeStep(snap) {
 }
 
 async function captionsStep(snap, base) {
-  if (!(await inPage(onHome))) await click("#homeBtn");
+  if (!(await inPage(onHome))) await click("#topbarBackHome");
   await waitFor("the Home screen", 10000, onHome);
-  // Home's Burn in subtitles card: an empty new project on that tab, which takes a video and a subtitle file.
-  await click("#homeCaptionsCard");
-  await waitFor("the tab's Import block and subtitle file block", 10000, () =>
-    ["#capAlone", "#capZone", "#capSrtZone"].every((s) => document.querySelector(s)?.getClientRects().length > 0));
-  await feed("#capZone .import-head", capVideo);
-  const card = await waitFor("the video's card in the tab", 120000, () => {
-    const s = document.querySelector("#capImportStatus");
-    if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
-    return document.querySelector("#capVideoCard").getClientRects().length ? "ready" : "";
-  });
-  if (card !== "ready") throw new Error(`the video's import was ${card}`);
-  await feed("#capSrtZone", capSrt);
+  // Home's Burn in subtitles page: the video and the subtitle file in its two boxes, then Next.
+  await captionsFromHome(app, capVideo, capSrt);
   const files = await waitFor("the files row over the looks", 60000, () => {
     const s = document.querySelector("#capImportStatus");
     if (s.classList.contains("error") && s.textContent.trim()) return { refused: s.textContent.trim() };
@@ -390,7 +382,7 @@ async function captionsStep(snap, base) {
 
 async function captionsDubStep(snap, base) {
   // Its Dubbing tab is one card, whose button opens a new project on the same video.
-  await click('#leftTabs [data-tab="dubbing"]');
+  await click('#leftTabs .left-tab.on:not([data-tab="dubbing"])');
   const said = await waitFor("the Dubbing tab's card", 10000, () => {
     const b = document.querySelector("#dubbingCaptionsBtn");
     return b && b.getClientRects().length ? b.textContent.trim() : "";
@@ -415,7 +407,7 @@ async function captionsDubStep(snap, base) {
   await waitFor("the subtitles project again", 15000, (jid) => document.body.dataset.jobId === jid
     && document.body.dataset.screen === "done", run.capJobId);
   // The run ends where it began.
-  await click("#homeBtn");
+  await click("#topbarBackHome");
   await waitFor("the Home screen", 10000, onHome);
   return { note: `card button "${said}"; prep screen with "${prep.back}" and "${prep.start}"; ${prep.back} reopened job ${run.capJobId}; Home` };
 }

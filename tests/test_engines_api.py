@@ -585,19 +585,30 @@ def test_local_engine_states_follow_what_the_shell_wrote(monkeypatch, tmp_path):
     rt(tts_state="failed")
     failed = engines_status.local_engine("voice")
     assert failed["state"] == "failed" and "could not start" in failed["message"]
-    assert failed["message"].endswith("or use the Perso API.")
+    assert failed["message"].endswith("or use High quality (credits).")
     # The shell read "out of memory" in the engine's last lines (issue #187).
     rt(tts_state="failed", tts_failure="memory")
     assert engines_status.local_engine("voice") == {
         "state": "failed",
         "message": "The voice engine is not running: this computer ran out of memory. "
                    "Close other programs, then press Start dubbing and it will start again. "
-                   "Dubbing with the Perso API uses almost no memory."}
+                   "Dubbing with High quality (credits) uses almost no memory."}
     # The reason belongs to "failed" only.
     rt(tts_state="starting", tts_failure="memory")
     assert "still starting" in engines_status.local_engine("voice")["message"]
     rt(tts_url="http://127.0.0.1:1")
     assert engines_status.local_engine("voice") == {"state": "running", "message": ""}
+    rt(tts_url="http://127.0.0.1:1", tts_pid=os.getpid())
+    assert engines_status.local_engine("voice")["state"] == "running"
+    # Killed outright, the address stays behind: "running" for a gone engine (Mac H, 2026-11-29).
+    import subprocess
+    import sys
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    rt(tts_url="http://127.0.0.1:1", tts_pid=gone.pid)
+    assert engines_status.local_engine("voice")["state"] == "stopped"
+    rt(tts_url="http://127.0.0.1:1", tts_pid=gone.pid, tts_state="starting")   # being started again
+    assert engines_status.local_engine("voice")["state"] == "starting"
     rt(ollama_state="failed")
     assert engines_status.local_engine("translation")["state"] == "failed"
 

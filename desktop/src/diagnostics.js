@@ -4,6 +4,7 @@ import * as nodeOs from "node:os";
 import { join } from "node:path";
 import { connect } from "node:tls";
 import { missingVcRuntime } from "./installer.js";
+import { standalonePython, venvBin } from "./platform.js";
 
 // What the failing machine can say about itself, asked at the moment a
 // failure report is built (reporting.js) and chosen by the failure's code.
@@ -22,9 +23,28 @@ const ENGINE_CODES = new Set(["engine-start", "engine-crash", "step-failed"]);
 // product that quarantined or locked one leaves behind.
 const LOCKED_FILE = /WinError (5|32|126)\b|Access is denied|PermissionError|could not be found/i;
 
+// A program the system would not start at all, the way node says it: "spawn
+// UNKNOWN" for a refusal it has no name for, "spawn <program> ENOENT" for
+// the ones it has. Two Windows machines failed every install at venv-app
+// with the first, on two versions, and their reports could name
+// neither a security product nor Windows' own reason: the code was
+// "unknown", which asked nothing (2026-11-09).
+const NOT_STARTED = /\bspawn (?:.* )?(?:UNKNOWN|E[A-Z]{3,10})\b/;
+
 /** Which probes say something about this failure. None for most. */
 export function probesFor(code, message = "") {
   const text = String(message ?? "");
+  const names = probesForCode(code, text);
+  if (!NOT_STARTED.test(text)) return names;
+  return [...names, ...["antivirus", "launch"].filter((n) => !names.includes(n))];
+}
+
+function probesForCode(code, text) {
+  // The failure nobody has a name for is the one nobody can guess the probe
+  // for: it asks everything. A third of a week's failures were "unknown"
+  // (8 of 24, 2026-11-04..10) and each arrived saying nothing about the
+  // machine (owner, 2026-11-10).
+  if (code === "unknown") return [...PROBE_NAMES];
   if (NETWORK_CODES.has(code)) return ["network", "proxy"];
   // Only a stage that was waiting on the network; a slow machine is not news
   // about the connection.
@@ -33,6 +53,55 @@ export function probesFor(code, message = "") {
   if (ENGINE_CODES.has(code)) return LOCKED_FILE.test(text) ? ["vcRuntime", "gpu", "antivirus"] : ["vcRuntime", "gpu"];
   if (code === "out-of-memory") return ["memory"];
   return [];
+}
+
+// Windows asked to start one program and to say why not, for each of the
+// kit's two Pythons: node keeps no number for a refusal it cannot name, and
+// .NET's Process.Start does (Win32Exception.NativeErrorCode). Beside it, what
+// would explain a refusal: whether the file is there and how long it is,
+// whether it carries the mark of a file from the internet, and whether Smart
+// App Control is on (0 off, 1 on, 2 evaluating; null when Windows has no such
+// value). Numbers and yes or no only -- no message, since Windows writes the
+// path into some of them. Passed as -EncodedCommand, like lockCheck.js: the
+// kit folder sits under the user's name, which may hold a quote or Korean.
+export function launchProbeScript(programs) {
+  const literal = (path) => `'${String(path).replace(/'/g, "''")}'`;
+  return `
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+function Ask($path) {
+  $r = [ordered]@{ exists = (Test-Path -LiteralPath $path -PathType Leaf) }
+  if (-not $r.exists) { return $r }
+  $r.bytes = (Get-Item -LiteralPath $path).Length
+  $r.fromInternet = $false
+  try { $r.fromInternet = [bool](Get-Item -LiteralPath $path -Stream Zone.Identifier -ErrorAction SilentlyContinue) } catch {}
+  try {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $path
+    $psi.Arguments = '--version'
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    # Kept off this script's own output, which is read as JSON.
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $p =[System.Diagnostics.Process]::Start($psi)
+    $r.started = $true
+    if ($p.WaitForExit(1000)) { $r.exit = $p.ExitCode } else { $p.Kill(); $r.exit = 'timeout' }
+  } catch {
+    $r.started = $false
+    $e = $_.Exception
+    while ($e.InnerException) { $e = $e.InnerException }
+    if ($e -is [System.ComponentModel.Win32Exception]) { $r.win32 = $e.NativeErrorCode } else { $r.error = $e.GetType().Name }
+  }
+  return $r
+}
+$sac = $null
+try { $sac = (Get-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CI\\Policy' -Name VerifiedAndReputablePolicyState).VerifiedAndReputablePolicyState } catch {}
+$out = [ordered]@{}
+${Object.entries(programs).map(([name, path]) => `$out.${name} = Ask ${literal(path)}`).join("\n")}
+$out.smartAppControl = $sac
+[Console]::Out.Write(($out | ConvertTo-Json -Compress -Depth 3))
+`;
 }
 
 // The hosts an install and a dub reach.
@@ -100,6 +169,17 @@ const PROBES = {
       "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
       + "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | Select-Object -ExpandProperty displayName"]);
     return { products: lines(out).slice(0, 10) };
+  },
+
+  async launch({ run, platform, kitDir }) {
+    if (platform !== "win32") return {};
+    const script = launchProbeScript({
+      python: standalonePython(join(kitDir, "python")),
+      appVenv: venvBin(join(kitDir, "app_venv"), "python"),
+    });
+    const out = await run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64")]);
+    return JSON.parse(String(out).replace(/^\uFEFF/, ""));
   },
 
   kitWritable({ kitDir, fs }) {

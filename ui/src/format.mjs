@@ -29,7 +29,9 @@ export function fmtClockTenths(sec) {
 // this way; a POSITION (the player, the timeline, a script line) keeps
 // fmtClock / fmtClockTenths.
 export function fmtLength(sec) {
-  const t = Math.max(0, Math.floor(Number(sec) || 0));
+  // The whole seconds of the player's own clock (fmtClockTenths), so a card and the player beside it say one
+  // length: a 4.97 s reel was 00:04 on its card and 00:00:05.0 on the player (checklist B84, 2026-12-21).
+  const t = Math.floor(Math.round(Math.max(0, Number(sec) || 0) * 10) / 10);
   const mm = String(Math.floor((t % 3600) / 60)).padStart(2, "0");
   const ss = String(t % 60).padStart(2, "0");
   return t >= 3600 ? `${Math.floor(t / 3600)}:${mm}:${ss}` : `${mm}:${ss}`;
@@ -118,6 +120,8 @@ export function escapeHtml(s) {
 // page's language.
 const notRunning = () => t("The connection to {app} dropped for a moment. If it stays this way, quit and reopen {app}.");
 const NETWORK_FAILURE = /^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|network error)$/i;
+/** True when the request never reached the app, or its answer never came back. */
+export const droppedOnTheWay = (e) => NETWORK_FAILURE.test(String((e && e.message) || e || "").trim());
 // An answer the screen has no sentence for: a list of field errors, or a page
 // of HTML where a sentence was expected.
 const noSentence = () => t("Something went wrong in {app}. Try again, and if it happens again, quit and reopen {app}.");
@@ -199,7 +203,7 @@ export function plainFailure(text) {
 export function restartFailure(reason) {
   const text = String(reason ?? "").trim();
   if (restartRanOutOfMemory(text)) {
-    return t("Starting it again did not work because there is still not enough memory. Close more programs or restart your computer. Dubbing with the Perso API uses almost no memory.");
+    return t("Starting it again did not work because there is still not enough memory. Close more programs or restart your computer. Dubbing with High quality (credits) uses almost no memory.");
   }
   if (/timed out/i.test(text)) return t("Starting it again did not work: it took too long to start.");
   const plain = plainFailure(text);

@@ -254,7 +254,7 @@ export function previewHtml(platform) {
 /** The preview menu: what it is for, the three apps with a tick on the one
     picked, a line, and None. */
 function previewMenuHtml(picked) {
-  const item = (p) => `<button type="button" role="menuitemradio" data-id="${p.id}" aria-checked="${p.id === picked}">`
+  const item = (p) => `<button type="button" role="menuitemradio" data-press="preview_${p.id}" data-id="${p.id}" aria-checked="${p.id === picked}">`
     + `${p.label}${p.id === picked && p.id !== "none" ? lucide("check", 14) : ""}</button>`;
   return `<div class="pv-head"><b>${t("Preview your video for social media")}</b>`
     + `<span>${t("What you see may vary depending on your device.")}</span></div>`
@@ -265,7 +265,7 @@ function previewMenuHtml(picked) {
 function menuHtml(items, picked, notes = {}) {
   return items.map((it) => {
     const note = notes[it.id] ?? it.note ?? "";
-    return `<button type="button" role="menuitemradio" data-id="${it.id}"`
+    return `<button type="button" role="menuitemradio" data-press="ratio_${it.id}" data-id="${it.id}"`
       + ` aria-checked="${it.id === picked}"${it.id === picked ? ' class="on"' : ""}>`
       + `${it.label}<span>${note}</span></button>`;
   }).join("");

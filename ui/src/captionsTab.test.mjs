@@ -176,8 +176,8 @@ test("the Subtitle style chip opens the same looks, the current one ringed", () 
   assert.deepEqual(h.$("subStyleMenu").cards.map((c) => c.classList.contains("on")), [false, false, true]);
 });
 
-// Never below the chip (owner, 2026-10-23): its foot 8px over the chip,
-// centred on it inside the panel, and held 8px from the panel's top.
+// Above the chip while there is room (owner, 2026-10-23): its foot 8px over
+// the chip, centred on it inside the panel, and held 8px from the panel's top.
 test("the chip's looks open above it, centred on it and inside the panel", () => {
   const h = harness();
   h.tab.paint();
@@ -185,7 +185,7 @@ test("the chip's looks open above it, centred on it and inside the panel", () =>
   h.$("subStyleChip").rect = { left: 280, top: 300, width: 100, height: 26 };
   h.press("subStyleChip");
   assert.equal(h.$("videoStylePop").style.top, "92px", "300 - 200 - 8");
-  assert.equal(h.$("videoStylePop").style.maxHeight, "284px", "the room above the chip, 300 - 16");
+  assert.equal(h.$("videoStylePop").style.maxHeight, "384px", "the panel's height, 400 - 16");
   assert.equal(h.$("videoStylePop").style.left, "50px", "centred on the chip at 330");
   h.press("subStyleChip");
   // A chip at the panel's right edge and near its top.
@@ -193,8 +193,9 @@ test("the chip's looks open above it, centred on it and inside the panel", () =>
   h.press("subStyleChip");
   assert.equal(h.$("videoStylePop").style.left, "232px", "800 - 560 - 8");
   assert.equal(h.$("videoStylePop").style.top, "8px");
-  // Too little room for the whole window: it is cut to the room and scrolls.
-  assert.equal(h.$("videoStylePop").style.maxHeight, "104px", "120 - 16");
+  // Too little room above the chip: it starts at the panel's top and comes
+  // down over the chip, all twelve showing (owner, 2026-11-30).
+  assert.equal(h.$("videoStylePop").style.maxHeight, "384px", "still the panel's height, not the room above the chip");
 });
 
 test("a look picked over the video is the tab's own pick, and it shuts the panel", () => {
@@ -236,7 +237,9 @@ function aloneHarness(view = {}, { upload } = {}) {
   const sent = [];
   const opened = [];
   const held = [];
+  const continued = [];
   const alone = {
+    goOn: (tab, btn) => continued.push([tab, btn.id]),
     importSource: () => Promise.resolve(),
     hold: (from) => { held.push(from.erase ? `erase:${from.id}` : from.id); return Promise.resolve(`held-${from.id}`); },
     say: (text, isError = false) => said.push([text, isError]),
@@ -245,7 +248,7 @@ function aloneHarness(view = {}, { upload } = {}) {
   };
   const h = harness({ screen: "done", lines: [], alone: true, from: null, files: null, ...view },
                     { alone });
-  return { ...h, said, sent, opened, held, alone };
+  return { ...h, said, sent, opened, held, alone, continued };
 }
 
 test("with no project open the tab takes a video and a subtitle file, the looks dim under them", () => {
@@ -300,6 +303,22 @@ test("a subtitle file waits for its video, then the two are sent and opened", as
   clearDraft();
 });
 
+// Final review I3: a subtitle file whose video never came (a link that
+// failed) is let go with the draft, not burned onto the next video.
+test("a waiting subtitle file goes when the draft does, not onto the next video", async () => {
+  clearDraft();
+  const h = aloneHarness();
+  h.tab.paint();
+  setDraft({ downloadId: "d0", name: "x.mp4", duration: 10, videoUrl: "/v" });
+  clearDraft();
+  await h.tab.takeSrt({ name: "old.srt" });
+  clearDraft();
+  setDraft({ downloadId: "d3", name: "other.mp4", duration: 10, videoUrl: "/v" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(h.sent, []);
+  clearDraft();
+});
+
 test("a subtitle file with a video already there is sent at once; a refusal is said and the file let go", async () => {
   setDraft({ downloadId: "d3", name: "a.mp4", duration: 5, videoUrl: "/v" });
   const err = Object.assign(new Error("This subtitle file has no lines PersoDub can read."), { status: 422 });
@@ -308,6 +327,22 @@ test("a subtitle file with a video already there is sent at once; a refusal is s
   assert.deepEqual(h.opened, []);
   assert.deepEqual(h.said.at(-1), ["This subtitle file has no lines PersoDub can read.", true]);
   assert.equal(h.$("capSrtSub").textContent, SRT_SUB);
+  clearDraft();
+});
+
+test("a subtitle file refused with the video it came in with from Home leaves that video no draft; one put on a draft does", async () => {
+  setDraft({ downloadId: "d4", name: "a.mp4", duration: 5, videoUrl: "/v" });
+  const err = Object.assign(new Error("This subtitle file has no lines PersoDub can read."), { status: 422 });
+  const h = aloneHarness({}, { upload: () => Promise.reject(err) });
+  const let_go = [];
+  h.alone.refused = (id) => let_go.push(id);
+  await h.tab.takeSrt({ name: "empty.srt" });
+  assert.deepEqual(let_go, [], "put on a draft that was there: the draft stays");
+  await h.tab.takeSrt({ name: "empty.srt" }, true);
+  assert.deepEqual(let_go, ["d4"]);
+  assert.deepEqual(h.said.at(-1), ["This subtitle file has no lines PersoDub can read.", true]);
+  await h.tab.takeSrt({ name: "empty.srt" });
+  assert.deepEqual(let_go, ["d4"], "the next file is the tab's own");
   clearDraft();
 });
 
@@ -322,6 +357,11 @@ test("once the two are a project, its two files are named over the looks, which 
   assert.match(h.$("capFileVideo").innerHTML, /00:24/);
   assert.equal(h.$("capFileSrtName").textContent, "paris_ko.srt");
   assert.equal(h.$("capFileSrtLines").textContent, "3 lines");
+  // The way on: Dubbing the video with these subtitles laid on, on this card
+  // (owner, 2026-11-27).
+  assert.equal(h.$("capNext").hidden, false);
+  h.$("capDubBtn").fire("click");
+  assert.deepEqual(h.continued, [["dubbing", "capDubBtn"]]);
   assert.equal(h.$("capMain").inert, false);
   assert.equal(h.$("capMain").classList.contains("cap-off"), false);
   const grid = h.$("subStyleMenu");

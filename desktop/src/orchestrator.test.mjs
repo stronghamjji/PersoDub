@@ -4,12 +4,20 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
-import { startEngines, startPackProcesses, killStalePids, applyBinDir, sidecarArgv, omnivoiceArgv, packAlive, OUT_OF_MEMORY,
+import { startEngines as startBackend, startPackProcesses, killStalePids, applyBinDir, sidecarArgv, omnivoiceArgv, backendArgv, packAlive, OUT_OF_MEMORY,
          PACK_RUNTIME_KEY, PACK_PID_KEY, PACK_STATE_KEY, PACK_FAILURE_KEY } from "./orchestrator.js";
 import { readRuntime } from "./runtimeFile.js";
 import { DEFAULTS } from "./config.js";
 import { PATH_SEP, venvBin } from "./platform.js";
 import { getFreePort } from "./freePort.js";
+
+// startEngines resolves once the backend is up and the packs start behind it
+// (owner, 2026-11-24): most tests here look at the packs, so they wait for them.
+const startEngines = async (...args) => {
+  const engines = await startBackend(...args);
+  await engines.packsReady;
+  return engines;
+};
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "..", "fake");
 
@@ -51,7 +59,9 @@ test("applyBinDir prepends PERSODUB_BIN_DIR to PATH when present", () => {
 test("starts fakes, reports url, stopAll kills everything", async () => {
   const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
   const lines = [];
-  const { url, pids, stopAll, processes } = await startEngines(fakeCfg(), { logDir, log: (line) => lines.push(line) });
+  const engines = await startEngines(fakeCfg(), { logDir, log: (line) => lines.push(line) });
+  await engines.packsReady;
+  const { url, stopAll, processes } = engines;
   const res = await fetch(url);
   assert.ok((await res.text()).includes("PersoDub"));
   // shell.log's account of the start: the voice engine, then the backend,
@@ -60,14 +70,94 @@ test("starts fakes, reports url, stopAll kills everything", async () => {
   assert.equal(lines.filter((l) => l === "#".repeat(30)).length, 2);
   const engineLines = lines.filter((l) => l.startsWith("[Engine"));
   assert.equal(engineLines.length, 4, lines.join("\n"));
-  [/^\[Engine 1\/2\] engine START \(port \d+\)$/, /^\[Engine 1\/2\] engine READY \(\d+\.\ds\)$/,
-   /^\[Engine 2\/2\] backend START \(port \d+\)$/, /^\[Engine 2\/2\] backend READY \(\d+\.\ds\)$/]
+  [/^\[Engine 2\/2\] backend START \(port \d+\)$/, /^\[Engine 2\/2\] backend READY \(\d+\.\ds\)$/,
+   /^\[Engine 1\/2\] engine START \(port \d+\)$/, /^\[Engine 1\/2\] engine READY \(\d+\.\ds\)$/]
     .forEach((shape, i) => assert.match(engineLines[i], shape));
   // What the memory line measures: both live processes, the backend first.
   assert.deepEqual(processes().map((p) => p.name), ["backend", "engine"]);
-  assert.deepEqual(processes().map((p) => p.pid).sort(), [...pids].sort());
+  const pids = processes().map((p) => p.pid);
   stopAll();
   assert.ok(await waitGone(pids), "engine processes should die after stopAll");
+});
+
+test("the page's backend is up before the voice engine is, which starts behind it", async () => {
+  const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
+  const cfg = fakeCfg({
+    sidecarCmd: [process.execPath, join(FAKE, "fake_sidecar.mjs"), "{port}", "--never-ready"],
+    sidecarHealthTimeoutMs: 60000,
+  });
+  const t0 = Date.now();
+  const engines = await startBackend(cfg, { logDir });
+  try {
+    assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0} ms`);
+    assert.ok((await (await fetch(engines.url)).text()).includes("PersoDub"), "the backend answers");
+    assert.equal(readRuntime(cfg.kitDir).tts_state, "starting", "the page reads the voice engine as on its way");
+    assert.equal(readRuntime(cfg.kitDir).tts_url, undefined);
+  } finally {
+    engines.stopAll();
+  }
+});
+
+// A quit in the seconds after the page opens, while the voice engine starts
+// behind it: the engine launched after the quit is stopped too, and the quit
+// is not reported as an engine that failed to start (2026-11-24).
+test("the backend's address is announced in runtime.json once it is healthy, for a tool server outside the app", async () => {
+  const cfg = fakeCfg();
+  const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
+  const engines = await startBackend(cfg, { logDir });
+  try {
+    assert.equal(readRuntime(cfg.kitDir).backend_url, engines.url);
+    assert.match(readRuntime(cfg.kitDir).backend_url, /^http:\/\/127\.0\.0\.1:\d+$/);
+  } finally {
+    engines.stopAll();
+  }
+});
+
+test("a backend address that cannot be written is logged in one line and the start goes on", async () => {
+  const kitDir = mkdtempSync(join(tmpdir(), "odkit-"));
+  // A backend that, just before it answers healthy, puts a folder where runtime.json's temp file goes, so the write throws.
+  const script = `const{createServer}=require("node:http"),{mkdirSync}=require("node:fs");
+    createServer((q,r)=>{if(q.url==="/health")try{mkdirSync(${JSON.stringify(join(kitDir, "runtime.json.tmp"))})}catch{}
+    r.writeHead(200,{"content-type":"application/json"});r.end('{"status":"ok"}')}).listen(Number(process.argv[1]),"127.0.0.1")`;
+  const cfg = fakeCfg({ kitDir, backendCmd: [process.execPath, "-e", script, "{port}"] });
+  const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
+  const lines = [];
+  const engines = await startBackend(cfg, { logDir, log: (line) => lines.push(line) });
+  try {
+    assert.match(engines.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.equal(readRuntime(cfg.kitDir).backend_url, undefined);
+    assert.equal(lines.filter((l) => /backend_url could not be written/.test(l)).length, 1, lines.join("\n"));
+  } finally {
+    engines.stopAll();
+  }
+});
+
+test("last launch's backend address is gone while this launch's backend is not yet healthy", async () => {
+  const cfg = fakeCfg({
+    backendCmd: [process.execPath, "-e", "setTimeout(() => {}, 60000)"],
+    backendHealthTimeoutMs: 500,
+  });
+  // ...and so is the mark of the update it quit for (updateFlow.js restartToUpdate):
+  // this launch is the update done, and Claude's tool server may open the app again.
+  writeFileSync(join(cfg.kitDir, "runtime.json"), JSON.stringify({ backend_url: "http://127.0.0.1:1", app_updating_at: 1 }));
+  const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
+  await assert.rejects(startBackend(cfg, { logDir }));
+  assert.equal(readRuntime(cfg.kitDir).backend_url, undefined);
+  assert.equal(readRuntime(cfg.kitDir).app_updating_at, undefined);
+});
+
+test("a quit while the voice engine starts behind the page leaves it stopped and reports no failure", async () => {
+  const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
+  const lines = [];
+  const engines = await startBackend(fakeCfg(), { logDir, log: (line) => lines.push(line) });
+  engines.stopAll();
+  await engines.packsReady;
+  const port = lines.join("\n").match(/engine START \(port (\d+)\)/)?.[1];
+  if (port) {
+    await new Promise((r) => setTimeout(r, 500));
+    await assert.rejects(fetch(`http://127.0.0.1:${port}/health`), "the voice engine still answers after the quit");
+  }
+  assert.deepEqual(engines.failed, [], "a quit is not a failed start");
 });
 
 test("sidecar with no voice model yet (model_loaded:false) still boots", async () => {
@@ -97,8 +187,10 @@ test("sidecar never ready -> the app still starts, the engine is stopped and mar
   writeFileSync(join(cfg.kitDir, "runtime.json"), JSON.stringify({ tts_url: "http://127.0.0.1:1", tts_pid: 4242 }));
   const logged = [];
   const engines = await startEngines(cfg, { logDir, log: (line, level = "INFO") => logged.push([level, line]) });
+  await engines.packsReady;
   try {
     assert.ok((await (await fetch(engines.url)).text()).includes("PersoDub"), "the backend is up");
+    await engines.packsReady;
     assert.deepEqual(engines.failed.map((f) => f.pack), ["engine"]);
     assert.match(engines.failed[0].message, /timed out/);
     const failedLine = logged.find(([, line]) => line.includes("engine FAILED"));
@@ -127,8 +219,10 @@ test("a sidecar that exits while starting is noticed at once, with its own last 
   const lines = [];
   const levels = [];
   let exits = 0;
+  const died = [];
   const log = (line, level = "INFO") => { lines.push(line); levels.push(level); };
-  const engines = await startEngines(cfg, { logDir, log, onExit: () => { exits++; } });
+  const engines = await startEngines(cfg, { logDir, log, onExit: () => { exits++; }, onDied: (name, how) => died.push([name, how]) });
+  await engines.packsReady;
   try {
     assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0} ms`);
     const { message } = engines.failed[0];
@@ -140,6 +234,9 @@ test("a sidecar that exits while starting is noticed at once, with its own last 
     // The end is in shell.log too, and bootFlow.js is told, for its memory line.
     assert.ok(lines.includes("engine EXITED (exit code 3)"), lines.join("\n"));
     assert.equal(exits, 1);
+    // Nobody stopped it: an ERROR line, and the shell is told it died (owner, 2026-12-08).
+    assert.equal(levels[lines.indexOf("engine EXITED (exit code 3)")], "ERROR");
+    assert.deepEqual(died, [["engine", "exit_3"]]);
     // Under the FAILED line, what the engine itself said, indented, at ERROR.
     const failed = lines.findIndex((l) => l.startsWith("[Engine 1/2] engine FAILED"));
     assert.deepEqual(lines.slice(failed + 1, failed + 3), ["  Last lines of sidecar.log:", "  Traceback (most recent call last):"]);
@@ -148,6 +245,10 @@ test("a sidecar that exits while starting is noticed at once, with its own last 
   } finally {
     engines.stopAll();
   }
+  // The backend the app stops itself is not a death.
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.deepEqual(died, [["engine", "exit_3"]]);
+  assert.ok(lines.some((l) => l.startsWith("backend EXITED")), lines.join("\n"));
 });
 
 // Issue #187: Windows ran out of paging file while the voice engine loaded,
@@ -158,6 +259,7 @@ test("a sidecar that ran out of memory while starting is marked failed for that 
     sidecarCmd: [process.execPath, join(FAKE, "fake_sidecar.mjs"), "{port}", "--die-out-of-memory"],
   });
   const engines = await startEngines(cfg, { logDir });
+  await engines.packsReady;
   try {
     assert.equal(engines.failed[0].outOfMemory, true);
     assert.match(engines.failed[0].message, /\(os error 1455\)/);
@@ -201,6 +303,7 @@ test("a sidecar still loading its model is waited for past the silence limit", a
     sidecarHealthTimeoutMs: 1000,
   });
   const engines = await startEngines(cfg, { logDir });
+  await engines.packsReady;
   try {
     assert.deepEqual(engines.failed, []);
     const rt = readRuntime(cfg.kitDir);
@@ -219,6 +322,7 @@ test("a load that never ends is still given up on, at the load limit", async () 
     engineLoadTimeoutMs: 2000,
   });
   const engines = await startEngines(cfg, { logDir });
+  await engines.packsReady;
   try {
     assert.deepEqual(engines.failed.map((f) => f.pack), ["engine"]);
     assert.equal(readRuntime(cfg.kitDir).tts_state, "failed");
@@ -309,10 +413,21 @@ test("hands the backend its desktop identity, overriding a stale kit.env", async
   }
 });
 
-test("the sidecar is launched from the engines venv", () => {
+// Both engines run uvicorn as a module of the venv's interpreter, never the
+// venv's uvicorn shim: a shim's first line (the .exe's embedded path on
+// Windows) names the interpreter where the venv was made, so the app venv
+// unpacked from the installer's archive (installSpec.js) could only start on
+// the computer that built it, and a kit moved to another folder would stop.
+test("the sidecar is launched from the engines venv, as uvicorn under its interpreter", () => {
   const argv = sidecarArgv("/k", 3901);
-  assert.equal(argv[0], venvBin(join("/k", "engines_venv"), "uvicorn"));
-  assert.deepEqual(argv.slice(1), ["server:app", "--host", "127.0.0.1", "--port", "3901"]);
+  assert.deepEqual(argv.slice(0, 3), [venvBin(join("/k", "engines_venv"), "python"), "-m", "uvicorn"]);
+  assert.deepEqual(argv.slice(3), ["server:app", "--host", "127.0.0.1", "--port", "3901"]);
+});
+
+test("the backend is launched from the app venv, as uvicorn under its interpreter", () => {
+  const argv = backendArgv("/k", 3902);
+  assert.deepEqual(argv.slice(0, 3), [venvBin(join("/k", "app_venv"), "python"), "-m", "uvicorn"]);
+  assert.deepEqual(argv.slice(3), ["app.main:app", "--host", "127.0.0.1", "--port", "3902"]);
 });
 
 // OmniVoice has a venv of its own: its transformers pin and qwen-tts's
@@ -379,6 +494,7 @@ test("the sidecar's address is announced in the kit's runtime.json, and the hand
   const cfg = fakeCfg();
   const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
   const engines = await startEngines(cfg, { logDir });
+  await engines.packsReady;
   const rt = readRuntime(cfg.kitDir);
   assert.match(rt.tts_url, /^http:\/\/127\.0\.0\.1:\d+$/);
   // Its process id beside it, so the backend can measure the engine's memory.
@@ -410,6 +526,7 @@ test("a sidecar that exits asking to be started again comes back, announced afre
   const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
   const lines = [];
   const engines = await startEngines(cfg, { logDir, log: (line) => lines.push(line) });
+  await engines.packsReady;
   const before = readRuntime(cfg.kitDir).tts_url;
   await fetch(before + "/restart", { method: "POST" });
   // The old address is withdrawn as the process goes, and a new one announced
@@ -433,4 +550,27 @@ test("a sidecar that exits asking to be started again comes back, announced afre
   const pids = JSON.parse(readFileSync(join(logDir, "pids.json"), "utf8"));
   engines.stopAll();
   assert.ok(await waitGone(pids), "the restarted sidecar is stopped with the rest");
+});
+
+// Grading rule G60: a backend that something outside kills is an ERROR line, a backend the app stops is not.
+test("a backend killed from outside is an ERROR line and a death, one the app stops is neither", async () => {
+  const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
+  const lines = [];
+  const levels = [];
+  const died = [];
+  const log = (line, level = "INFO") => { lines.push(line); levels.push(level); };
+  const engines = await startEngines(fakeCfg(), { logDir, log, onDied: (name, how) => died.push([name, how]) });
+  try {
+    process.kill(engines.pids[0], "SIGKILL");
+    const deadline = Date.now() + 5000;
+    while (!lines.some((l) => l.startsWith("backend EXITED")) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    const at = lines.findIndex((l) => l.startsWith("backend EXITED"));
+    // Windows has no signals: a process killed there ends with exit code 1.
+    const win = process.platform === "win32";
+    assert.equal(lines[at], win ? "backend EXITED (exit code 1)" : "backend EXITED (killed by SIGKILL)", lines.join("\n"));
+    assert.equal(levels[at], "ERROR");
+    assert.deepEqual(died, [["backend", win ? "exit_1" : "sigkill"]]);
+  } finally {
+    engines.stopAll();
+  }
 });

@@ -54,7 +54,11 @@ export function envWithKit(kitDir) {
     if (kitEnvPath && existsSync(kitEnvPath)) {
       return { ...process.env, ...parseEnvFile(readFileSync(kitEnvPath, "utf8")) };
     }
-  } catch { /* unreadable kit.env: fall back to process.env */ }
+  } catch {
+    // A kit.env that is there but cannot be read (an antivirus lock) may hold a switch turned off:
+    // nothing is sent until it reads again, rather than reading as on (found 2026-12-08).
+    return { ...process.env, PERSODUB_NO_ANALYTICS: "1", PERSODUB_NO_REPORTS: "1", PERSODUB_EVENTS: "0" };
+  }
   return process.env;
 }
 

@@ -25,10 +25,18 @@ function clean(row) {
   const duration = Number(row.duration) || 0;
   const given = Array.isArray(row.ranges) ? row.ranges.filter((r) => Array.isArray(r) && r.length === 2) : [];
   const ranges = normalizeRanges(given.map(([a, b]) => [Number(a) || 0, Number(b) || 0]), duration);
+  // The choices made for it (ui/src/newProject.mjs putChoices), which win when
+  // it is opened again (checklist B21, 2026-11-29). Only words, as they were put.
+  const choices = row.choices && typeof row.choices === "object" && !Array.isArray(row.choices)
+    ? Object.fromEntries(Object.entries(row.choices).filter(([, v]) => typeof v === "string")) : null;
   return { downloadId: row.downloadId, name: String(row.name || ""), duration,
            ranges: ranges.length ? ranges : [[0, duration]],
            ratio: typeof row.ratio === "string" ? row.ratio : "original",
            tab: TABS.includes(row.tab) ? row.tab : "dubbing",
+           // When it was last kept: Home puts its card among the projects by
+           // it (owner, 2026-12-03). One kept before then carries none.
+           ...(Number(row.at) > 0 ? { at: Number(row.at) } : {}),
+           ...(choices ? { choices } : {}),
            ...(isAudio(row) ? { media: "audio" } : {}) };
 }
 
@@ -47,10 +55,17 @@ function write(storage, rows) {
 }
 
 /** Keep this draft, as it stands now, at the front. Returns the new list. */
-export function keepDraft(storage, draft, kept = readKept(storage)) {
-  const row = clean(draft);
+export function keepDraft(storage, draft, kept = readKept(storage), now = Date.now()) {
+  const row = clean({ ...draft, at: now });
   if (!row) return kept;
   return write(storage, [row, ...kept.filter((k) => k.downloadId !== row.downloadId)].slice(0, MAX_KEPT));
+}
+
+/** A video a user's own Claude fetched (GET /api/outside/page "videos"), kept the way a link pasted on
+    the screen is: whole, on Dubbing (checklist J108). One already kept is the person's and stays. Returns the list. */
+export function keepFetched(storage, video, kept = readKept(storage), now = Date.now()) {
+  if (kept.some((k) => k.downloadId === video.id)) return kept;
+  return keepDraft(storage, { downloadId: video.id, name: video.title, duration: video.duration_sec }, kept, now);
 }
 
 /** What a draft's cuts and canvas are, as one string: two drafts with the

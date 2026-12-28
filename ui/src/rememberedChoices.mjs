@@ -34,6 +34,13 @@ export function readRemembered(storage) {
 
 /** Remember one choice the person just made, with the saved default it was
     made over (`defaults`: GET /api/setup's, or null before it answered). */
+/** Forget one remembered choice: the control starts on its own default again. */
+export function forgetChoice(storage, name) {
+  const all = readRemembered(storage);
+  delete all[name];
+  try { storage.setItem(KEY, JSON.stringify(all)); } catch { /* private window */ }
+}
+
 export function rememberChoice(storage, name, value, defaults) {
   const all = readRemembered(storage);
   all[name] = { value: String(value), over: SAVED_AS[name] ? (defaults || {})[SAVED_AS[name]] ?? null : null };
@@ -62,6 +69,11 @@ export function choicesToPutBack(all, setup) {
     const entry = all[name];
     const value = entry && typeof entry.value === "string" ? entry.value : null;
     if (value === null) continue;
+    // Choose a model is not put back: every new project starts on the saved
+    // default, which is Perso API unless a default was set (owner,
+    // 2026-11-13: the app leads to Perso API, and a Local model picked once
+    // kept every later project on it). One remembered by an older build stays unread.
+    if (name === "dubMode") continue;
     if (SAVED_AS[name] && (!defaults || defaults[SAVED_AS[name]] !== entry.over)) continue;
     const key = (KEYED[name] || {})[value];
     if (key && !keys[key]) continue;

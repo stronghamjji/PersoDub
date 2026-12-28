@@ -245,8 +245,12 @@ def test_api_models_shows_the_packs_with_this_platforms_size(monkeypatch, tmp_pa
     _put_engine_pack(kit)
     rows = {m["id"]: m for m in client.get("/api/models").json()["models"]}
     assert rows["engine"]["role"] == "pack"
-    assert rows["engine"]["bytes"] == 2000000000
+    assert rows["engine"]["bytes"] == 1362000000   # the folder on a Mac, 1.36 GB in 7 kits (G1: 2.0 shown was +47%)
     assert rows["engine"]["state"] == "ready"
+    # Demucs is 84,025,687 bytes on a Mac and 84,025,694 on Windows; a Windows PC with a graphics card
+    # holds 8,562,202,685 bytes of Python + PyTorch (one PC measured, 2026-12-20; 81 MB and 9.0 GB were shown).
+    assert rows["demucs"]["bytes"] == 84000000
+    assert {m["id"]: m for m in models_module.load_catalog()}["engine"]["bytes"]["win-gpu"] == 8562000000
     assert rows["ollama-runtime"]["state"] == "not_downloaded"
     assert rows["subtitle-eraser"]["bytes"] == 4400000000   # measured on disk, 2026-09-25
     assert rows["subtitle-eraser"]["hint"] == ""   # its group title, Erase subtitles, says it

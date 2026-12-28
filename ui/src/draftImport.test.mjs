@@ -93,7 +93,7 @@ const settle = () => new Promise((r) => setImmediate(r));
 test("with no video the Dubbing tab shows the shared Import block, and hides it once there is one", () => {
   const { $, api, log } = harness();
   assert.match($("dubbingImportSlot").outerHTML, /class="import-block" id="dubbingZone"/);
-  assert.match($("dubbingImportSlot").outerHTML, />Import<\/div><div class="import-sub">Drop videos or audio here, or click to choose<\/div><label class="import-link" id="dubbingLinkRow"><svg/);
+  assert.match($("dubbingImportSlot").outerHTML, />Import<\/div><div class="import-sub">Drop videos or audio here, or click to choose<\/div><label class="import-link" id="dubbingLinkRow" data-press="dubbingLink_field"><svg/);
   api.render();
   assert.equal($("dubbingImport").hidden, false);
   setDraft({ downloadId: "d1", name: "a.mp4", duration: 10, videoUrl: "/v" });
@@ -235,7 +235,7 @@ test("a link is fetched and, once ready, becomes the draft", async () => {
 });
 
 // The charts' media_added (ui/src/events.mjs): a link the app took, never the link itself.
-test("a link taken is recorded as a video brought in by link; one refused is not", async () => {
+test("a link taken is recorded as a video brought in by link; one refused is not, only as a failed fetch", async () => {
   const steps = [];
   const { $, api, log } = harness({
     responses: { "/api/downloads": ok({ id: "dl1" }), "/api/downloads/dl1": ok({ status: "downloading", percent: 1 }) },
@@ -254,7 +254,8 @@ test("a link taken is recorded as a video brought in by link; one refused is not
   h.$("dubbingLinkInput").value = "https://example.com/other";
   await h.$("dubbingLinkInput").fire("keydown", { key: "Enter", preventDefault() {} });
   await settle();
-  assert.deepEqual(refused, []);
+  // Not a video brought in, but the fetch that failed is kept (link_fetched).
+  assert.deepEqual(refused, [["link_fetched", { outcome: "failed", reason: "unknown", where: "dub" }]]);
   h.log.restore();
 });
 
@@ -269,7 +270,7 @@ test("with no video the Save video tab shows the link field alone, and a link th
     },
     onSaveLinkReady: () => { saved += 1; },
   });
-  assert.match($("saveImportSlot").outerHTML, /<div class="tab-empty-title">Save video<\/div><div class="tab-empty-sub">Saves a video from a link.<\/div><div class="import-block link-only" id="saveZone"><label class="import-link" id="saveLinkRow">/);
+  assert.match($("saveImportSlot").outerHTML, /<div class="tab-empty-title">Download video<\/div><div class="tab-empty-sub">Saves a video from a link.<\/div><div class="import-block link-only" id="saveZone"><label class="import-link" id="saveLinkRow" data-press="saveLink_field">/);
   api.render();
   assert.equal($("saveImport").hidden, false);
   // No file picker and no drop on it: the link field is all it takes.

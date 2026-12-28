@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app import media, state
+from app.api._launch import outside_client
 from app.api._shared import dub_media, free_path, parse_ranges, ratio_errors_as_http
 from app.api.clips import _clip_stamp
 from app.downloads import DownloadStore, file_stem, save_folder
@@ -33,6 +34,9 @@ from app.source_fetch import validate_url as validate_source_url
 router = APIRouter()
 
 download_store = DownloadStore()
+# The links a user's own Claude is fetching: the page makes each a Draft card on Home once it is here,
+# as it does for one pasted on the screen (app/api/outside.py page; checklist J108).
+fetched_outside = set()
 
 
 class DownloadStartRequest(BaseModel):
@@ -74,6 +78,8 @@ def downloads_start(body: DownloadStartRequest):
         raise HTTPException(status_code=422, detail={"reason": e.reason, "message": e.shown})
     d = download_store.start(body.url, state.WORKSPACE, probe_source, fetch_source,
                              error_type=FetchError, measure=media.video_duration)
+    if outside_client.get():
+        fetched_outside.add(d.id)
     return {"id": d.id}
 
 
@@ -92,6 +98,10 @@ def downloads_upload(video: UploadFile = File(...), duration_sec: Optional[float
     def write(dest):
         with open(dest, "wb") as f:
             shutil.copyfileobj(video.file, f)
+        # Refused here, where it comes in: it went on as a 00:00 video and failed at separation (checklist G77).
+        if not media.readable(dest):
+            shutil.rmtree(os.path.dirname(dest), ignore_errors=True)
+            raise HTTPException(status_code=422, detail=t("Check the video file."))
 
     d = download_store.add_file(state.WORKSPACE, title, duration_sec or 0, write)
     try:

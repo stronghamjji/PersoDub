@@ -15,6 +15,7 @@ test("neededModelId maps each dropdown choice to its catalog model", () => {
   assert.equal(neededModelId("translate", "gemini"), null);
   assert.equal(neededModelId("voice", "qwen3"), "qwen3-tts");
   assert.equal(neededModelId("voice", "omnivoice"), "omnivoice-model");
+  assert.equal(neededModelId("voice", "moss"), "moss-nano", "the smaller voice model has a download of its own");
 });
 
 test("modelStatusLine covers the four states with the mockup's words", () => {

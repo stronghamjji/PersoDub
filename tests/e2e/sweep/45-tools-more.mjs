@@ -13,6 +13,7 @@
 import { copyFileSync, mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sleep, shown, isOpen, onHome, textOf } from "../lib/cdp.mjs";
+import { eraseFromHome, captionsFromHome, dubFromHome } from "../lib/home.mjs";
 
 export const area = "tools2";
 
@@ -72,7 +73,7 @@ async function waitJob(app, jid, ms) {
 // ---- the page -----------------------------------------------------------------
 
 async function home(app) {
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
 }
 
@@ -145,9 +146,21 @@ async function erasedOnScreen(app, jid) {
     && document.querySelector("#eraseDubBtn").getClientRects().length > 0 && document.querySelector("#eraseVideo").videoWidth > 0;
   if (await app.inPage(up, jid)) return "on screen";
   await home(app);
-  await app.click(`#projectsGrid .proj-card[data-job="${jid}"]`);
-  await app.waitFor(`erase ${jid} opened with its result`, 20000, up, jid);
-  return "opened from its Home card";
+  // Since 2026-11-27 a later erase of the same video joins this one's card (ui/src/eraseScreen.mjs
+  // "Erase another part"), and a card is named by its newest job: the card holding `jid` is pressed.
+  const jobs = (await app.api("/api/dub/jobs")).jobs;
+  const project = (jobs.find((j) => j.id === jid) || {}).project;
+  const ids = [jid, ...jobs.filter((j) => j.project === project && j.id !== jid).map((j) => j.id)];
+  const card = await app.inPage((list) => list.find((id) => document.querySelector(`#projectsGrid .proj-card[data-job="${id}"]`)) || "", ids);
+  if (!card) throw new Error(`no Home card holds erase ${jid} (project "${project}")`);
+  await app.click(`#projectsGrid .proj-card[data-job="${card}"]`);
+  await app.waitFor(`erase ${jid} opened with its result`, 20000, up, jid).catch(async (e) => {
+    const seen = await app.inPage(() => ({ screen: document.body.dataset.screen, job: document.body.dataset.jobId,
+      src: document.querySelector("#eraseVideo").getAttribute("src"), state: document.querySelector("#eraseState").textContent.trim(),
+      tabs: [...document.querySelectorAll("#eraseTabs [data-erase]")].filter((t) => t.getClientRects().length).map((t) => t.textContent.trim()) }));
+    throw new Error(`${e.message}: card ${card} opened ${JSON.stringify(seen)}`);
+  });
+  return card === jid ? "opened from its Home card" : `opened from its project's card (newest job ${card})`;
 }
 
 // What a dub started from the prep screen would run on: never Perso.
@@ -164,7 +177,8 @@ async function deleteCard(app, kind, id) {
   // The menu button shows on a card under the pointer or with the focus;
   // a pointer move is not taken by a window another one covers (lib/cdp.mjs),
   // so the card is given the focus, as Tab gives it.
-  await app.inPage((q) => { document.querySelector(q).closest(".proj-card").focus(); return true; }, sel);
+  // The card in the middle of the window first: its menu opens under it, past the window's edge on a low row.
+  await app.inPage((q) => { const c = document.querySelector(q).closest(".proj-card"); c.scrollIntoView({ block: "center" }); c.focus(); return true; }, sel);
   await app.click(sel);
   await app.waitFor("the card menu", 5000, shown, "#projectMenuDelete");
   await app.click("#projectMenuDelete");
@@ -183,11 +197,10 @@ export const steps = [
     s.name = `e2e-tools2-${ctx.stamp}`;
     s.choices = await app.inPage((k) => localStorage.getItem(k), CHOICES_KEY);
     await home(app);
-    await app.click("#homeEraseCard");
-    await app.waitFor("the Erase tab's Import block", 10000, shown, "#eraseZone .import-head");
     const video = join(ctx.out, `${s.name || `e2e-tools2-${ctx.stamp}`}-erase.mp4`);
     copyFileSync(ctx.video, video);
-    await app.feed("#eraseZone .import-head", video);
+    // Home's Erase subtitles page: the file in its box, then Next.
+    await eraseFromHome(app, video);
     const src = await boxPlaced(app, "");
     s.did = (/\/api\/downloads\/([^/]+)\/video/.exec(src) || [])[1];
     if (!s.did) throw new Error(`the erase video plays "${src}", not a held video`);
@@ -196,14 +209,12 @@ export const steps = [
     const { platform } = await app.api("/api/models");
     const read = () => ({ est: document.querySelector("#eraseEst").getClientRects().length ? document.querySelector("#eraseEst").textContent.trim() : "",
                           noGpu: document.querySelector("#eraseNoGpu").getClientRects().length ? document.querySelector("#eraseNoGpu").textContent.trim() : "",
-                          result: document.querySelector("#eraseResult").getClientRects().length > 0,
                           big: document.querySelector("#eraseBigBox").getClientRects().length ? document.querySelector("#eraseBigBox").textContent.trim() : "" });
     const a = await app.inPage(read);
     const minutes = (t) => Number((/(\d+)/.exec(t) || [])[1]);
     if (!(minutes(a.est) >= 1)) throw new Error(`the top bar's estimate reads "${a.est}"`);
     const wantNoGpu = platform === "win-cpu";
     if (!!a.noGpu !== wantNoGpu) throw new Error(`on ${platform} the no-graphics-card line is ${a.noGpu ? `"${a.noGpu}"` : "away"}`);
-    if (a.result === wantNoGpu) throw new Error(`the result card is ${a.result ? "on show" : "away"} beside ${a.noGpu ? "the warning" : "no warning"}`);
     const g = await app.inPage(GRIP, "se");
     if (!g.ok) throw new Error("the bottom-right handle is covered");
     await drag(app, g.x, g.y, before.w, before.h);
@@ -214,7 +225,7 @@ export const steps = [
     const grew = ((after.area[1] - after.area[0]) * (after.area[3] - after.area[2])) / ((before.area[1] - before.area[0]) * (before.area[3] - before.area[2]));
     if (grew < 1.5) throw new Error(`the box grew only ${grew.toFixed(2)}x: ${before.area} → ${after.area}`);
     if (!(minutes(b.est) >= minutes(a.est))) throw new Error(`the estimate fell from "${a.est}" to "${b.est}" when the box grew`);
-    return `${platform}: "${a.est}", no-graphics-card line ${a.noGpu ? `"${a.noGpu}"` : "away"} (shown only on win-cpu), result card ${a.result ? "on show" : "away"}; `
+    return `${platform}: "${a.est}", no-graphics-card line ${a.noGpu ? `"${a.noGpu}"` : "away"} (shown only on win-cpu); `
       + `box ${before.area} dragged +${before.w.toFixed(0)},+${before.h.toFixed(0)} px → ${after.area} (${grew.toFixed(2)}x area) → "${b.est}"`
       + `${b.big ? `, warning "${b.big}"` : ""}; ${app.tr("Reset")} → ${s.offered}`;
   } },
@@ -289,17 +300,21 @@ export const steps = [
     return said.join("; ");
   } },
 
-  { name: "erase again and back", looks: ["#eraseFoot", "#eraseAreaCard"], async run(app, ctx) {
+  { name: "erase again and back", looks: ["#eraseAreaCard", "#eraseVideoCard"], async run(app, ctx) {
     const s = ctx.state;
     if (!s.eraseJob || !s.did) throw new Error("no erased video or no held one");
     const said = [];
     await erasedOnScreen(app, s.eraseJob);
     const back = await app.inPage(shown, "#eraseBackBtn");
     if (back) throw new Error("Back is on show beside a finished erase");
+    let did = s.did;
     if (await app.inPage(shown, "#eraseAgainBtn")) {
+      // Since 2026-11-27 Erase another part goes on from the erased video, held anew
+      // (ui/src/eraseScreen.mjs continueFrom: "what was erased stays erased"), not the first held copy.
       await app.click("#eraseAgainBtn");
-      await boxPlaced(app, s.did);
-      said.push(`${app.tr("Erase another part")} → the box screen on held ${s.did}`);
+      did = (/\/api\/downloads\/([^/]+)\/video/.exec(await boxPlaced(app, "")) || [])[1];
+      if (!did || did === s.did) throw new Error(`${app.tr("Erase another part")} plays held ${did || "nothing"}, not a new copy of the erased video`);
+      said.push(`${app.tr("Erase another part")} → the box screen on the erased video, held as ${did} (first held ${s.did})`);
     } else {
       // A job opened from Home has no held video behind it: the draft card is the way to one.
       said.push(`${app.tr("Erase another part")} not offered (the erase was opened from Home, no held video)`);
@@ -319,14 +334,14 @@ export const steps = [
     const j = await app.api(`/api/dub/jobs/${jid}`);
     if (j.status !== "cancelled" || stopped !== app.tr("Erasing was cancelled.")) throw new Error(`erase ${jid} is ${j.status}, the card says "${stopped}"`);
     await app.click("#eraseBackBtn");
-    await boxPlaced(app, s.did);
+    await boxPlaced(app, did);
     const again = (await app.inPage(BOX)).area;
     if (!near(again, area)) throw new Error(`Back brought the box to ${again}, not ${area}`);
     said.push(`${app.tr("Erase")} → ${app.tr("Cancel")}: erase ${jid} cancelled, "${stopped}" → ${app.tr("Back")} → the box screen, box ${again} as before`);
     return said.join("; ");
   } },
 
-  { name: "erased to dubbing", looks: ["#draftSetup", "#eraseFoot"], async run(app, ctx) {
+  { name: "erased to dubbing", looks: ["#draftSetup", "#eraseAreaCard"], async run(app, ctx) {
     const s = ctx.state;
     if (!s.eraseJob) throw new Error("no erased video");
     await erasedOnScreen(app, s.eraseJob);
@@ -356,24 +371,25 @@ export const steps = [
       + `${held} bytes = /api/erase/${s.eraseJob}/video), ${r.len}, no job started`;
   } },
 
-  { name: "burn in subtitles result card", looks: ["#capResult", "#tabCaptions"], async run(app) {
-    // Home's Burn in subtitles card: an empty new project on that tab (2026-10-23).
+  { name: "burn in subtitles result card", looks: ["#tabCaptions"], async run(app, ctx) {
+    const s = ctx.state;
+    // The Burn in subtitles tool on a project that has its video and no .srt yet: the video's own
+    // card and the subtitle file block. (Home's Burn in page asks for both files together.)
+    s.name = s.name || `e2e-tools2-${ctx.stamp}`;
+    const draft = join(ctx.out, `${s.name}-capcard.mp4`);
+    copyFileSync(ctx.video, draft);
     await home(app);
-    await app.click("#homeCaptionsCard");
-    await app.waitFor("the tab's video and subtitle file blocks", 10000, () =>
-      ["#capAlone", "#capZone", "#capSrtZone"].every((q) => document.querySelector(q)?.getClientRects().length > 0));
-    const c = await app.inPage(() => {
-      const r = document.querySelector("#capResult");
-      const box = r.getBoundingClientRect(), col = document.querySelector("#tabCaptions").getBoundingClientRect();
-      const inView = box.top >= col.top && box.bottom <= Math.min(col.bottom, innerHeight);
-      r.scrollIntoView({ block: "nearest" });
-      return { on: r.getClientRects().length > 0, k: r.querySelector(".k").textContent.trim(), m: r.querySelector(".m").textContent.trim(),
-               files: document.querySelector("#capFiles").getClientRects().length > 0, inView, top: Math.round(box.top), colBottom: Math.round(col.bottom) };
-    });
-    const m = app.tr("The video with subtitles burned in, and the subtitle file");
-    if (!c.on || c.files || c.k !== app.tr("What you get") || c.m !== m) throw new Error(`the card is ${c.on ? `"${c.k}" / "${c.m}"` : "away"}, files row ${c.files ? "on show" : "away"}`);
-    return `before the files: "${c.k}" / "${c.m}" (the subtitled video and the .srt), no files row; `
-      + (c.inView ? "in view" : `below the fold (top ${c.top} px, the tab ends at ${c.colBottom} px), scrolled to`);
+    await dubFromHome(app, draft);
+    await app.waitFor("the new project's video", 120000, () => !document.querySelector("#draftSetup").hidden && !document.querySelector("#draftStartBtn").disabled);
+    s.capDraft = (/\/api\/downloads\/([^/]+)\/video/.exec(await app.js(`document.querySelector("#doneVideo").getAttribute("src") || ""`)) || [])[1];
+    await app.click('#leftTabs [data-tab="captions"]');
+    await app.waitFor("the tab's video card and subtitle file block", 10000, () =>
+      ["#capAlone", "#capVideoCard", "#capSrtZone"].every((q) => document.querySelector(q)?.getClientRects().length > 0));
+    // The "What you get" card that stood under them is gone (owner, 2026-11-29).
+    const c = await app.inPage(() => ({ card: !!document.querySelector("#capResult"),
+      files: document.querySelector("#capFiles").getClientRects().length > 0 }));
+    if (c.card || c.files) throw new Error(`the What you get card is ${c.card ? "back" : "away"}, files row ${c.files ? "on show" : "away"}`);
+    return "before the files: the video's card and the subtitle file block, no What you get card, no files row";
   } },
 
   { name: "burn in subtitles project", looks: ["#capFiles", "#timeline", "#videoTabsNormal"], async run(app, ctx) {
@@ -381,10 +397,10 @@ export const steps = [
     if (!ctx.srt) throw new Error("this step needs --srt");
     const video = join(ctx.out, `${s.name || `e2e-tools2-${ctx.stamp}`}-cap.mp4`);
     copyFileSync(ctx.video, video);
-    await app.feed("#capZone .import-head", video);
-    await app.waitFor("the video's card in the tab", 120000, shown, "#capVideoCard");
-    await app.feed("#capSrtZone", ctx.srt);
-    const f = await app.waitFor("the files row", 60000, () => {
+    // Home's Burn in subtitles page: the video and the .srt in its two boxes, then Next.
+    await home(app);
+    await captionsFromHome(app, video, ctx.srt);
+    const f = await app.waitFor("the files row", 120000, () => {
       const st = document.querySelector("#capImportStatus");
       if (st.classList.contains("error") && st.textContent.trim()) return { refused: st.textContent.trim() };
       return document.querySelector("#capFiles").getClientRects().length ? { job: document.body.dataset.jobId } : null;
@@ -399,7 +415,7 @@ export const steps = [
       return lanes.length ? { tabs: [...document.querySelectorAll("#videoTabsNormal .vtab")].filter(on).map((b) => b.textContent.trim()),
                               lanes, legend: legend ? legend.children.length + legend.textContent.trim().length : -1 } : null;
     });
-    const want = [app.tr("Video"), app.tr("Captions")];
+    const want = [app.tr("Audio"), app.tr("Captions")];   // the sound lane is named Audio (ui/src/timeline.mjs namesHtml, timeline.test.mjs)
     if (v.tabs.join() !== app.tr("Original") || v.lanes.join() !== want.join() || v.legend !== 0) {
       throw new Error(`video tabs ${v.tabs.join("/")}, lanes ${v.lanes.join("/")}, legend ${v.legend < 0 ? "missing" : `${v.legend} children+chars`}`);
     }
@@ -414,7 +430,7 @@ export const steps = [
       if (open) await app.key("Escape");
       await home(app);
       const gone = [];
-      for (const [kind, id] of [["more", s.cancelled], ["more-draft", s.did], ["more-draft", s.dubDraft]]) {
+      for (const [kind, id] of [["more", s.cancelled], ["more-draft", s.did], ["more-draft", s.dubDraft], ["more-draft", s.capDraft]]) {
         // Tidying is not the feature under test: a card whose menu will not show (a job still busy, a grid not yet redrawn) is left and named.
         if (id) { try { const n = await deleteCard(app, kind, id); if (n) gone.push(`"${n}" (${id})`); } catch (e) { gone.push(`${id} left (${e.message.slice(0, 60)})`); } }
       }

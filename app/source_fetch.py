@@ -98,6 +98,10 @@ _UNKNOWN = ("unknown", "Could not fetch the video from this link. Paste it again
 def classify(stderr: str) -> Tuple[str, str]:
     """Map yt-dlp's English, technical stderr onto (reason, human sentence)."""
     low = (stderr or "").lower()
+    # The site answered that nothing is there, wrapped in "Unable to download
+    # webpage: HTTP Error 404": that is no network trouble (checklist B35).
+    if "http error 404" in low or "http error 410" in low:
+        return _UNKNOWN
     for reason, needles, message in _PATTERNS:
         if any(n in low for n in needles):
             return reason, message
@@ -267,7 +271,7 @@ def _once_more_after_upgrade(attempt: Callable, upgrading: Optional[Callable[[],
             raise
         # The kind of failure only: yt-dlp's words name the video by its id,
         # and this log goes out with a failure report.
-        logger.info("yt-dlp failed (%s); updating it and trying once more", first.reason)
+        logger.warning("yt-dlp failed (%s); updating it and trying once more", first.reason)
         if upgrading:
             upgrading()
         try:
@@ -277,7 +281,7 @@ def _once_more_after_upgrade(attempt: Callable, upgrading: Optional[Callable[[],
     try:
         result = attempt()
     except FetchError as again:
-        logger.info("yt-dlp failed again after the update (%s)", again.reason)
+        logger.warning("yt-dlp failed again after the update (%s)", again.reason)
         raise
     logger.info("yt-dlp worked after the update")
     return result

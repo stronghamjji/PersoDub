@@ -20,7 +20,7 @@ tests/test_stage_tables_match.py reads both and fails if the two drift apart.
 """
 
 STAGES = (
-    ("separate", "Separating audio"),
+    ("separate", "Separating background"),
     ("transcribe", "Transcribing"),
     ("translate", "Translating"),
     ("synthesize", "Dubbing"),

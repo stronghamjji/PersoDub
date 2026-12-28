@@ -44,7 +44,7 @@ test("two projects clicked quickly: an answer for the first is dropped, error or
 });
 
 test("Start over and Resume do not pull the person back from wherever they went", () => {
-  assert.match(html, /if \(state\.jobId === jobId\) await resumeJob\(job_id\);/);
+  assert.match(html, /\/\/ Another project was opened while it was held\.\n    if \(state\.jobId !== jobId\) return;/);
   assert.match(html, /if \(state\.jobId === jobId\) await resumeJob\(jobId\);/);
 });
 
@@ -52,7 +52,7 @@ test("Home's link, read after a project was opened or the field emptied, opens n
   assert.match(html, /const probeIsStale = \(mySeq\) => mySeq !== probeSeq \|\| document\.body\.dataset\.screen !== "home";/);
   const at = html.indexOf("const info = await probeSource(url);");
   const after = html.slice(at, html.indexOf("}, 400);", at));
-  before(after, "if (probeIsStale(mySeq)) return;", "draftSetup.openDraft({ link: url", "asked before the draft is opened");
+  before(after, "if (probeIsStale(mySeq)) return;", "homePages.hold({ link: url", "asked before the video is held");
   assert.equal(after.split("probeIsStale(mySeq)").length - 1, 2, "and before the error card is drawn");
   assert.match(fn("clearLink"), /probeSeq \+= 1;/, "emptying the field makes a reading under way stale");
 });

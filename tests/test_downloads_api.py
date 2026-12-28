@@ -33,6 +33,8 @@ def _wire(monkeypatch, tmp_path, fetch=None):
         with open(dest, "wb") as f:
             f.write(b"video bytes")
     monkeypatch.setattr(dl, "fetch_source", fetch or fake_fetch)
+    # The dropped bytes in these tests are no video; ffprobe has its say in the one test of that below.
+    monkeypatch.setattr(dl.media, "readable", lambda path: True)
 
 
 def _wait(did, status="ready"):
@@ -182,6 +184,24 @@ def test_a_dropped_file_is_held_like_a_link_and_saves_a_stretch(monkeypatch, tmp
     assert r.status_code == 200, r.text
     assert os.path.basename(r.json()["path"]) == "my clip - take 2 (2s-17s).mp4"
     assert calls[-1][calls[-1].index("-t") + 1] == "15.000"
+
+
+def test_a_held_video_says_how_big_it_is(monkeypatch, tmp_path):
+    # The page checks it against Perso's 2 GB before a Perso dubbing starts (owner, 2026-12-20).
+    _wire(monkeypatch, tmp_path)
+    r = client.post("/api/downloads/upload", files={"video": ("a.mp4", b"12345", "video/mp4")})
+    assert r.json()["size"] == 5
+    assert client.get(f"/api/downloads/{r.json()['id']}").json()["size"] == 5
+
+
+def test_a_dropped_file_ffprobe_cannot_read_is_refused_and_not_kept(monkeypatch, tmp_path):
+    # A download cut short (no moov atom) went on to the Before dubbing card as 00:00 and failed at separation (G77).
+    _wire(monkeypatch, tmp_path)
+    monkeypatch.setattr(dl.media, "readable", lambda path: False)
+    r = client.post("/api/downloads/upload", files={"video": ("cut short.mp4", b"no moov", "video/mp4")})
+    assert r.status_code == 422 and r.json()["detail"] == "Check the video file."
+    assert all(d["title"] != "cut short" for d in client.get("/api/downloads").json()["downloads"])
+    assert os.listdir(tmp_path / "workspace" / "downloads") == []
 
 
 def test_save_with_no_folder_goes_under_downloads_by_day_and_title(monkeypatch, tmp_path):
@@ -434,3 +454,43 @@ def test_a_link_whose_page_gives_no_length_is_measured_off_the_file(monkeypatch,
     did = client.post("/api/downloads", json={"url": "https://www.instagram.com/reel/x/"}).json()["id"]
     rec = _wait(did)
     assert rec["status"] == "ready" and rec["duration_sec"] == 11.1
+
+
+def test_a_link_fetch_leaves_a_log_line_with_how_it_ended_but_never_the_link(monkeypatch, tmp_path, caplog):
+    def bad_fetch(url, dest, log=None, cancel_check=None):
+        raise FetchError("login", "This video needs a sign-in, so it can't be fetched.")
+    caplog.set_level("INFO", logger="persodub.downloads")
+    _wire(monkeypatch, tmp_path)
+    _wait(client.post("/api/downloads", json={"url": "https://youtu.be/x"}).json()["id"])
+    _wire(monkeypatch, tmp_path, fetch=bad_fetch)
+    _wait(client.post("/api/downloads", json={"url": "https://youtu.be/x"}).json()["id"])
+    lines = [r.getMessage() for r in caplog.records if r.name == "persodub.downloads"]
+    assert any(m.startswith("LINK FETCH done") and "seconds=" in m for m in lines), lines
+    assert any(m.startswith("LINK FETCH failed") and "reason=login" in m for m in lines), lines
+    assert not any("youtu.be" in m or "Teach You" in m for m in lines)
+
+
+CLAUDE = {"X-PersoDub-Outside": "1", "X-PersoDub-Client": "claude_code"}
+
+
+def test_a_link_the_users_claude_fetched_is_handed_to_the_page_once_when_it_is_here(monkeypatch, tmp_path):
+    # It sat in the holding folder and Home showed nothing of it (checklist J15, J108).
+    _wire(monkeypatch, tmp_path)
+    dl.fetched_outside.clear()
+    pasted = client.post("/api/downloads", json={"url": "https://youtu.be/x"}).json()["id"]   # the screen's own: it draws its draft itself
+    fetched = client.post("/api/downloads", json={"url": "https://youtu.be/x"}, headers=CLAUDE).json()["id"]
+    _wait(pasted)
+    _wait(fetched)
+    assert client.get("/api/outside/page").json()["videos"] == [
+        {"id": fetched, "title": PROBE["title"], "duration_sec": 46}]
+    assert client.get("/api/outside/page").json()["videos"] == []
+
+
+def test_a_link_claude_could_not_fetch_is_handed_to_nobody(monkeypatch, tmp_path):
+    def no_fetch(url, dest, log=None, cancel_check=None):
+        raise FetchError("unavailable", "This video is not available.")
+    _wire(monkeypatch, tmp_path, fetch=no_fetch)
+    dl.fetched_outside.clear()
+    did = client.post("/api/downloads", json={"url": "https://youtu.be/x"}, headers=CLAUDE).json()["id"]
+    assert _wait(did)["status"] == "failed"
+    assert client.get("/api/outside/page").json()["videos"] == [] and not dl.fetched_outside

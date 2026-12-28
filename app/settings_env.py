@@ -33,6 +33,11 @@ REPORTS_OFF_KEY = "PERSODUB_NO_REPORTS"
 # counts are off, whatever this line says.
 EVENTS_KEY = "PERSODUB_EVENTS"
 
+# Whether a yes in the user's own Claude chat may approve work that spends
+# credits, with no press in the app's window (app/api/outside.py). "1" or "0";
+# with no line it is on (pressing Connect is the allow), and it is off only when the Settings dialog saved it off.
+OUTSIDE_CHAT_KEY = "PERSODUB_OUTSIDE_CHAT"
+
 # The app's language ("auto", "en" or "ko"), from Settings > About. One line
 # for all three parts: the engine (app/i18n.py), the page (through
 # GET /api/settings) and the desktop shell (desktop/src/i18n.js) all read it.
@@ -202,8 +207,9 @@ def _write_env(to_set: Dict[str, str]) -> None:
         new_text = update_env_text(text, to_set)
         # Written beside it and moved over it, as the shell's writer does
         # (kitEnv.js setKitEnvValue): kit.env is never seen half-written, and a
-        # write that stops part way leaves the file as it was.
-        tmp = path + ".tmp"
+        # write that stops part way leaves the file as it was. The process id
+        # keeps this name apart from that writer's own (kit.env.tmp).
+        tmp = "%s.%d.tmp" % (path, os.getpid())
         try:
             # Owner-only from the moment it exists, not once the keys are in it.
             # One left by a run that was killed goes first: opening a file that
@@ -215,7 +221,7 @@ def _write_env(to_set: Dict[str, str]) -> None:
                 f.write(new_text)
             try:
                 os.replace(tmp, path)
-            except OSError:
+            except PermissionError:
                 # Windows will not replace a file another program has open at
                 # that moment (the shell reading it, a virus scanner): then it
                 # is written in place, as it always was before.
@@ -285,6 +291,17 @@ def settle_share_usage() -> None:
                or read_value(EVENTS_KEY) == "0")
     if any_off and read_share_usage():
         write_share_usage(True)
+
+
+def read_outside_chat_approval() -> bool:
+    """Whether a yes in the Claude chat approves work. Absent means on: pressing Connect is the allow."""
+    return read_value(OUTSIDE_CHAT_KEY) != "0"
+
+
+def write_outside_chat_approval(on: bool) -> None:
+    """Allow or forbid approval in the Claude chat. The ledger reads kit.env
+    each time it is asked, so the next take already obeys it."""
+    _write_env({OUTSIDE_CHAT_KEY: "1" if on else "0"})
 
 
 def write_language(value: str) -> None:

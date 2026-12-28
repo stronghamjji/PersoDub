@@ -58,7 +58,7 @@ async function onDub(app, s) {
     && document.querySelectorAll("#scriptBox .sc-row:not(.head)").length > 0, s.jobId);
   if (here) return;
   await tidy(app);
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
   await app.click(`#projectsGrid .proj-card[data-job="${s.cardId}"]`, 20000);
   await app.waitFor("the finished dub and its table", 20000, (jid) => document.body.dataset.screen === "done"
@@ -110,7 +110,7 @@ async function download(app, ms) {
 // A job's saved files out of Downloads/<day>/<project> into the run's folder,
 // as click.mjs moves them: [name, path, bytes] for each.
 function moveOut(job, count, into) {
-  const dir = join(homedir(), "Downloads", job.day, job.project);
+  const dir = (process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS, job.day, job.project) : join(homedir(), "Downloads", job.day, job.project));
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => !f.startsWith(".")) : [];
   if (files.length !== count) throw new Error(`${dir} holds ${files.length} file(s) for ${count} saved`);
   mkdirSync(into, { recursive: true });
@@ -128,6 +128,13 @@ function moveOut(job, count, into) {
   return moved;
 }
 
+// Translate again and All at once sit behind the script's ⋮ menu
+// (static/index.html #scriptActs, a <details>): opened first, then the item pressed.
+async function scriptMenu(app, sel) {
+  if (!(await app.inPage(() => document.querySelector("#scriptActs").open))) await app.click("#scriptMore");
+  await app.click(sel);
+}
+
 export const steps = [
   { name: "open a finished local dub", looks: ["#projectsGrid", "#scriptBox"], stopsArea: true,
     async run(app, ctx) {
@@ -135,7 +142,7 @@ export const steps = [
       for (const k of KEYS) s.saved[k] = await app.js(`localStorage.getItem(${JSON.stringify(k)})`);
       const dialog = await app.js(`document.querySelector(".modal-overlay.open")?.id || ""`);
       if (dialog) throw new Error(`#${dialog} is open; the area starts with no dialog in the way`);
-      if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+      if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
       // Projects as Home groups them, newest first; a card wears its newest dubbing's id.
       const { jobs } = await app.api("/api/dub/jobs");
@@ -242,14 +249,14 @@ export const steps = [
       await app.waitFor("line 2 ticked", 5000, (sel) => document.querySelector(sel).checked, `${row(2)} .sc-pick`);
       const picked = await app.inPage(textOf, "#scriptPickCount");
       const t0 = Date.now();
-      await app.click("#retranslateBtn");
+      await scriptMenu(app, "#retranslateBtn");
       // Words written by hand ask for a second press before they are replaced.
       const again = app.tr("1 line you edited will be replaced by the new translation too. Press again to go ahead.");
       const first = await app.waitFor("Translate again to start or ask again", 10000, (w) => {
         const said = document.querySelector("#scriptSaving").textContent.trim();
         return said === w ? "ask" : document.querySelector("#retranslateBtn").disabled || said ? "going" : "";
       }, again);
-      if (first === "ask") await app.click("#retranslateBtn");
+      if (first === "ask") await scriptMenu(app, "#retranslateBtn");
       const after = await until("line 2's translation to change", 90000, async () => {
         const l = (await script(app, s.jobId))[1];
         return l.text !== before.text ? l : null;
@@ -275,12 +282,12 @@ export const steps = [
         + "the speaker picker is on Perso dubs only (it spends credits), so nothing to press here";
     } },
 
-  { name: "remake voices", looks: ["#scriptPane", "#scriptSaving"],
+  { name: "remake voices", looks: ["#scriptPane", "#applyStatus"],
     async run(app, ctx) {
       const s = ctx.state.dub;
       await onDub(app, s);
       const all = await app.inPage(() => { const b = document.querySelector("#allAtOnceBtn"); return { off: b.disabled, tip: b.title }; });
-      if (!all.off || all.tip !== app.tr("Only for projects dubbed with the Perso API.")) {
+      if (!all.off || all.tip !== app.tr("Only for projects dubbed with High quality (credits).")) {
         throw new Error(`${app.tr("All at once")} on a local dub is ${all.off ? "off" : "on"} with "${all.tip}"`);
       }
       const before = await script(app, s.jobId);
@@ -301,7 +308,7 @@ export const steps = [
         && !document.querySelector("#scriptBox .sc-wave.stale"));
       const took = secs(t0);
       const audio = stale.map((n) => `line ${n} ${before[n - 1].audio_sec} → ${after[n - 1].audio_sec} s`).join(", ");
-      return `${app.tr("All at once")} off on a local dub ("${all.tip}"), not pressed; ${app.tr("Remake voices")}${count}: ${audio} in ${took} s`;
+      return `${app.tr("All at once")} off on a local dub ("${all.tip}"), not pressed; ${app.tr("Apply changes")}${count}: ${audio} in ${took} s`;
     } },
 
   { name: "timeline zoom, captions eye, clock", looks: ["#timeline"],
@@ -443,12 +450,25 @@ export const steps = [
           const p = document.querySelector("#videoStylePop");
           if (p.hidden) return null;
           const tiles = [...document.querySelectorAll("#videoStyleGrid .cap-pv")];
-          return { bottom: p.getBoundingClientRect().bottom, tiles: tiles.length,
+          // Every look whole inside the window, the window whole inside the panel (2026-11-30:
+          // it may come down over the chip, and never hides its second row behind a scroll).
+          const b = p.getBoundingClientRect(), pane = p.offsetParent.getBoundingClientRect();
+          const whole = (r, box) => r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+          return { cut: tiles.filter((t) => !whole(t.getBoundingClientRect(), b)).length, out: !whole(b, pane), tiles: tiles.length,
                    bg: tiles.filter((t) => getComputedStyle(t).backgroundImage !== "none").length,
                    words: document.querySelector("#videoStyleGrid .cap-sample")?.textContent.trim() };
+        }).catch(async (e) => {
+          // What the chip looked like when the press did not open the looks.
+          const why = await app.inPage(() => {
+            const c = document.querySelector("#subStyleChip"), r = c.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { chip: c.hidden ? "hidden" : `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`,
+                     expanded: c.getAttribute("aria-expanded"), at: hit ? hit.tagName + (hit.id ? "#" + hit.id : "") : "nothing",
+                     fullscreen: !!document.fullscreenElement, paused: document.querySelector("#doneVideo").paused };
+          }).catch(() => ({}));
+          throw new Error(`${e.message} (${preset}; ${JSON.stringify(why)})`);
         });
-        const chipTop = (await app.inPage(() => document.querySelector("#subStyleChip").getBoundingClientRect().top));
-        if (pop.bottom > chipTop) throw new Error(`the looks open down to ${pop.bottom.toFixed(0)} px, past the chip's top ${chipTop.toFixed(0)}`);
+        if (pop.cut || pop.out) throw new Error(`the looks: ${pop.cut} of 12 cut off, ${pop.out ? "and the window leaves the panel" : "the window inside the panel"}`);
         if (pop.tiles !== 12 || pop.bg || pop.words !== app.tr("Abc 123")) throw new Error(`the looks: ${JSON.stringify(pop)}`);
         await app.click(`#videoStyleGrid [data-preset="${preset}"]`);
         await app.waitFor("the looks to close on the pick", 5000, () => document.querySelector("#videoStylePop").hidden);
@@ -471,7 +491,7 @@ export const steps = [
       const burn = await app.waitFor("Burn in subtitles' start", 5000, () => !document.querySelector("#capAlone").hidden
         && document.querySelector("#capMain").inert && document.querySelector("#capZone").hidden
         && document.querySelector("#capVideoCard").textContent.trim());
-      await app.click('#leftTabs [data-tab="dubbing"]');
+      await app.click('#leftTabs .left-tab.on:not([data-tab="dubbing"])');
       await app.waitFor("the Dubbing tab", 5000, shown, "#scriptBox");
       // The look and the switch it had, back.
       if (was.preset !== "bold-punch") looks.push(`back to ${await pick(was.preset)}`);
@@ -497,7 +517,7 @@ export const steps = [
         if (ids.some((id) => !end.saved.includes(id))) throw new Error(`the download stopped: ${end.where}`);
         const moved = moveOut(job, ids.length, join(ctx.out, "dub-export"));
         const measured = [];
-        for (const [f, path] of moved.filter(([f]) => /\.(mp4|mp3|wav)$/.test(f))) {
+        for (const [f, path] of moved.filter(([f]) => /\.(mp4|mp3|wav|flac|m4a)$/.test(f))) {
           const sec = seconds(path);
           if (Math.abs(sec - job.duration) > 1) throw new Error(`${f} is ${sec.toFixed(2)} s, the dub ${job.duration} s`);
           measured.push(`${f} ${sec.toFixed(2)} s`);
@@ -514,7 +534,7 @@ export const steps = [
         const wavSec = seconds(wav[1]);
         if (Math.abs(wavSec - job.duration) > 1) throw new Error(`${wav[0]} is ${wavSec.toFixed(2)} s`);
         // The format as it was remembered; the ticks are put back in storage below.
-        const fmt = s.saved["persodub.exportAudio"] === "wav" ? "wav" : "mp3";
+        const fmt = ["wav", "flac", "m4a"].includes(s.saved["persodub.exportAudio"]) ? s.saved["persodub.exportAudio"] : "mp3";
         await app.click(`#exportList a[data-row="audio"] [data-fmt="${fmt}"]`);
         return `${ids.length} rows (${ids.join(", ")}) ticked and saved: ${moved.map(([f, , b]) => `${f} ${(b / 1e6).toFixed(2)} MB`).join(", ")}; `
           + `${measured.join(", ")}; WAV on ${app.tr("Dubbed audio")} → ${wav[0]} ${wavSec.toFixed(2)} s; "${end2.where}"; moved into dub-export*/`;
@@ -603,7 +623,7 @@ export const steps = [
                          "persodub.lastChoices", s.saved["persodub.lastChoices"]).catch(() => {});
         // The area ends on Home, as it began.
         await tidy(app).catch(() => {});
-        if (!(await app.inPage(onHome)) && (await app.inPage(pressable, "#homeBtn"))) await app.click("#homeBtn");
+        if (!(await app.inPage(onHome)) && (await app.inPage(pressable, "#topbarBackHome"))) await app.click("#topbarBackHome");
         await app.waitFor("the Home screen", 10000, onHome).catch(() => {});
       }
     } },

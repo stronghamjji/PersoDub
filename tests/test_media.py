@@ -573,3 +573,17 @@ def test_a_joined_file_that_stays_held_is_left_whole_with_no_scratch_beside_it(m
     assert refused == ["replace"] * (media.HOLD_TRIES + 1)
     assert (folder / "joined.mp4").read_bytes() == b"the one built before"
     assert sorted(p.name for p in folder.iterdir()) == ["dubbed.wav", "join.mp4", "joined.mp4"]
+
+
+def test_a_file_is_unreadable_only_when_ffprobe_says_so(monkeypatch):
+    class R:
+        returncode = 1
+    monkeypatch.setattr(media.subprocess, "run", lambda *a, **k: R())
+    assert media.readable("cut short.mp4") is False
+    R.returncode = 0
+    assert media.readable("whole.mp4") is True
+
+    def no_ffprobe(*a, **k):
+        raise OSError("ffprobe")
+    monkeypatch.setattr(media.subprocess, "run", no_ffprobe)
+    assert media.readable("whole.mp4") is True   # no word on the file

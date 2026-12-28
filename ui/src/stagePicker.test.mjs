@@ -27,9 +27,9 @@ const select = (value, options, disabled = false) =>
 test("the separation list holds every choice, the RoFormer not downloaded included", () => {
   const view = stageView("sep", select("local", [["local", "Demucs"], ["roformer", "Mel-Band RoFormer"], ["perso", "Perso API"]]), rowOf);
   assert.deepEqual(view.options.map((o) => [o.name, o.line, o.state && o.state.text, o.on]), [
-    ["Demucs", "Default · Fast · 0.1 GB", "Ready", true],
-    ["Mel-Band RoFormer", "Cleaner background · Slower · 0.9 GB", "Not downloaded", false],
-    ["Perso API", "Most accurate · Perso credits", null, false],
+    ["Demucs", "Standard quality · Fast · 0.1 GB", "Ready", true],
+    ["Mel-Band RoFormer", "Cleaner separation · Slower · 0.9 GB", "Not downloaded", false],
+    ["Perso API", "Best quality · Accurate · Uses credits", null, false],
   ]);
   assert.equal(view.name, "Demucs");
   assert.equal(view.ready, true, "Demucs is here, so its button says Ready");
@@ -38,7 +38,7 @@ test("the separation list holds every choice, the RoFormer not downloaded includ
 test("the voice list sizes OmniVoice by its own model and says whether it is here", () => {
   const view = stageView("voice", select("omnivoice", [["qwen3", "Qwen3-TTS"], ["omnivoice", "OmniVoice"]]), rowOf);
   assert.deepEqual(view.options.map((o) => [o.name, o.line, o.state && o.state.text, o.on]), [
-    ["Qwen3-TTS", "Follows the voice of each speaker · 4.5 GB", "Getting ready…", false],
+    ["Qwen3-TTS", "More natural · A bit slower · 4.5 GB", "Getting ready…", false],
     ["OmniVoice", "Follows the voice of each speaker · Personal use only · 3.0 GB", "Not downloaded", true],
   ]);
 });
@@ -55,10 +55,10 @@ test("the translation list sizes the two local models and leaves the two service
   const view = stageView("translate", select("chatgpt", [["chatgpt", "ChatGPT"], ["hunyuan", "Hunyuan (1.8B)"],
                                                          ["gemma", "Gemma 3 (12B)"], ["gemini", "Gemini API"]]), rowOf);
   assert.deepEqual(view.options.map((o) => [o.line, o.state && o.state.text]), [
-    ["ChatGPT sign-in · No download", null],
-    ["Small and fast · 1.1 GB", "Downloading 43%"],
-    ["Bigger and more careful · 8.1 GB", "Paused"],
-    ["Most accurate · Gemini key", null],
+    ["Natural and accurate · Free account OK", null],
+    ["Light and fast · 1.1 GB", "Downloading 43%"],
+    ["More careful · Heavy · 8.1 GB", "Paused"],
+    ["Most accurate · Paid", null],
   ]);
   assert.equal(view.ready, false, "ChatGPT downloads nothing, so it has no Ready");
 });
@@ -128,6 +128,7 @@ function makeEl(tag) {
 function page() {
   const row = makeEl("div");
   const label = makeEl("label");
+  label.textContent = "Background separation";
   const els = {};
   for (const [id, opts] of [["sepSelect", [["local", "Demucs"], ["roformer", "Mel-Band RoFormer"], ["perso", "Perso API"]]],
                             ["sttSelect", [["local", "Whisper"], ["perso", "Perso API"]]],
@@ -158,8 +159,10 @@ test("a button takes the select's place, and a pick sets the select and fires it
   assert.equal(sel.hidden, true);
   assert.equal(btn.id, "sepSelectBtn");
   assert.equal(btn.getAttribute("aria-labelledby"), "sepSelectLabel sepSelectBtn", "the field's label names it");
+  // The step's name comes first, from the field's label: under the model
+  // switch the label is out of sight and the button says both (owner, 2026-12-23).
   assert.deepEqual(btn.children.map((c) => [c.className, c.textContent]),
-                   [["model-name", "Demucs"], ["model-state st-ok", "Ready"]]);
+                   [["model-step", "Background separation"], ["model-name", "Demucs"], ["model-state st-ok", "Ready"]]);
 
   const changes = [];
   sel.addEventListener("change", () => changes.push(sel.value));
@@ -175,12 +178,12 @@ test("a button takes the select's place, and a pick sets the select and fires it
   assert.deepEqual(sel.events, ["focus", "change"], "focus first: the key window keeps the value to put back");
   assert.equal(btn.parent.children.length, 1, "the list is gone");
   assert.equal(globalThis.document.activeElement, btn);
-  assert.deepEqual(btn.children.map((c) => c.textContent), ["Mel-Band RoFormer"], "not here yet: no Ready");
+  assert.deepEqual(btn.children.map((c) => c.textContent), ["Background separation", "Mel-Band RoFormer"], "not here yet: no Ready");
 
   // A value set without a change event (the saved defaults put back) shows at the next paint.
   sel.value = "perso";
   paint();
-  assert.deepEqual(btn.children.map((c) => c.textContent), ["Perso API"]);
+  assert.deepEqual(btn.children.map((c) => c.textContent), ["Background separation", "Perso API"]);
 });
 
 test("the greyed select greys its button, and picking the same choice again changes nothing", (t) => {
@@ -192,12 +195,27 @@ test("the greyed select greys its button, and picking the same choice again chan
   sel.disabled = true;
   paint();
   assert.equal(btn.disabled, true);
-  assert.deepEqual(btn.children.map((c) => c.textContent), ["Perso"], "Perso does the stage, and no Ready");
+  // This page gives the field no label: the step's name is an empty span.
+  assert.deepEqual(btn.children.map((c) => [c.className, c.textContent]), [["model-step", ""], ["model-name", "Perso"]],
+                   "Perso does the stage, and no Ready");
   assert.equal(sel.value, "local", "the choice for this computer is kept underneath");
   sel.disabled = false;
   paint();
-  assert.deepEqual(btn.children.map((c) => c.textContent), ["Whisper", "Ready"], "back in sight with Local model");
+  assert.deepEqual(btn.children.map((c) => c.textContent), ["", "Whisper", "Ready"], "back in sight with Step models");
   btn.click();
   btn.parent.children[1].children[0].click();
   assert.equal(sel.events, undefined, "Whisper again: no change for the page to answer");
+});
+
+// A voice that cannot speak the dubbing language is greyed by the page
+// (ui/src/newProject.mjs followVoice): the list shows it greyed, with why in
+// place of its line (owner, 2026-11-24).
+test("a greyed choice is listed greyed, saying why in place of its line", () => {
+  const sel = { value: "moss", disabled: false, options: [
+    { value: "qwen3", textContent: "Qwen3-TTS", disabled: true, title: "Cannot dub into Greek" },
+    { value: "moss", textContent: "MOSS-TTS-Nano" }] };
+  const [qwen, moss] = stageView("voice", sel, rowOf).options;
+  assert.deepEqual(qwen, { value: "qwen3", name: "Qwen3-TTS", on: false, disabled: true, line: "Cannot dub into Greek", state: null });
+  assert.equal(moss.on, true);
+  assert.equal(moss.disabled, undefined);
 });

@@ -72,6 +72,7 @@ function harness({ rows = [], shell = null, ramOk = true } = {}) {
     ramOk: () => ramOk,
     // The Delete dialog: records the question, answers Delete unless a test says No.
     askToDelete: async (q) => { (state.askedToDelete ||= []).push(q); return state.deleteAnswer ?? true; },
+    record: (name, props) => { (state.steps ||= []).push([name, props]); },
   });
   return { $, api, state };
 }
@@ -201,7 +202,7 @@ test("a computer short of memory gets the red line instead, and no download", (t
   h.api.showModelsDialog({ ...DETAIL_TWO, free_bytes: 112.4e9 });
   assert.equal(h.$("mnLine").textContent, "A one-time download, separate from the app install.\n112.4 GB free");
   assert.equal(h.$("mnError").textContent,
-    "This computer does not have enough memory to dub on this computer. Try the Perso API.");
+    "This computer does not have enough memory to dub on this computer. Try High quality (credits).");
   assert.equal(h.$("mnDownload").disabled, true);
   assert.equal(h.$("mnSettings").hidden, false);   // Use Perso API is the way round
 });
@@ -258,6 +259,10 @@ test("the dialog polls every 2s while the download runs, then stops", async (t) 
 
   assert.equal(h.state.started, 1);
   assert.deepEqual(h.state.timers, []);
+  // Each download is a step when it starts and when the poll finds it on disk (2026-12-09).
+  assert.deepEqual(h.state.steps.map(([n, p]) => `${n} ${p.model} ${p.outcome}`).sort(), [
+    "model_download qwen3-tts done", "model_download qwen3-tts started",
+    "model_download whisper done", "model_download whisper started"]);
 });
 
 test("the dub restarts exactly once when every pending model is ready", async (t) => {
@@ -654,6 +659,8 @@ test("the Settings catalog's pack rows ask the desktop app to install or remove,
   const [engineRow, runtimeRow] = listRows(h);
   const btn = (row) => row.children[3];
   assert.equal(btn(engineRow).textContent, "Download");
+  // Which row and what the press does, by name (G39: every row's was model_btn).
+  assert.deepEqual([btn(engineRow).dataset.press, btn(runtimeRow).dataset.press], ["model_download_engine", "model_remove_ollama-runtime"]);
   btn(engineRow).onclick();
   await settle(); await settle();
   assert.equal(btn(runtimeRow).textContent, "Remove");
@@ -694,7 +701,7 @@ test("removing Python + PyTorch or Ollama asks in the Delete dialog what stops w
   await settle(); await settle(); await settle();
   assert.deepEqual(h.state.askedToDelete, [{
     title: "Delete Python + PyTorch?",
-    line: "Without it, local models cannot separate audio, transcribe or make voices.",
+    line: "Without it, Free (on your PC) cannot separate the background, transcribe or make voices.",
   }]);
   assert.equal(btn("Python + PyTorch").textContent, "Remove", "no second-press question on the button");
   assert.ok(!h.state.calls.some((c) => c.startsWith("DELETE")), "kept: the engine is not even asked");
@@ -708,7 +715,7 @@ test("removing Python + PyTorch or Ollama asks in the Delete dialog what stops w
   btn("Ollama").onclick();
   await settle();
   assert.deepEqual(h.state.askedToDelete.at(-1),
-                   { title: "Delete Ollama?", line: "Without it, local models cannot translate." });
+                   { title: "Delete Ollama?", line: "Without it, Free (on your PC) cannot translate." });
 
   // Anything else keeps its two presses and asks nothing in a dialog.
   const asked = h.state.askedToDelete.length;

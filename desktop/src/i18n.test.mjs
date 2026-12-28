@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  LANGUAGES, resolveLanguage, loadTable, setLanguage, currentLanguage, systemLocale, useLanguage, t, setAppName } from "./i18n.js";
+  LANGUAGES, localeLanguage, resolveLanguage, loadTable, setLanguage, currentLanguage, systemLocale, useLanguage, t, setAppName } from "./i18n.js";
 import { screenKeys } from "./screenText.js";
 import { builderConfig } from "../electron-builder.js";
 
@@ -27,11 +27,24 @@ function kitWith(text) {
   return dir;
 }
 
-test("a Korean system locale is Korean, every other is English", (ctx) => {
-  ctx.after(() => useLanguage({ osLocale: "en-US" }));
-  const system = (l) => { useLanguage({ osLocale: l }); return systemLocale(); };
-  for (const l of ["ko", "ko-KR", "KO-kr"]) assert.equal(system(l), "ko", l);
-  for (const l of ["en-US", "en", "ja", "fr-FR", "", null]) assert.equal(system(l), "en", String(l));
+// The app's five languages (owner, 2026-11-27; Japanese, Chinese,
+// French and German are not offered). The computer's first language the app
+// speaks wins; one it does not is English.
+test("the computer's languages, in its order of preference, pick the first one the app speaks", () => {
+  for (const l of ["ko", "ko-KR", "KO-kr"]) assert.equal(localeLanguage(l), "ko", l);
+  for (const l of ["en-US", "en", "ru-RU", "", undefined]) assert.equal(localeLanguage(l), "en", String(l));
+  for (const l of ["ja-JP", "fr-CA", "de-AT", "zh-TW", "zh-Hant"]) assert.equal(localeLanguage(l), "en", l);
+  assert.equal(localeLanguage("pt-BR"), "pt");
+  assert.equal(localeLanguage("pt-PT"), "pt");
+  assert.equal(localeLanguage("es-ES"), "es");
+  assert.equal(localeLanguage("es"), "es");
+  for (const l of ["es-MX", "es-419", "es-AR", "es-US"]) assert.equal(localeLanguage(l), "es-MX", l);
+  // A language the app does not speak: the next one on the computer's list.
+  assert.equal(localeLanguage(["ja-JP", "ko-KR"]), "ko");
+  assert.equal(localeLanguage(["zh-CN"]), "en");
+  assert.equal(localeLanguage(["ru-RU", "pt-BR", "en-US"]), "pt");
+  // A browser's Accept-Language line is a list too.
+  assert.equal(localeLanguage("fr-FR,fr;q=0.9,es;q=0.8"), "es");
 });
 
 test("PERSODUB_LANG of en or ko wins; auto, nothing or nonsense is the computer's", () => {
@@ -40,6 +53,9 @@ test("PERSODUB_LANG of en or ko wins; auto, nothing or nonsense is the computer'
   assert.equal(resolveLanguage("auto", "ko"), "ko");
   assert.equal(resolveLanguage(undefined, "ko"), "ko");
   assert.equal(resolveLanguage("klingon", "en"), "en");
+  assert.equal(resolveLanguage("es-mx", "en"), "es-MX", "kit.env's spelling, whatever its case");
+  assert.equal(resolveLanguage("ja", "ko"), "ko", "a saved language that was taken out follows the computer");
+  assert.equal(resolveLanguage("es-MX", "ko"), "es-MX");
 });
 
 test("the kit's setting is laid over the computer's language, which is what the others are told", (ctx) => {

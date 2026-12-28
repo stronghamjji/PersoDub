@@ -43,12 +43,12 @@ const ERROR_SENTENCES = {
 // making them): what it was doing, the button that goes on from there, and
 // the way round when it stops again. The person cannot read the job's log.
 const STOPPED_AT = {
-  1: () => t("It stopped while separating the audio. Press Resume to go on from where it stopped. If it stops again, you can try the Perso API."),
-  2: () => t("It stopped while transcribing. Press Resume to go on from where it stopped. If it stops again, you can try the Perso API."),
-  3: () => t("It stopped while translating. Press Resume to go on from where it stopped. If it stops again, you can try the Perso API."),
-  4: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try the Perso API."),
-  5: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try the Perso API."),
-  6: () => t("It stopped while making the video. Press Resume to go on from where it stopped. If it stops again, you can try the Perso API."),
+  1: () => t("It stopped while separating the background. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
+  2: () => t("It stopped while transcribing. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
+  3: () => t("It stopped while translating. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
+  4: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
+  5: () => t("It stopped while making the voices. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
+  6: () => t("It stopped while making the video. Press Resume to go on from where it stopped. If it stops again, you can try High quality (credits)."),
 };
 
 // The mark above that sentence on a job that stopped. Two states share the one
@@ -81,11 +81,20 @@ function limitText(seconds) {
   return seconds % 60 === 0 ? t("{n} min", { n: seconds / 60 }) : t("{n} s", { n: seconds });
 }
 
+// A dubbing that Perso stopped for want of credits (a Perso API dubbing, or
+// one made here whose speech-to-text is Perso API; owner, 2026-11-19): its
+// notice, else null. Such a dubbing has two ways on, back to the Before
+// dubbing card (the same video, the choices it was started with) and
+// Recharge, on the failure card and in the popup alike (owner, 2026-11-13).
+export function outOfCredits(job) {
+  return (job && (job.notices || []).find((x) => x.type === "perso_credit_exhausted")) || null;
+}
+
 const CREDIT_MODALS = {
   perso_credit_exhausted: {
     get title() { return t("Out of credits"); },
-    get message() { return t("Recharge, then try again."); },
-    get button() { return t("Recharge"); },
+    get message() { return t("You have no credits. Recharge, or choose another model."); },
+    get button() { return t("Recharge credits"); },
   },
   // Perso refused the video as longer than the plan allows (F4008). The one
   // who meets it is almost always on the free plan, so the button is the
@@ -93,13 +102,13 @@ const CREDIT_MODALS = {
   perso_duration_limit: {
     get title() { return t("Video too long"); },
     message: (notice) => (notice && notice.limit_seconds
-      ? t("Your Perso plan dubs videos up to {limit}. Upgrade your plan, or set Choose a model to Local model.",
+      ? t("Your Perso plan dubs videos up to {limit}. Upgrade your plan, or set Choose a model to Free (on your PC).",
         { limit: limitText(notice.limit_seconds) })
-      : t("Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Local model.")),
+      : t("Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Free (on your PC).")),
     get button() { return t("See plans"); },
   },
-  // A voice model the plan does not cover (VT40314: FINCH and NIGHTINGALE
-  // need Pro). It came as a 403 and read as a wrong key until 2026-10-19.
+  // A voice model the plan does not cover (VT40314: FINCH needs Pro,
+  // NIGHTINGALE any paid plan). It came as a 403 and read as a wrong key until 2026-10-19.
   perso_plan_required: {
     get title() { return t("Higher plan needed"); },
     get message() { return t("This dubbing model needs a higher Perso plan. Upgrade your plan, or choose another dubbing model."); },
@@ -178,6 +187,8 @@ const CREDIT_MODALS = {
  *        each (translatorChoice.mjs, fed by the page's fetches)
  * @param {(jobId: string, translator: string) => void} [deps.onResumeWith]
  *        resume the job with the translator the user picked
+ * @param {(jobId: string) => void} [deps.onBack]  back to the Before dubbing
+ *        card from a Perso API dubbing that ran out of credits (outOfCredits)
  * @param {(anchor: any, url: string) => void} deps.openExternal  arm the popup's
  *        Recharge button to open somewhere outside the app. The page keeps the
  *        anchor's own target="_blank" behaviour by setting its href; passing it
@@ -192,7 +203,7 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
                                       onOpenSettings, openExternal,
                                       jobNote = () => "",
                                       translatorChoices = async () => [],
-                                      onResumeWith = () => {}, record = recordStep,
+                                      onResumeWith = () => {}, onBack = () => {}, record = recordStep,
                                       storage = globalThis.sessionStorage }) {
   // Every element this file names is required markup (index.html always has
   // it), so nothing here null-checks what $ returns -- same as
@@ -213,6 +224,7 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
   let modalPick = null;         // or, from Translate again, what a translator button does instead
   let modalShown = 0;           // which popup the translators being fetched are for
   let modalType = "";           // the notice the open popup is for
+  let modalBack = false;        // the open popup's way out is Back (outOfCredits)
 
   // The job's own video in the center panel, and under it which part of it is
   // being dubbed. A job that stopped shows the same two (paintStopped).
@@ -253,13 +265,20 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
     paintProgress(progress);
   }
 
+  // What the steps list was last given. The turning mark on the current step
+  // is an animation of its own element; assigning innerHTML on every poll
+  // replaced that element and the spin started again from the top, a stutter
+  // every three seconds. Equal text is left alone. reset() forgets it, so a
+  // new dubbing's first paint always draws.
+  let lastStepsHtml = "";
+
   function paintProgress(progress) {
     $("progressTitle").textContent = t(progress.label);
     $("progressPct").textContent = `${progress.percent}%`;
     $("progressFill").style.width = `${progress.percent}%`;
     $("progressFill").parentElement.setAttribute("aria-valuenow", String(progress.percent));
 
-    $("progressSteps").innerHTML = STAGE_NAMES.map((name, i) => {
+    const stepsHtml = STAGE_NAMES.map((name, i) => {
       const n = i + 1;
       const stepState = n < progress.stage ? "done" : n === progress.stage ? "current" : "todo";
       // Only the voice stage counts lines, and only once the pipeline has
@@ -278,6 +297,9 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
       const cls = stepState === "done" ? "step-done" : stepState;
       return `<li class="${cls}"><span class="step-mark ${cls}">${mark}</span>${escapeHtml(t(name))}${note}</li>`;
     }).join("");
+    if (stepsHtml === lastStepsHtml) return;
+    lastStepsHtml = stepsHtml;
+    $("progressSteps").innerHTML = stepsHtml;
   }
 
   // A job that failed or was cancelled: the failure card is the page's, and the
@@ -314,7 +336,7 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
     // notice's message_shown); error and message stay English for the
     // desktop app and the failure reports.
     // A failure the engine sent with its cause apart (error_detail: "Reason:
-    // no reply", "Perso said: ... (code)") is its own sentence through and
+    // no reply", "<Perso's sentence> Error code VT5001") is its own sentence through and
     // through, so it is shown whole, advice and all, and the cause goes under
     // it -- plainFailure cut such a sentence at its first colon.
     const said = n && (n.message_shown || n.message);
@@ -330,13 +352,16 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
       ? `${escapeHtml(message)} <a href="${escapeHtml(n.link)}" target="_blank" rel="noopener">${linkText}</a>`
       : escapeHtml(message || ""))
       + (detail ? `<span class="notice-detail">${escapeHtml(detail)}</span>` : "");
+    // A Perso API dubbing out of credits: its failure card says so and holds
+    // both ways on (the page's renderDone), so the line above it stays away.
+    const onCard = failed && !!outOfCredits(job);
     for (const id of ["jobNotice", "doneNotice"]) {
       const el = $(id);
       // "danger" only ever comes from the poll loop's own failure
       // (showNoticeError below); a real notice replaces that message, so it
       // drops the red with it.
       el.classList.remove("danger");
-      el.hidden = !message;
+      el.hidden = !message || (onCard && id === "doneNotice");
       el.innerHTML = message ? html : "";
     }
     maybeShowCreditModal(job);
@@ -350,7 +375,7 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
     if (!progress.stage) {
       return t("It stopped while getting the dubbing ready. Press Start over. If it stops again, quit and reopen {app}, then try again.");
     }
-    if (job.dub_mode === "perso") return t("It stopped while dubbing with the Perso API. Press Start over.");
+    if (job.dub_mode === "perso") return t("It stopped while dubbing with High quality (credits). Press Start over.");
     return (STOPPED_AT[progress.raw] || STOPPED_AT[4])();
   }
 
@@ -395,6 +420,13 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
     $("creditMessage").textContent = creditMessage(notice, cfg, false);
     modalAction = cfg.action || null;
     modalJob = job;
+    // Out of credits: Choose another model in Close's place. From a stopped
+    // dubbing it goes back to the Before dubbing card (outOfCredits); asked
+    // at Start (no job) that card is what is behind the popup already.
+    modalBack = notice.type === "perso_credit_exhausted";
+    const close = $("creditCloseBtn");
+    close.dataset.i18n = modalBack ? "Choose another model" : "Close";
+    close.textContent = t(close.dataset.i18n);
     const btn = $("creditRechargeBtn");
     const show = cfg.button && (notice.link || cfg.action);
     btn.style.display = show ? "" : "none";
@@ -408,7 +440,7 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
         if (shown !== modalShown || !choices.length) return;
         $("creditMessage").textContent = creditMessage(notice, cfg, true);
         box.innerHTML = choices.map((c) => '<button class="btn btn-secondary" type="button" '
-          + `data-translator="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`).join("");
+          + `data-press="credit_choice_${escapeHtml(c.id)}" data-translator="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`).join("");
         box.hidden = false;
       }).catch(() => {});
     }
@@ -416,7 +448,10 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
   }
   function hideCreditModal() { $("creditOverlay").classList.remove("open"); }
   $("creditCloseX").addEventListener("click", hideCreditModal);
-  $("creditCloseBtn").addEventListener("click", hideCreditModal);
+  $("creditCloseBtn").addEventListener("click", () => {
+    hideCreditModal();
+    if (modalBack && modalJob) onBack(modalJob.id);
+  });
   $("creditRechargeBtn").addEventListener("click", (e) => {
     // Link-type button: the link opens in a new tab and the popup closes.
     // Action-type button ("Open Settings"): stay in the app and open Settings.
@@ -470,9 +505,12 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
   // cleared -- it is keyed by job id and one job's popup is worth showing once,
   // whatever the user does in between.
   function reset() {
+    lastStepsHtml = "";
     $("jobNotice").hidden = true;
     $("jobNotice").classList.remove("danger");
     $("doneNotice").hidden = true;
+    $("runLangError").hidden = true;
+    $("runLangError").textContent = "";
   }
 
   // A dubbing that has just been started, before its first answer: the card

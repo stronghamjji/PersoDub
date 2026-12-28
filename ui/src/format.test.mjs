@@ -256,7 +256,7 @@ test("why the voice engine did not start again is said in plain words, never the
   // Issue #187's engine, as the shell hands it back (desktop/src/packIpc.js).
   assert.equal(restartFailure("Installed, but it could not start: OSError: �� �۾��� �Ϸ��ϱ� ���� ����¡ ������ �ʹ� �۽��ϴ�. (os error 1455)"),
     "Starting it again did not work because there is still not enough memory. Close more programs or restart "
-    + "your computer. Dubbing with the Perso API uses almost no memory.");
+    + "your computer. Dubbing with High quality (credits) uses almost no memory.");
   // That one is said on its own, without the refusal above it (A37).
   assert.ok(restartRanOutOfMemory("Installed, but it could not start: MemoryError"));
   assert.ok(!restartRanOutOfMemory("Installed, but it could not start: RuntimeError: boom"));
@@ -287,6 +287,15 @@ test("fmtLength is mm:ss with leading zeros, and the hour in front once there is
   assert.equal(fmtLength(3730), "1:02:10");
   assert.equal(fmtLength(-3), "00:00");
   assert.equal(fmtLength("x"), "00:00");
+  // The seconds the player's clock shows for the same video (checklist B84: an Instagram reel of 4.966667 s was
+  // 00:04 on its card under a player that said 00:00:05.0).
+  assert.equal(fmtLength(4.966667), "00:05");
+  assert.equal(fmtClockTenths(4.966667), "00:00:05.0");
+  assert.equal(fmtLength(4.94), "00:04");
+  assert.equal(fmtLength(59.96), "01:00");
+  for (const s of [0.04, 0.96, 9.94, 9.95, 10.01, 19.5, 59.949, 599.96, 4.966667]) {
+    assert.equal(`00:${fmtLength(s)}`.slice(-8), fmtClockTenths(s).slice(0, 8), `${s} s`);
+  }
 });
 
 test("the Video card: its label, the file name and the kept length, with what was cut only when something was", () => {

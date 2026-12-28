@@ -37,11 +37,20 @@ export function groupProjects(jobs) {
 
 /** One job per language of a project, in the order the languages were added;
     a language dubbed twice (Start over) is its newest dubbing. `members` is
-    newest first, as groupProjects gives them. */
+    newest first, as groupProjects gives them. A card's erases and burn-ins
+    (app/api/chain.py) are no language. */
 export function projectLanguages(members) {
   const byLang = new Map();
-  for (const j of [...members].reverse()) byLang.set(j.language_code || "", j);
+  for (const j of [...members].reverse()) if ((j.kind || "dub") === "dub") byLang.set(j.language_code || "", j);
   return [...byLang.values()];
+}
+
+/** The dubbings `project` already has in the `picked` languages: + Add language is for another one
+    (checklist D86). One that failed or was stopped is none, so the language can be dubbed again. */
+export function alreadyDubbed(jobs, project, picked) {
+  if (!project) return [];
+  return projectLanguages((jobs || []).filter((j) => projectKey(j) === project))
+    .filter((j) => !["error", "cancelled"].includes(j.status) && picked.includes(j.language_code));
 }
 
 /** What a dubbing's language is called: the name it was started with. */
@@ -86,9 +95,12 @@ const NOTE_MS = 4000;
  * @param {(job: object) => string} deps.nameOf   what the project is called
  * @param {(jobId: string) => object[]|null} [deps.linesOf]  that dubbing's
  *        script lines as the table shows them, or null
+ * @param {(jobId: string, tab: string, btn: object) => void} [deps.onContinue]
+ *        go on from the finished dubbing to the tool on `tab`
  * @returns {{ setJobs: (jobs: object[]) => void, paint: () => void }}
  */
-export function initLanguageRow({ $, getJob, langName, onOpenJob, openDraft, nameOf, linesOf = () => null }) {
+export function initLanguageRow({ $, getJob, langName, onOpenJob, openDraft, nameOf, linesOf = () => null,
+                                  onContinue = () => {} }) {
   let jobs = [];
   let opening = false;
 
@@ -101,8 +113,11 @@ export function initLanguageRow({ $, getJob, langName, onOpenJob, openDraft, nam
       String(b.created || "").localeCompare(String(a.created || ""))));
     row.innerHTML = `<span class="lang-k">${t("Languages")}</span>` + langs.map((j) => {
       const on = (j.language_code || "") === (open.language_code || "");
-      return `<button class="lang-chip${on ? " on" : ""}" type="button" data-job="${escapeHtml(j.id)}"${on ? ' aria-current="true"' : ""}>${escapeHtml(languageLabel(j, langName))}</button>`;
-    }).join("") + `<button class="lang-chip lang-add" id="langAddBtn" type="button">${t("+ Add language")}</button>`;
+      return `<button class="lang-chip${on ? " on" : ""}" type="button" data-job="${escapeHtml(j.id)}"${on ? ' aria-current="true"' : ""} data-press="lang_chip">${escapeHtml(languageLabel(j, langName))}</button>`;
+    }).join("") + `<button class="lang-chip lang-add" id="langAddBtn" type="button">${t("+ Add language")}</button>`
+      // The way on from a finished dubbing, on this card (app/api/chain.py).
+      + (open.status === "done" ? `<span class="lang-k lang-next">${t("Continue with")}</span>`
+        + `<button class="lang-chip" id="langEraseBtn" type="button">${t("Erase subtitles")}</button>` : "");
     row.hidden = false;
   }
 
@@ -135,6 +150,7 @@ export function initLanguageRow({ $, getJob, langName, onOpenJob, openDraft, nam
     const btn = e.target.closest("button");
     if (!btn) return;
     if (btn.id === "langAddBtn") return addLanguage(btn);
+    if (btn.id === "langEraseBtn") return onContinue(getJob().id, "erase", btn);
     else if (btn.dataset.job && !btn.classList.contains("on")) onOpenJob(btn.dataset.job);
   });
 

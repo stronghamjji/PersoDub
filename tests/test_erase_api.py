@@ -16,7 +16,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app import engines_status, eraser, state
+from app import engines_status, erase_launch, eraser, state
 from app.api import _launch as launch_api
 from app.api import downloads as downloads_api
 from app.api import erase as erase_api
@@ -83,6 +83,20 @@ def test_an_uploaded_video_is_erased_and_the_job_says_how_far_along_it_is(erased
     assert erased[0]["out"].endswith("erased.mp4")
 
 
+@pytest.mark.parametrize("headers, who", [
+    ({"X-PersoDub-Outside": "1", "X-PersoDub-Client": "claude_desktop"}, "claude_desktop"),
+    ({"X-PersoDub-Client": "claude_code"}, None),
+    ({"X-PersoDub-Outside": "1", "X-PersoDub-Client": "cursor"}, None),
+    ({}, None)])
+def test_an_erase_started_by_a_claude_outside_says_which_one_and_one_from_the_app_says_nothing(erased, headers, who):
+    jid = client.post("/api/erase", headers=headers, files={"video": ("clip.mp4", b"video-bytes", "video/mp4")},
+                      data={"area": "whole"}).json()["job_id"]
+    job = _wait(jid)
+    assert job.get("client") == who and ("client" in job) is (who is not None)
+    listed = next(j for j in client.get("/api/dub/jobs").json()["jobs"] if j["id"] == jid)
+    assert listed.get("client") == who and ("client" in listed) is (who is not None)
+
+
 def test_the_whole_frame_reaches_the_eraser_as_no_band_at_all(erased):
     job = _wait(_start().json()["job_id"])
     assert job["area"] == "whole"
@@ -119,14 +133,68 @@ def test_a_band_that_is_not_a_box_is_refused_before_any_work(erased, area):
     assert erased == []
 
 
-def test_a_trim_is_made_before_the_job_starts(erased, monkeypatch):
-    cut = []
-    monkeypatch.setattr(erase_api, "_cut_video", lambda p, s, e: cut.append((p, s, e)))
+@pytest.fixture
+def put_back(monkeypatch):
+    """Stand-ins for the cut and the put-back around an erase of some parts
+    (app/erase_launch.py); returns what each was handed."""
+    seen = {"cut": [], "put_back": []}
+    monkeypatch.setattr(erase_launch.media, "cut_ranges", lambda p, kept: seen["cut"].append((p, kept)))
+
+    def fake_put_back(base, parts, ranges, out):
+        seen["put_back"].append((base, parts, ranges, out))
+        with open(out, "wb") as f:
+            f.write(b"whole-length")
+    monkeypatch.setattr(erase_launch.media, "put_back", fake_put_back)
+    return seen
+
+
+# An erase of some parts keeps the whole video: only those parts are erased and
+# laid back in place (owner, 2026-11-26: "그 시간만 지우기").
+def test_a_trim_erases_that_part_and_keeps_the_whole_video(erased, put_back):
     r = _start(trim_start="5", trim_end="9")
     assert r.status_code == 200
-    _wait(r.json()["job_id"])
-    assert cut and cut[0][1] == 5 and cut[0][2] == 9
-    assert cut[0][0].endswith("input.mp4")
+    job = _wait(r.json()["job_id"])
+    work = os.path.dirname(erased[0]["src"])
+    with open(os.path.join(work, "input.mp4"), "rb") as f:
+        assert f.read() == b"video-bytes", "the whole video stays as it came"
+    assert put_back["cut"] == [(os.path.join(work, "part.mp4"), [[5.0, 9.0]])]
+    assert erased[0]["src"] == os.path.join(work, "part.mp4")
+    assert put_back["put_back"] == [(os.path.join(work, "input.mp4"), os.path.join(work, "part_erased.mp4"),
+                                     [[5.0, 9.0]], os.path.join(work, "erased.mp4"))]
+    with open(os.path.join(work, "erased.mp4"), "rb") as f:
+        assert f.read() == b"whole-length"
+    assert not os.path.exists(os.path.join(work, "part.mp4"))
+    assert not os.path.exists(os.path.join(work, "part_erased.mp4"))
+    assert job["trim"] == {"start": 5.0, "end": 9.0} and job["ranges"] == [[5.0, 9.0]]
+
+
+def test_where_text_was_left_is_said_in_the_whole_videos_time(monkeypatch, put_back):
+    def fake_run_erase(src, out, area, *, log, cancel_check):
+        with open(out, "wb") as f:
+            f.write(b"clean-video")
+        # 0.5 s into the second part, which starts at 6.8 s of the video.
+        return {"frames_checked": 10, "frames_with_text": 1, "sample_times": [3.9]}
+    monkeypatch.setattr(eraser, "run_erase", fake_run_erase)
+    monkeypatch.setattr(erase_api, "check_ranges_fit", lambda kept, path: None)
+    job = _wait(_start(ranges=json.dumps([[0, 3.4], [6.8, 10]])).json()["job_id"])
+    assert job["check"]["sample_times"] == [7.3]
+
+
+def test_the_whole_video_is_erased_without_a_cut(erased, put_back):
+    _wait(_start().json()["job_id"])
+    assert put_back == {"cut": [], "put_back": []}
+    assert erased[0]["src"].endswith("input.mp4") and erased[0]["out"].endswith("erased.mp4")
+
+
+def test_an_erase_writes_its_step_lines_with_their_seconds(erased, put_back, monkeypatch):
+    # A dub's job file has them; an erase's had none (Mac and Windows, 2026-11-29).
+    monkeypatch.setattr(erase_api, "check_ranges_fit", lambda kept, path: None)
+    jid = _start(ranges=json.dumps([[0, 3.4], [6.8, 10]])).json()["job_id"]
+    _wait(jid)
+    with open(os.path.join(state.job_store.log_dir, "job-%s.log" % jid), encoding="utf-8") as f:
+        text = f.read()
+    for step in ("[Step 1/3] cut DONE (", "[Step 2/3] erase DONE (", "[Step 3/3] put back DONE ("):
+        assert step in text
 
 
 def test_half_a_trim_is_refused(erased):
@@ -134,20 +202,18 @@ def test_half_a_trim_is_refused(erased):
     assert _start(trim_start="5", trim_end="5.1").status_code == 400
 
 
-def test_several_kept_parts_are_joined_before_the_job_starts(erased, monkeypatch):
-    joined = []
+def test_several_parts_are_erased_and_laid_back_in_place(erased, monkeypatch, put_back):
     monkeypatch.setattr(erase_api, "check_ranges_fit", lambda kept, path: None)
-    monkeypatch.setattr(erase_api, "_cut_ranges", lambda p, kept: joined.append((p, kept)))
     r = _start(ranges=json.dumps([[0, 3.4], [6.8, 10]]))
     assert r.status_code == 200
     job = _wait(r.json()["job_id"])
-    assert joined == [(erased[0]["src"], [[0, 3.4], [6.8, 10]])]
+    assert put_back["cut"] == [(erased[0]["src"], [[0, 3.4], [6.8, 10]])]
+    assert put_back["put_back"][0][2] == [[0, 3.4], [6.8, 10]]
     assert job["ranges"] == [[0, 3.4], [6.8, 10]] and job["trim"] is None
 
 
-def test_kept_parts_that_are_not_parts_are_refused_before_any_work(erased, monkeypatch):
-    joined = []
-    monkeypatch.setattr(erase_api, "_cut_ranges", lambda p, kept: joined.append(kept))
+def test_kept_parts_that_are_not_parts_are_refused_before_any_work(erased, put_back):
+    joined = put_back["cut"]
     for bad in ["[[5, 2]]", "[[0, 1], [0.5, 2]]", "[[0, 0.2]]", "banana"]:
         assert _start(ranges=bad).status_code == 400, bad
     # A trim and kept parts at once would leave the video cut twice.
@@ -327,6 +393,15 @@ def test_the_cleaned_video_is_handed_to_the_new_project_screen(erased):
     # to choose on the New project screen.
     assert held.status == "ready"
     assert open(held.path, "rb").read() == b"clean-video"
+
+
+def test_an_erase_of_a_result_joins_the_card_it_came_from(erased):
+    """Erasing a result further, or erasing a dubbed one, stays on the same Home
+    card (app/api/chain.py; owner, 2026-11-27)."""
+    jid = _start(project_id="0badcafe").json()["job_id"]
+    _wait(jid)
+    assert state.job_store.get(jid)["project_id"] == "0badcafe"
+    assert _start(project_id="not-a-job").status_code == 422
 
 
 def test_the_result_routes_wait_for_the_result(monkeypatch):

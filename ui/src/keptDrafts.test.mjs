@@ -1,7 +1,7 @@
 // Run with: node --test ui/src/keptDrafts.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readKept, keepDraft, dropKept, draftMark } from "./keptDrafts.mjs";
+import { readKept, keepDraft, keepFetched, dropKept, draftMark } from "./keptDrafts.mjs";
 
 function storage(initial = {}) {
   const m = new Map(Object.entries(initial));
@@ -14,9 +14,10 @@ const DRAFT = { downloadId: "0a1b2c3d", name: "street-food.mp4", duration: 52.6,
 test("a kept draft is its video, its name, its length, its cuts, its shape and its tab", () => {
   const s = storage();
   assert.deepEqual(readKept(s), []);
-  const kept = keepDraft(s, { ...DRAFT, tab: "erase" });
+  const kept = keepDraft(s, { ...DRAFT, tab: "erase" }, undefined, 1000);
+  // `at`: when it was kept, which Home sorts its card by (owner, 2026-12-03).
   assert.deepEqual(kept, [{ downloadId: "0a1b2c3d", name: "street-food.mp4", duration: 52.6,
-                            ranges: [[0, 20], [31.6, 52.6]], ratio: "9:16", tab: "erase" }]);
+                            ranges: [[0, 20], [31.6, 52.6]], ratio: "9:16", tab: "erase", at: 1000 }]);
   // Read back the same from storage, as the next launch reads it.
   assert.deepEqual(readKept(s), kept);
 });
@@ -43,6 +44,15 @@ test("a draft's tab is Dubbing or Erase; none or any other is Dubbing", () => {
   const old = readKept(storage({ "persodub.drafts": JSON.stringify([{ downloadId: "0a1b2c3d", name: "x", duration: 10 }]) }));
   assert.equal(old[0].tab, "dubbing");
   assert.equal(draftMark({ ...DRAFT, tab: "erase" }), draftMark(DRAFT), "a tab is not a change to the cuts");
+});
+
+// Checklist B21 (2026-11-29): Whisper picked for a draft came back as Perso
+// after a restart; the draft keeps its own choices, words only.
+test("a draft keeps the choices made for it, and reads back only words", () => {
+  const s = storage();
+  keepDraft(s, { ...DRAFT, choices: { stt: "local", translator: "hunyuan", quality: "high", target: "ja", bad: 3 } });
+  assert.deepEqual(readKept(s)[0].choices, { stt: "local", translator: "hunyuan", quality: "high", target: "ja" });
+  assert.equal(Object.hasOwn(keepDraft(storage(), DRAFT)[0], "choices"), false, "none made, none kept");
 });
 
 test("keeping the same draft again moves it to the front with its new cuts; another is added", () => {
@@ -89,4 +99,18 @@ test("only the newest twelve are kept", () => {
   const kept = readKept(s);
   assert.equal(kept.length, 12);
   assert.equal(kept[0].downloadId, "0000000e");
+});
+
+// A link a user's Claude fetched sat in the holding folder and Home showed nothing of it (checklist J15, J108).
+test("a video Claude fetched is kept as a whole draft on Dubbing, and one already kept stays as it was", () => {
+  const s = storage();
+  const video = { id: "9f8e7d6c", title: "Me at the zoo", duration_sec: 19 };
+  const kept = keepFetched(s, video, undefined, 2000);
+  assert.deepEqual(kept, [{ downloadId: "9f8e7d6c", name: "Me at the zoo", duration: 19,
+                            ranges: [[0, 19]], ratio: "original", tab: "dubbing", at: 2000 }]);
+  assert.deepEqual(readKept(s), kept);
+  // The person cut it since: told of the same video again, the draft is theirs.
+  const cut = keepDraft(s, { ...kept[0], ranges: [[0, 5]] }, kept, 3000);
+  assert.equal(keepFetched(s, video, cut, 4000), cut);
+  assert.equal(keepFetched(s, { id: "not an id", title: "x", duration_sec: 1 }, cut, 4000), cut);
 });

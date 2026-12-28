@@ -7,7 +7,7 @@ the Dub Agent's set_default is in force for the very next dub, no restart.
 One table below names every stage, its kit.env key, its choices and its
 fallback; the screen, the API and the agent's tools all read it.
 """
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from app import config
 from app.engines_status import TRANSLATORS
@@ -30,7 +30,7 @@ STAGES = {
     "stt": ("STT_ENGINE", ("local", "perso"), "local"),
     "translator": ("TRANSLATE_ENGINE", tuple(t.name for t in TRANSLATORS.values() if t.offered), None),
     "voice_quality": ("VOICE_QUALITY", ("fast", "high"), "fast"),
-    "voice": ("TTS_ENGINE", ("qwen3", "omnivoice"), "qwen3"),
+    "voice": ("TTS_ENGINE", ("qwen3", "omnivoice", "moss"), "qwen3"),
 }
 
 # What the voice engine's best-of-N count is for each quality word (the same
@@ -75,6 +75,16 @@ def default_for(stage: str) -> str:
 
 def defaults() -> Dict[str, str]:
     return {stage: default_for(stage) for stage in STAGES}
+
+
+def saved_stages() -> List[str]:
+    """The stages somebody chose a way for: the value in force (kit.env first,
+    the process environment second, the same source default_for reads) is one
+    the stage offers. A stage on its fallback is not listed, so the screen can
+    tell "never chose" from "chose what the fallback happens to be". A server
+    deployment that sets DUB_MODE in its environment counts as having chosen."""
+    return [stage for stage, (key, choices, _) in STAGES.items()
+            if (current_value(key) or "").strip().lower() in choices]
 
 
 def default_n_takes() -> Optional[int]:

@@ -40,6 +40,8 @@ def _ready(monkeypatch):
         monkeypatch.setattr(engines_status, f"{name}_status", lambda: "available")
     monkeypatch.setattr(engines_status, "eraser_available", lambda: True)
     monkeypatch.setattr(media, "video_duration", lambda path: 10.0)
+    # A dropped file is first asked whether ffprobe can read it at all (app/api/downloads.py).
+    monkeypatch.setattr(media, "readable", lambda path: True)
 
 
 @pytest.fixture

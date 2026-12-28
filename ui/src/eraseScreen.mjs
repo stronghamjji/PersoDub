@@ -18,18 +18,20 @@
 // bar, through setTopbar.
 import { uploadDownload, downloadVideoUrl, suggestEraseArea, startErase,
          fetchErase, retryErase, cancelDubJob, eraseVideoUrl, saveErased,
-         startDownload, fetchDownload, eraseToDub } from "./dubApi.mjs";
+         startDownload, fetchDownload, continueFrom } from "./dubApi.mjs";
 import { clampArea, defaultArea, dragArea, toScreen, videoPerScreen, isWhole,
          estimateSeconds, estimateLabel, progressLine, isPackMissing, noGpuNote, bigBoxNote, AREA_TIPS,
          packNeededLine, eraseView, workLength, trimNote, partRange, rangeLine, cropView } from "./eraseArea.mjs";
 import { getDraft, setDraft, setRanges, onDraftChange,
          isWhole as keptWhole } from "./draft.mjs";
 import { sourceToKept } from "./cutTools.mjs";
-import { downloadsLabel, errorText, plainFailure, rawLogLines, fmtLength, fmtClockTenths, escapeHtml,
+import { downloadsLabel, errorText, droppedOnTheWay, plainFailure, rawLogLines, fmtLength, fmtClockTenths, escapeHtml,
          videoCardHtml } from "./format.mjs";
 import { emptyTabHtml, wireImportBlock, wireImportInput } from "./importBlock.mjs";
 import { t } from "./i18n.mjs";
-import { record as recordStep } from "./events.mjs";
+import { countedOnce } from "./reportedOnce.mjs";
+import { record as recordStep, press } from "./events.mjs";
+import { linkFetchedProps } from "./dubTrack.mjs";
 
 // How often the erase is asked how far along it is. The same second the dub's
 // queue card uses: the percentage moves in visible steps and the answer is small.
@@ -53,8 +55,11 @@ export const PACK_ID = "subtitle-eraser";
  * @param {(id: string) => object|null} deps.packRow  one catalog row, read
  *        for the pack's size on this computer
  * @param {() => void} deps.onJobsChanged  the Projects list has a new row
- * @param {(source: object) => void} deps.onDub  open a new project on the
- *        erased video, on its Dubbing tab
+ * @param {(jobId: string, tab: string) => Promise<void>} deps.onContinue  go on
+ *        from the erased video to the tool on `tab` ("dubbing", "captions"),
+ *        on this card (app/api/chain.py)
+ * @param {() => string|null} [deps.cardId]  the Home card an erase started
+ *        here joins: the one the draft's video came from, or null
  * @param {(path: string) => void} deps.reveal  show a saved file in the
  *        computer's own file window, or null outside the desktop app
  * @param {() => Promise<string>} [deps.pickedFolder]  the folder the Download
@@ -65,18 +70,22 @@ export const PACK_ID = "subtitle-eraser";
  *        page, so this screen is its Erase tab
  * @param {(downloadId: string) => void} [deps.onEraseStarted]  an erase was
  *        started on this held video: its job is the video's card from now on
+ * @param {(job: object) => string|null} [deps.voiceFor]  the voice job whose
+ *        video this erase job erased, which its Voice maker button goes back to
+ *        (onContinue's tab "voice")
  * @returns the operations the rest of the page calls.
  */
 export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFile,
                                     installPack, packRow, onPackProgress, onJobsChanged,
-                                    onDub, reveal, showTimeline, projectOpen = () => false,
-                                    onEraseStarted = () => {}, pickedFolder = async () => "",
+                                    onContinue, cardId = () => null, reveal, showTimeline, projectOpen = () => false,
+                                    onEraseStarted = () => {}, pickedFolder = async () => "", voiceFor = () => null,
                                     record = recordStep }) {
   // The erases started here, whose end is a step in the charts (events.mjs):
   // one opened from Projects that ended long ago is not.
   const startedHere = new Set();
-  const ended = (jid, status) => {
-    if (startedHere.delete(jid)) record("tool_finished", { tool: "erase", outcome: status === "done" || status === "cancelled" ? status : "failed" });
+  // A Claude's erase is a step too, whoever opened it, with the Claude's name (client).
+  const ended = (jid, status, client) => {
+    if (startedHere.delete(jid) || client) record("tool_finished", { tool: "erase", outcome: status === "done" || status === "cancelled" ? status : "failed", ...(client ? { client } : {}) });
   };
   // No video yet: the shared Import block (ui/src/importBlock.mjs), wired at
   // the end of this function.
@@ -90,6 +99,8 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
   let frame = { w: 0, h: 0 };
   // The erase itself: {id, status, percent, done, error} as the app last said.
   let job = null;
+  // The card "Erase another part" goes on with: the first erase's (chain.py).
+  let card = null;
   let timer = null;
   // The eraser is not part of the base install; until a request says otherwise
   // the screen assumes it is there.
@@ -249,8 +260,9 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     $("eraseBarBox").hidden = !working;
     $("eraseFill").style.width = `${pct}%`;
     $("erasePartNote").textContent = done ? t("Compare in the Original and Erased tabs") : "";
-    $("eraseDoneNote").textContent = done
-      ? t("Send the erased video to Dubbing to add new subtitles in the dubbing language. The original subtitles are gone now.") : "";
+    $("eraseDoneNote").textContent = !done ? "" : voiceFor(job)
+      ? t("Put the voice back on the erased video. The original subtitles are gone now.")
+      : t("Send the erased video to Dubbing to add new subtitles in the dubbing language. The original subtitles are gone now.");
     $("eraseState").classList.toggle("bad", view === "failed");
     if (working) {
       $("eraseState").textContent = job.status === "cancelling"
@@ -266,15 +278,15 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     // The second card: the box. A job opened out of the Projects list has
     // none to show; a result names the area it was, and nothing more.
     $("eraseAreaCard").hidden = !area;
+    // The enlargement is for placing the box, so it goes once the box is locked.
+    $("eraseCrop").hidden = view !== "area" || !frame.w || !frame.h;
+    $("eraseCropBox").classList.toggle("finding", finding);
     // Before the erase starts: the two things to know about the box.
     $("eraseAreaNote").textContent = done ? "" : working ? t("Locked while erasing")
       : finding ? t("Finding subtitles…") : t(AREA_TIPS[0]);
     $("eraseAreaTip").textContent = t(AREA_TIPS[1]);
     $("eraseAreaTip").hidden = done || working;
     $("eraseResetBtn").hidden = view !== "area";
-    // The enlargement is for placing the box, so it goes once the box is locked.
-    $("eraseCrop").hidden = view !== "area" || !frame.w || !frame.h;
-    $("eraseCropBox").classList.toggle("finding", finding);
     // The minutes hardly follow the box's size, so a box dragged out over half
     // the frame is warned about in words.
     const big = view === "area" ? bigBoxNote(area, frame.w, frame.h) : "";
@@ -289,7 +301,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     const warned = packMissing || !!noGpuNote(platformKey) || !!big;
     $("eraseResult").hidden = view !== "area" || warned;
     const tip = working ? t("Erasing carries on if you go to another screen. The Home card shows the progress.")
-      : done ? t("Save it with Download, or carry on with Dubbing.") : "";
+      : done ? t("Save it with Download, or carry on with the buttons below.") : "";
     $("eraseTipText").textContent = tip;
     $("eraseTip").hidden = !tip;
 
@@ -310,9 +322,12 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     const erased = done ? workLength(source) : 0;
     $("eraseDoneLabel").textContent = erased ? t("{length} erased", { length: fmtLength(erased) }) : "";
     $("eraseDoneLabel").hidden = !erased;
-    $("eraseDubBtn").hidden = !done;
-    // Another part of the same video: only while the app still holds it.
-    $("eraseAgainBtn").hidden = !done || !source.downloadId;
+    $("eraseCaptionsBtn").hidden = !done;
+    // Erased from a voice's video: the way on is that voice back on it, in Dubbing's place.
+    $("eraseDubBtn").hidden = !done || !!voiceFor(job);
+    $("eraseVoiceBtn").hidden = !done || !voiceFor(job);
+    // Another part: of the erased video, which the job holds itself.
+    $("eraseAgainBtn").hidden = !done;
     $("eraseSaved").hidden = !done || !savedPath;
 
     // Once there is an erase job the picture is that job's own video: the
@@ -320,11 +335,6 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     // is up once there is a result. A job picked up out of the Projects list
     // has nothing else to show.
     if (working || view === "failed") setVideo(eraseVideoUrl(job.id, "original"));
-    // A finished erase is the thing the user came for, so it is a video they
-    // can hear. Everywhere else the picture is a backdrop for the box being
-    // drawn on it, where a burst of sound would be in the way (user,
-    // 2026-09-11). The player row under it is there all along.
-    $("eraseVideo").muted = !done;
     if (done) setVideo(eraseVideoUrl(job.id, tab));
     // Original / Erased. Until there is a result only the first has anything
     // behind it.
@@ -381,7 +391,9 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
       : view === "done" ? { text: t("Erased"), cls: "ok", pct: 0 } : null;
     return { strip: { media: { kind: "job", id: job.id, name: source.title || "" },
                       duration: Number.isFinite(v.duration) ? v.duration : 0 },
-             lane, locked: true };
+             // The one part erased, for the strip to frame. A job out of the Projects list has none on record.
+             lane: lane && source.ranges && source.ranges.length === 1 ? { ...lane, span: source.ranges[0] } : lane,
+             locked: true };
   }
   // The job's video only says how long it is once it has loaded.
   $("eraseVideo").addEventListener("loadedmetadata", () => { if (job) paint(); });
@@ -399,7 +411,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
 
   function reset() {
     stopWatching();
-    source = null; area = null; job = null; frame = { w: 0, h: 0 };
+    source = null; area = null; job = null; card = null; frame = { w: 0, h: 0 };
     packMissing = false; finding = false; touched = false; savedPath = "";
     offered = null;
     tab = "erased";
@@ -609,6 +621,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     try {
       id = await startDownload(url);
     } catch (e) {
+      record("link_fetched", linkFetchedProps(e, "erase"));
       if (seq === dlSeq) linkFailed(errorText(e));
       return;
     }
@@ -624,6 +637,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
         return;
       }
       if (seq !== dlSeq) return;
+      if (rec.status === "failed" || rec.status === "ready") record("link_fetched", linkFetchedProps(rec, "erase"));
       if (rec.status === "failed") {
         linkFailed(rec.error || t("The video could not be fetched."));
         return;
@@ -700,15 +714,24 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
   async function suggest() {
     const mine = source;
     let found = null;
-    try {
-      found = await suggestEraseArea(source.downloadId);
-    } catch (e) {
-      if (source !== mine) return;        // another video came in meanwhile
-      if (isPackMissing(e)) {
-        packMissing = true;
-        $("erasePackText").textContent = packNeededLine(packSize());
-      } else {
-        $("eraseError").textContent = errorText(e);
+    // A look whose answer was cut off on its way is asked again, twice at most: the line about the connection stood
+    // on a screen that worked (the server had finished its look, 2026-12-17), and it goes when the answer comes.
+    for (let tries = 0, said = ""; ; tries += 1) {
+      try {
+        found = await suggestEraseArea(source.downloadId);
+        if (said && source === mine && $("eraseError").textContent === said) $("eraseError").textContent = "";
+        break;
+      } catch (e) {
+        if (source !== mine) return;        // another video came in meanwhile
+        if (isPackMissing(e)) {
+          packMissing = true;
+          $("erasePackText").textContent = packNeededLine(packSize());
+          break;
+        }
+        said = $("eraseError").textContent = errorText(e);
+        if (!droppedOnTheWay(e) || tries >= 2) break;
+        await new Promise((r) => setTimeout(r, 2000));
+        if (source !== mine) return;
       }
     }
     if (source !== mine) return;
@@ -760,6 +783,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
   const endDrag = (e) => {
     if (!drag) return;
     if (drag.el.hasPointerCapture(e.pointerId)) drag.el.releasePointerCapture(e.pointerId);
+    press(`erase_box_${drag.handle}`);   // a drag is no click: erase_box_move, erase_box_nw...
     drag = null;
     // The estimate goes up when the box is stretched to the whole frame, so the
     // top bar is repainted at the end of every drag rather than during one.
@@ -829,9 +853,12 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
       // One kept part is a trim; several are joined first, as a dub's are.
       const kept = source.ranges;
       jid = await startErase({ downloadId: source.downloadId, area, project: source.title,
+                               projectId: card || cardId(),
                                trim: kept && kept.length === 1 ? { start: kept[0][0], end: kept[0][1] } : null,
                                ranges: kept && kept.length > 1 ? kept : null });
     } catch (e) {
+      // A pressed Erase that did not start, and why: the tool's dub_not_started (2026-12-09).
+      record("tool_not_started", { tool: "erase", reason: isPackMissing(e) ? "pack" : "other", from: "erase" });
       if (isPackMissing(e)) {
         packMissing = true;
         $("erasePackText").textContent = packNeededLine(packSize());
@@ -875,13 +902,25 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     if (source && source.downloadId) backToArea();
   });
 
-  // Erase another part: the video that came in, the same box, and the cuts
-  // back on the timeline to choose the next part with.
-  $("eraseAgainBtn").addEventListener("click", () => {
-    if (!source || !source.downloadId) return;
+  // Erase another part: the erased video, so what was erased stays erased
+  // (owner, 2026-11-27), the same box, and the cuts back on the timeline to
+  // choose the next part with. The next erase joins this one's card.
+  $("eraseAgainBtn").addEventListener("click", async () => {
+    if (!job || !job.done) return;
+    try {
+      const held = await continueFrom(job.id);
+      card = held.project_id;
+      source = { downloadId: held.download_id, title: held.title, duration: held.duration_sec, ranges: null };
+    } catch (e) {
+      $("eraseError").textContent = errorText(e);
+      return;
+    }
     savedPath = "";
     tab = "erased";
     backToArea();
+    // An erase opened out of the Projects list never had a box on this screen: without one there was
+    // nothing to drag and Erase stayed off (2026-11-27).
+    if (!area) offerDefaultBox();
   });
 
   // The same video, the same box, from the top. The job's folder still holds
@@ -900,6 +939,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
       onJobsChanged();
       catchUp(jid);
     } catch (e) {
+      record("tool_not_started", { tool: "erase", reason: isPackMissing(e) ? "pack" : "other", from: "erase" });
       $("eraseError").textContent = errorText(e);
     } finally {
       $("eraseRetryBtn").disabled = false;
@@ -934,9 +974,11 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
         // persodubShell is undefined and nothing is sent, which is the point:
         // the counts and the reports describe app installs.
         const how = j.status === "done" ? "done" : j.status === "cancelled" ? "cancelled" : "error";
-        ended(jid, j.status);
-        if (how !== "cancelled") {
-          window.persodubShell?.countErase?.(how, j.error || "", jid);
+        // The list watch (ui/src/jobWatch.mjs) shares this guard, so a Claude's end is told once.
+        const first = !countedOnce(jid, j.status);
+        ended(jid, j.status, first ? j.client : undefined);
+        if (how !== "cancelled" && first) {
+          window.persodubShell?.countErase?.(how, j.error || "", jid, ...(j.client ? [j.client] : []));
         }
       }
       paint();
@@ -983,19 +1025,16 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
   }
   $("eraseShowBtn").addEventListener("click", () => { if (reveal && savedPath) reveal(savedPath); });
 
-  // The way on: the erased video goes back into the holding area under an id
-  // of its own, and a new project opens on that id, on its Dubbing tab -- so
-  // the dub reads the cleaned file, not the one with the writing still on it.
-  async function handOn() {
-    const btn = $("eraseDubBtn");
+  // The way on: the erased video goes on to Dubbing or Burn in subtitles, on
+  // this card -- so the next tool reads the cleaned file, not the one with
+  // the writing still on it.
+  async function handOn(btn, tab) {
     const label = btn.textContent;
     btn.disabled = true;
     btn.textContent = t("Opening…");
     $("eraseError").textContent = "";
     try {
-      const held = await eraseToDub(job.id);
-      onDub({ downloadId: held.download_id, title: held.title,
-              duration_sec: held.duration_sec });
+      await onContinue(job.id, tab);
     } catch (e) {
       $("eraseError").textContent = errorText(e);
     } finally {
@@ -1003,7 +1042,9 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
       btn.textContent = label;
     }
   }
-  $("eraseDubBtn").addEventListener("click", () => { if (job && job.done) handOn(); });
+  $("eraseDubBtn").addEventListener("click", () => { if (job && job.done) handOn($("eraseDubBtn"), "dubbing"); });
+  $("eraseCaptionsBtn").addEventListener("click", () => { if (job && job.done) handOn($("eraseCaptionsBtn"), "captions"); });
+  $("eraseVoiceBtn").addEventListener("click", () => { if (job && job.done) handOn($("eraseVoiceBtn"), "voice"); });
 
   // ---- The drop zone --------------------------------------------------------
   // The shared Import block, drawn at the top of this function. This tab
@@ -1042,6 +1083,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
   // An erase job is on this screen, finished or not (the page asks when
   // another tab is pressed).
   const hasJob = () => !!job;
+  const jobId = () => (job && job.id) || null;
   // The video on this screen is the draft, before any erase of it.
   function showsDraft() {
     const d = getDraft();
@@ -1051,6 +1093,6 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
   // a dubbing project is open. That project's video is held as the draft for its
   // Erase tab, and Export there handed back the dubbing's own files instead.
   const exportsDraft = () => showsDraft() && !projectOpen();
-  return { openErase, openEraseTab, openEraseWith, openEraseOn, sourceId, openEraseJob, exportErased, erasedJob, erasedVideo, hasJob,
+  return { openErase, openEraseTab, openEraseWith, openEraseOn, sourceId, openEraseJob, exportErased, erasedJob, erasedVideo, hasJob, jobId,
            showsDraft, exportsDraft, origin };
 }

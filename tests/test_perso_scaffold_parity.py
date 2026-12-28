@@ -55,7 +55,7 @@ HEADER = {
     "transcription": "2/6 Running Perso STT (diarization & timestamps)…",
     "cloud-dub": "1/1 Dubbing in the Perso cloud…",
 }
-WORKSPACE = "   Perso workspace: Studio (#7)"
+WORKSPACE = "   Perso workspace 7"   # the number only: the name is the user's company
 OWN_LINE = "   (dub_video's own progress lines)"
 SPEECH = [{"text_original": "hello there", "speaker_name": "SPK0", "words": [[{"start": 0.0, "end": 2.0}]]}]
 
@@ -189,9 +189,9 @@ def test_a_paid_call_that_works(drive, tmp_path, scaffold):
 # ── difference 1: a workspace with no name ─────────────────────────────────
 
 UNNAMED_WORKSPACE = {
-    "separation": "   Perso workspace: workspace 7 (#7)",
-    "transcription": "   Perso workspace: workspace 7 (#7)",
-    "cloud-dub": "   Perso workspace: 7 (#7)",
+    "separation": "   Perso workspace 7",
+    "transcription": "   Perso workspace 7",
+    "cloud-dub": "   Perso workspace 7",
 }
 
 
@@ -199,7 +199,7 @@ UNNAMED_WORKSPACE = {
 def test_a_workspace_with_no_name(drive, scaffold):
     out = drive(scaffold, FakePerso(name=None))
     assert out.error is None
-    assert [x for x in out.lines if x.startswith("   Perso workspace:")] == [UNNAMED_WORKSPACE[scaffold]]
+    assert [x for x in out.lines if x.startswith("   Perso workspace")] == [UNNAMED_WORKSPACE[scaffold]]
 
 
 # ── difference 2: a client that cannot be made ─────────────────────────────

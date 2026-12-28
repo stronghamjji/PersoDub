@@ -1,5 +1,5 @@
 // What a sweep step asks before it turns Settings > Privacy's switch: could
-// this app really send? "Share usage data" on writes PERSODUB_NO_ANALYTICS=0,
+// this app really send? "Help improve" on writes PERSODUB_NO_ANALYTICS=0,
 // PERSODUB_NO_REPORTS=0 and PERSODUB_EVENTS=1 into kit.env, and kit.env
 // outranks the environment the app was started with (desktop/src/kitEnv.js
 // envWithKit), so on a packaged test kit a test's usage counts, failure
@@ -31,7 +31,7 @@ export function needQuietKit() {
   // kit.env read the way the shell reads it: the last line for a key counts.
   if (kit) try { env = parseEnvFile(readFileSync(join(kit, KIT_ENV), "utf8")); } catch { /* no kit.env there: not a kit */ }
   if (keepsItHome(env)) return;
-  throw new Skip(`the Share usage data switch is left as it is: PERSODUB_KIT_DIR must name this app's kit and its kit.env must have `
+  throw new Skip(`the Help improve switch is left as it is: PERSODUB_KIT_DIR must name this app's kit and its kit.env must have `
     + `${PREVIEW_KEYS.map((k) => `${k}=1`).join(", ")} (and no PERSODUB_EVENTS_SEND=1), `
     + "or turning the switch on would really send usage counts, failure reports and button events");
 }

@@ -29,8 +29,7 @@ from app.text.srt import clamp_cues
 from app.timeouts import scaled_timeout
 
 # Dedicated venv with faster-whisper installed (see app/docs/INTEGRATION_SPEC.md
-# for how it was set up). Override with STT_PYTHON for a different interpreter
-# (see env.server.example for this server's actual path).
+# for how it was set up). Override with STT_PYTHON for a different interpreter.
 STT_PYTHON = os.environ.get("STT_PYTHON", "python3")
 
 SCRIPT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "whisper_transcribe.py")

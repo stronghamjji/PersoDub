@@ -18,16 +18,21 @@ import collections
 import concurrent.futures
 import contextlib
 import json
+import logging
 import os
 import queue
 import re
 import subprocess
 import threading
+import time
 
 from app.i18n import both, t
 from app.jobs import JobCancelled, shown_error
+from app.media import without_names
 from app.run_errors import advice_both, ran_out_of_memory
 from app.settings_env import current_value
+
+logger = logging.getLogger("persodub.eraser")
 
 SCRIPT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
 ERASE_SCRIPT = os.path.join(SCRIPT_DIR, "erase_subtitles.py")
@@ -55,7 +60,8 @@ NOTE_PREFIX = "note "
 # frames -- 27 seconds on this Mac for a 10-second clip (2026-09-09), most of
 # it loading the detector, and seeking through a long video costs more. Three
 # minutes is well past anything healthy, and the screen is waiting on this one.
-SUGGEST_TIMEOUT = 180
+# Six now: a Windows PC reading on its CPU took 182 to 185 s, every time (E18, 2026-11-29).
+SUGGEST_TIMEOUT = 360
 
 # The one failure that is not a fault: the band the user drew held no writing,
 # so there was nothing to rub out. video-subtitle-remover says so by raising,
@@ -166,11 +172,14 @@ def _last_real_line(tail) -> str:
     return ""
 
 
-def _fail(what, tail, shown=None):
+def _fail(what, tail, shown=None, code=None, files=()):
     """A RuntimeError carrying the last thing the script said. One sentence for
     the user, then the line itself -- app/jobs.py shows this under the red bar.
     `shown`: the sentence in the user's language as well, for a failed job's
-    error_shown (a shown_error then)."""
+    error_shown (a shown_error then). The log keeps what the sentence cuts: the tail and the exit code, without
+    the names of `files` (the video's and the result's)."""
+    logger.warning("ERASE FAILED what=%s exit=%s stderr=%s", what, code,
+                   without_names("\n".join(ln for ln in tail[-20:] if ln.strip())[-2000:], files))
     last = _last_real_line(tail)[:200] or "no error was printed"
     if shown is None:
         return RuntimeError("%s (%s)" % (what, last))
@@ -222,6 +231,9 @@ def run_erase(input_path, out_path, area, *, log, cancel_check,
     # The last percentage seen, which is how the failure sentence knows which
     # half of the work it died in.
     reached = 0
+    # How long the looking took (0-50%), for the job's file only.
+    began = time.monotonic()
+    trace = getattr(log, "trace", None) or log
     while True:
         try:
             line = lines.get(timeout=0.5)
@@ -241,7 +253,9 @@ def run_erase(input_path, out_path, area, *, log, cancel_check,
             # where it was: the stage the sentence names is then the last one
             # we did hear about, which is the right answer anyway.
             with contextlib.suppress(IndexError, ValueError):
-                reached = int(line.split()[1].rstrip("%"))
+                was, reached = reached, int(line.split()[1].rstrip("%"))
+                if was < 50 <= reached:
+                    trace("   Looked for the subtitles in %.1fs" % (time.monotonic() - began))
         elif line.startswith(NOTE_PREFIX):
             log("   %s" % line[len(NOTE_PREFIX):])
         elif line.startswith(CHECK_PREFIX):
@@ -252,16 +266,22 @@ def run_erase(input_path, out_path, area, *, log, cancel_check,
     proc.wait()
     if proc.returncode != 0:
         tail = list(errors)
+        # Signal 9 on a run nobody cancelled is the system's doing, and macOS and
+        # Linux do it when memory runs out. It leaves no words, so the run was
+        # told to check the video file and counted as "unknown" (2026-12-08).
+        if proc.returncode == -9:
+            tail.append("Killed by the system (signal 9): out of memory is the usual reason")
         # A band with no writing in it is something the user can fix, and the
         # sentence says how. Every other failure keeps naming what went wrong.
         if any(mark in line for line in tail for mark in NO_SUBTITLES_MARKS):
             raise shown_error(NO_SUBTITLES_MESSAGE,
-                             t("No subtitles were found in that area. Move the box and try again."))
+                             t("No subtitles were found in that area. Move the box and try again."),
+                             not_a_fault=True)
         said, shown = _why_stopped(reached, tail)
-        raise _fail(said, tail, shown)
+        raise _fail(said, tail, shown, proc.returncode, (input_path, out_path))
     if not os.path.exists(out_path):
         wrote, check = both("The subtitle eraser finished without writing a video."), _check_file()
-        raise _fail(f"{wrote[0]} {check[0]}", list(errors), f"{wrote[1]} {check[1]}")
+        raise _fail(f"{wrote[0]} {check[0]}", list(errors), f"{wrote[1]} {check[1]}", proc.returncode, (input_path, out_path))
     return checked
 
 
@@ -305,6 +325,7 @@ def suggest_area(input_path, *, python=None, vsr_dir=None) -> dict:
 
 def _suggest_once(input_path, python, vsr_dir) -> dict:
     py, vsr = _resolve(python, vsr_dir)
+    began = time.monotonic()
     try:
         r = subprocess.run([py, SUGGEST_SCRIPT, "--vsr-dir", vsr, "-i", input_path],
                            capture_output=True, text=True, encoding="utf-8",
@@ -312,10 +333,14 @@ def _suggest_once(input_path, python, vsr_dir) -> dict:
     except subprocess.TimeoutExpired:
         raise RuntimeError(t("Looking for the subtitles took too long on this video."))
     if r.returncode != 0:
-        raise _fail(t("Could not look for subtitles in this video"), (r.stderr or "").splitlines())
+        raise _fail(t("Could not look for subtitles in this video"), (r.stderr or "").splitlines(), code=r.returncode, files=(input_path,))
     # The last line, not the whole of stdout: the libraries underneath print
     # banners of their own before the answer.
     try:
-        return json.loads((r.stdout or "").strip().splitlines()[-1])
+        found = json.loads((r.stdout or "").strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise _fail(t("Could not read where the subtitles are"), (r.stdout or "").splitlines())
+        raise _fail(t("Could not read where the subtitles are"), (r.stdout or "").splitlines(), files=(input_path,))
+    # How long the looking took: 182 to 185 s on a Windows CPU was in no log (E18, 2026-11-29).
+    logger.info("ERASE SUGGEST %s in %.1fs", "found" if isinstance(found, dict) and found.get("found") else "nothing found",
+                time.monotonic() - began)
+    return found

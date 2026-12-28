@@ -98,6 +98,24 @@ def test_dub_start_upload(monkeypatch, tmp_path):
     assert rr.content == b"FAKEMP4"
 
 
+@pytest.mark.parametrize("headers, who", [
+    ({"X-PersoDub-Outside": "1", "X-PersoDub-Client": "claude_code"}, "claude_code"),
+    ({"X-PersoDub-Outside": "1", "X-PersoDub-Client": "claude_desktop"}, "claude_desktop"),
+    ({"X-PersoDub-Outside": "1", "X-PersoDub-Client": "claude_desktop_code"}, "claude_desktop_code"),
+    ({"X-PersoDub-Outside": "1", "X-PersoDub-Client": "claude_desktop_codex"}, None),
+    ({"X-PersoDub-Client": "claude_code"}, None),    # nobody outside sent it
+    ({"X-PersoDub-Outside": "1", "X-PersoDub-Client": "cursor"}, None),   # not one of the words
+    ({"X-PersoDub-Outside": "1"}, None),
+    ({}, None)])
+def test_a_dub_started_by_a_claude_outside_says_which_one_and_one_from_the_app_says_nothing(monkeypatch, headers, who):
+    monkeypatch.setattr(dub_api, "run_dub", lambda **kw: {"job_id": "x", "out_path": kw["out_path"], "num_segments": 1})
+    jid = client.post("/api/dub/start", headers=headers, files={"video": ("v.mp4", b"vid", "video/mp4")},
+                      data={"language": "Korean", "language_code": "ko"}).json()["job_id"]
+    for record in (state.job_store.get(jid), client.get(f"/api/dub/jobs/{jid}").json(),
+                   next(j for j in client.get("/api/dub/jobs").json()["jobs"] if j["id"] == jid)):
+        assert record.get("client") == who and ("client" in record) is (who is not None)
+
+
 def test_dub_start_with_n_takes(monkeypatch):
     # Verify the n_takes form field (Qwen best-of-N selection) reaches the pipeline
     captured = {}
@@ -756,6 +774,86 @@ def test_dub_start_still_takes_the_language_codes_people_use():
         assert _valid_language_code(good), good
 
 
+def test_dub_start_turns_away_a_language_the_chosen_voice_cannot_speak(monkeypatch):
+    # Greek is MOSS-TTS-Nano's alone: with Qwen3-TTS the start says which voice
+    # to choose instead of failing at the voices (owner, 2026-11-24).
+    def fake_run_dub(**kw):
+        open(kw["out_path"], "wb").write(b"FAKEMP4")
+        return {"job_id": "x", "out_path": kw["out_path"], "num_segments": 1}
+
+    monkeypatch.setattr(dub_api, "run_dub", fake_run_dub)
+    data = {"language": "Greek", "language_code": "el", "dub_mode": "local"}
+    r = client.post("/api/dub/start", files={"video": ("v.mp4", b"vid", "video/mp4")},
+                    data={**data, "tts_engine": "qwen3"})
+    assert r.status_code == 422 and "MOSS-TTS-Nano" in r.json()["detail"], r.text
+    r = client.post("/api/dub/start", files={"video": ("v.mp4", b"vid", "video/mp4")},
+                    data={**data, "tts_engine": "moss"})
+    assert r.status_code == 200, r.text
+
+
+def test_dub_start_turns_away_hunyuan_for_a_language_it_cannot_translate(monkeypatch):
+    # Hunyuan has no Greek: named, the start says to choose another translator;
+    # as the saved default, the dub goes to ChatGPT (Gemma when downloaded:
+    # test_dub_start_without_a_voice_or_translator_takes_what_the_screen_would).
+    def fake_run_dub(**kw):
+        open(kw["out_path"], "wb").write(b"FAKEMP4")
+        return {"job_id": "x", "out_path": kw["out_path"], "num_segments": 1}
+
+    monkeypatch.setattr(dub_api, "run_dub", fake_run_dub)
+    greek = {"language": "Greek", "language_code": "el", "dub_mode": "local", "tts_engine": "moss"}
+
+    def post(data):
+        return client.post("/api/dub/start", files={"video": ("v.mp4", b"vid", "video/mp4")}, data=data)
+
+    r = post({**greek, "translate_engine": "hunyuan"})
+    assert r.status_code == 422 and "Hunyuan" in r.json()["detail"], r.text
+    real = dub_api.dub_setup.default_for
+    monkeypatch.setattr(dub_api.dub_setup, "default_for", lambda stage: "hunyuan" if stage == "translator" else real(stage))
+    r = post(greek)
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/dub/jobs/{r.json()['job_id']}").json()["translator"] == "chatgpt"
+    assert post({**greek, "translate_engine": "chatgpt"}).status_code == 200
+    r = post({"language": "Polish", "language_code": "pl", "dub_mode": "local", "tts_engine": "moss",
+              "translate_engine": "hunyuan"})
+    assert r.status_code != 422, r.text
+
+
+def test_dub_start_without_a_voice_or_translator_takes_what_the_screen_would(monkeypatch):
+    # An agent's dub names neither, mostly: English and Greek go to MOSS-TTS-Nano,
+    # Korean to Qwen3-TTS unless MOSS alone is downloaded, a voice saved in
+    # Settings stays where it can speak, and a saved Hunyuan gives Greek to
+    # Gemma when downloaded (ui/src/voiceForLanguage.mjs; owner, 2026-11-24).
+    def fake_run_dub(**kw):
+        open(kw["out_path"], "wb").write(b"FAKEMP4")
+        return {"job_id": "x", "out_path": kw["out_path"], "num_segments": 1}
+
+    monkeypatch.setattr(dub_api, "run_dub", fake_run_dub)
+    here = {"moss-nano", "qwen3-tts", "gemma"}
+    monkeypatch.setattr(dub_api, "_downloaded", lambda mid: mid in here)
+
+    def made(code, **extra):
+        r = client.post("/api/dub/start", files={"video": ("v.mp4", b"vid", "video/mp4")},
+                        data={"language": code, "language_code": code, "dub_mode": "local", **extra})
+        assert r.status_code == 200, r.text
+        job = client.get(f"/api/dub/jobs/{r.json()['job_id']}").json()
+        return job["tts"], job["translator"]
+
+    assert made("en")[0] == "moss"
+    assert made("el")[0] == "moss"
+    assert made("ko")[0] == "qwen3"
+    here.discard("qwen3-tts")
+    assert made("ko")[0] == "moss", "MOSS alone: no 4.5 GB before a dub"
+    assert made("ko", tts_engine="qwen3")[0] == "qwen3", "named: as named"
+    real_default = dub_api.dub_setup.default_for
+    monkeypatch.setattr(dub_api.dub_setup, "saved_stages", lambda: ["voice"])
+    monkeypatch.setattr(dub_api.dub_setup, "default_for",
+                        lambda s: {"voice": "qwen3", "translator": "hunyuan"}.get(s) or real_default(s))
+    assert made("en")[0] == "qwen3", "the voice saved in Settings"
+    assert made("el") == ("moss", "gemma"), "it cannot speak Greek; nor Hunyuan translate it"
+    here.discard("gemma")
+    assert made("el")[1] == "chatgpt"
+
+
 def test_job_record_keeps_the_chosen_source_language(monkeypatch):
     # Only auto-detect leaves a language behind in the result, so a job that was
     # TOLD its source language has to remember what it was told -- the finished
@@ -1190,6 +1288,30 @@ def test_one_line_voice_still_speaks_that_line_and_rebuilds(monkeypatch, tmp_pat
     assert len(built) == 1
 
 
+def test_an_edit_and_a_remade_voice_leave_a_line_in_the_jobs_file_without_words(monkeypatch, tmp_path):
+    # Both were in no job file, only an HTTP line (Mac D, 2026-11-29).
+    monkeypatch.setattr(script_api, "resynth_one_line", lambda *a: "made.wav")
+    monkeypatch.setattr(script_api, "rebuild_dub", lambda *a: None)
+    jid = _dubbed_job(tmp_path, ["one", "two"])
+    assert client.post(f"/api/dub/jobs/{jid}/script/2", json={"text": "비밀 문장"}).status_code == 200
+    assert client.post(f"/api/dub/jobs/{jid}/script/2/voice").status_code == 200
+    assert client.post(f"/api/dub/jobs/{jid}/voices/all").status_code == 200
+    with open(os.path.join(state.job_store.log_dir, "job-%s.log" % jid), encoding="utf-8") as f:
+        text = f.read()
+    assert "SCRIPT EDIT line 2" in text and "VOICE REMADE line 2, video rebuilt (" in text
+    assert "VOICES REMADE 2 of 2 lines, video rebuilt (" in text
+    assert "비밀" not in text
+
+
+def test_a_line_an_assistants_tool_rewrote_is_noted_in_the_jobs_file_by_its_number(tmp_path):
+    # G46 (Windows, 2026-12-21): the tool writes the line into the job's folder itself, so it tells the job's file here.
+    jid = _dubbed_job(tmp_path, ["one", "two"])
+    assert client.post(f"/api/dub/jobs/{jid}/script/1/noted").json() == {"ok": True}
+    assert client.post("/api/dub/jobs/nosuchjob/script/1/noted").status_code == 404
+    with open(os.path.join(state.job_store.log_dir, "job-%s.log" % jid), encoding="utf-8") as f:
+        assert f.read().count("SCRIPT EDIT line 1") == 1
+
+
 # --- what a job was made with ----------------------------------------------
 # The four engine choices are saved on the job (app/jobs.py SAVED_FIELDS) so a
 # finished job can say what made it months later, and so "Try again" repeats
@@ -1388,7 +1510,7 @@ class _FakeCloudClient:
     def dub_video(self, video_path, out_path, source_code, target_code, num_speakers=None, space_seq=None, log=None,
                   tts_model=None, title=None, on_project=None):
         if self.project_seq and on_project:
-            on_project(self.project_seq, 625615)
+            on_project(self.project_seq, 600001)
         _FakeCloudClient.calls.append({
             "video": video_path, "out": out_path, "source": source_code,
             "target": target_code, "speakers": num_speakers, "tts_model": tts_model, "title": title,
@@ -1427,13 +1549,64 @@ def test_dub_start_cloud_mode_skips_local_pipeline(monkeypatch):
     assert j["dub_mode"] == "perso"
     call = _FakeCloudClient.calls[0]
     assert call["target"] == "en" and call["source"] == "ko" and call["speakers"] == 2
-    # Nobody chose a voice model: LINNET_4, which English has, and the job says so.
-    assert call["tts_model"] == "LINNET_4" and j["perso_model"] == "LINNET_4"
+    # Nobody chose a voice model: LINNET_4_LITE, which English has, and the job says so.
+    assert call["tts_model"] == "LINNET_4_LITE" and j["perso_model"] == "LINNET_4_LITE"
     # Named on Perso's workspace as the project is here, not "input".
     assert call["title"] == "v"
     # and the finished file is the cloud one
     rr = client.get(f"/api/dub/result/{j['id']}")
     assert rr.content == b"CLOUDMP4"
+
+
+class _FreePlanCloudClient(_FakeCloudClient):
+    """A workspace on Perso's Free plan, as describe_workspace reads it."""
+    def describe_workspace(self):
+        return {"seq": 1, "name": "me", "tier": "Free", "credits": 60}
+
+
+def test_a_free_plan_cloud_dub_nobody_chose_a_model_for_is_made_with_linnet_4(monkeypatch):
+    # Perso refuses LINNET_4_LITE on a Free plan (VT40314, 2026-11-18), so the
+    # plan's default is LINNET_4, and the job says the model it was made with.
+    _FakeCloudClient.calls = []
+    monkeypatch.setattr(perso_client, "PersoClient", _FreePlanCloudClient)
+    r = client.post(
+        "/api/dub/start",
+        files={"video": ("v.mp4", b"vid", "video/mp4")},
+        data={"language": "English", "language_code": "en", "dub_mode": "perso"},
+    )
+    assert r.status_code == 200
+    j = _wait_done(r.json()["job_id"])
+    assert j["status"] == "done"
+    assert _FakeCloudClient.calls[0]["tts_model"] == "LINNET_4" and j["perso_model"] == "LINNET_4"
+
+
+def test_a_model_chosen_on_a_free_plan_is_never_swapped(monkeypatch):
+    _FakeCloudClient.calls = []
+    monkeypatch.setattr(perso_client, "PersoClient", _FreePlanCloudClient)
+    r = client.post(
+        "/api/dub/start",
+        files={"video": ("v.mp4", b"vid", "video/mp4")},
+        data={"language": "English", "language_code": "en", "dub_mode": "perso",
+              "perso_model": "LINNET_4_LITE"},
+    )
+    assert r.status_code == 200
+    j = _wait_done(r.json()["job_id"])
+    assert _FakeCloudClient.calls[0]["tts_model"] == "LINNET_4_LITE" and j["perso_model"] == "LINNET_4_LITE"
+
+
+def test_a_blank_model_is_nobody_choosing_one(monkeypatch):
+    # Whitespace (an agent passing " ") is no pick: the run takes the plan's
+    # default, never " ".
+    _FakeCloudClient.calls = []
+    monkeypatch.setattr(perso_client, "PersoClient", _FreePlanCloudClient)
+    r = client.post(
+        "/api/dub/start",
+        files={"video": ("v.mp4", b"vid", "video/mp4")},
+        data={"language": "English", "language_code": "en", "dub_mode": "perso", "perso_model": "  "},
+    )
+    assert r.status_code == 200
+    j = _wait_done(r.json()["job_id"])
+    assert _FakeCloudClient.calls[0]["tts_model"] == "LINNET_4" and j["perso_model"] == "LINNET_4"
 
 
 def test_dub_start_cloud_mode_unknown_value_is_422():
@@ -1479,10 +1652,10 @@ def test_dub_start_cloud_mode_credit_exhaustion_fails_with_notice(monkeypatch):
 class _ScriptedCloudClient(_FakeCloudClient):
     """Cloud fake that also carries a project seq and serves its script."""
 
-    project_seq = 409873
+    project_seq = 400001
 
     def get_project_script(self, project_seq, space_seq=None):
-        assert project_seq == 409873
+        assert project_seq == 400001
         return {"sentences": [
             {"seq": 1, "originalText": "안녕", "translatedText": "Hi there",
              "offsetMs": 270, "durationMs": 5940, "speakerOrderIndex": 1,
@@ -1503,8 +1676,8 @@ def test_cloud_job_keeps_its_project_and_serves_the_perso_script(monkeypatch):
     assert r.status_code == 200
     j = _wait_done(r.json()["job_id"])
     assert j["status"] == "done"
-    assert j["perso_project_seq"] == 409873
-    assert j["perso_space_seq"] == 625615
+    assert j["perso_project_seq"] == 400001
+    assert j["perso_space_seq"] == 600001
 
     rs = client.get(f"/api/dub/jobs/{j['id']}/script")
     assert rs.status_code == 200
@@ -1525,12 +1698,12 @@ def test_a_cloud_job_keeps_its_project_from_the_moment_perso_takes_it(monkeypatc
     seen = {}
 
     class DownloadFails(_FakeCloudClient):
-        project_seq = 435920
+        project_seq = 400002
 
         def dub_video(self, *a, on_project=None, **kw):
-            on_project(self.project_seq, 625615)
+            on_project(self.project_seq, 600001)
             # Already in job.json while Perso is still dubbing.
-            jid = next(j["id"] for j in state.job_store.all() if j.get("perso_project_seq") == 435920)
+            jid = next(j["id"] for j in state.job_store.all() if j.get("perso_project_seq") == 400002)
             with open(os.path.join(state.job_store.get(jid)["work_dir"], "job.json"), encoding="utf-8") as f:
                 seen.update(json.load(f))
             raise PersoUnavailableError("Perso server error (HTTP 503)")
@@ -1543,8 +1716,61 @@ def test_a_cloud_job_keeps_its_project_from_the_moment_perso_takes_it(monkeypatc
     )
     j = _wait_done(r.json()["job_id"])
     assert j["status"] == "error"
-    assert (j["perso_project_seq"], j["perso_space_seq"]) == (435920, 625615)
-    assert (seen["perso_project_seq"], seen["perso_space_seq"]) == (435920, 625615)
+    assert (j["perso_project_seq"], j["perso_space_seq"]) == (400002, 600001)
+    assert (seen["perso_project_seq"], seen["perso_space_seq"]) == (400002, 600001)
+
+def test_a_cloud_jobs_script_is_read_in_the_jobs_own_workspace(monkeypatch):
+    """A key with several workspaces and none picked cannot make a client by
+    itself; the dubbing's script is still read, in the workspace it was made
+    in (owner's Mac, 2026-12-03: "this project has no script")."""
+    monkeypatch.setattr(perso_client, "PersoClient", _ScriptedCloudClient)
+    r = client.post(
+        "/api/dub/start",
+        files={"video": ("v.mp4", b"vid", "video/mp4")},
+        data={"language": "English", "language_code": "en", "dub_mode": "perso"},
+    )
+    j = _wait_done(r.json()["job_id"])
+    made_in = []
+
+    class NothingPicked(_ScriptedCloudClient):
+        def __init__(self, space_seq=None):
+            if space_seq is None:
+                raise ValueError("This Perso API key can use several workspaces")
+            made_in.append(space_seq)
+
+    monkeypatch.setattr(perso_client, "PersoClient", NothingPicked)
+    rs = client.get(f"/api/dub/jobs/{j['id']}/script")
+    assert rs.status_code == 200
+    assert [l["text"] for l in rs.json()["lines"]] == ["Hi there", "Bye now"]
+    assert made_in == [600001]
+
+
+def test_a_cloud_jobs_script_is_kept_beside_the_video_and_shown_when_perso_cannot_be_asked(monkeypatch):
+    monkeypatch.setattr(perso_client, "PersoClient", _ScriptedCloudClient)
+    r = client.post(
+        "/api/dub/start",
+        files={"video": ("v.mp4", b"vid", "video/mp4")},
+        data={"language": "English", "language_code": "en", "dub_mode": "perso"},
+    )
+    j = _wait_done(r.json()["job_id"])
+
+    class Offline(_ScriptedCloudClient):
+        def get_project_script(self, project_seq, space_seq=None):
+            raise OSError("no network")
+
+    monkeypatch.setattr(perso_client, "PersoClient", Offline)
+    rs = client.get(f"/api/dub/jobs/{j['id']}/script")
+    assert rs.status_code == 200
+    body = rs.json()
+    assert [(l["source"], l["text"]) for l in body["lines"]] == [("안녕", "Hi there"), ("잘 가", "Bye now")]
+    # Read only, said so, and nothing of Perso's is offered.
+    assert body["readonly"] is True and "saved on this computer" in body["saved_copy"]
+    assert body["perso_edit"]["available"] is False
+    # With no copy the page is told why, not that there is no script.
+    os.remove(os.path.join(os.path.dirname(j["result"]["out_path"]), "perso_script.json"))
+    rs = client.get(f"/api/dub/jobs/{j['id']}/script")
+    assert rs.status_code == 503 and "Could not reach Perso" in rs.json()["detail"]
+
 
 
 def test_a_free_plan_cloud_job_ends_on_perso_with_its_project_and_no_failure(monkeypatch):
@@ -1553,10 +1779,10 @@ def test_a_free_plan_cloud_job_ends_on_perso_with_its_project_and_no_failure(mon
     from app.perso_client import PersoFreePlanError
 
     class FreePlan(_FakeCloudClient):
-        project_seq = 435920
+        project_seq = 400002
 
         def dub_video(self, *a, on_project=None, **kw):
-            on_project(self.project_seq, 625615)
+            on_project(self.project_seq, 600001)
             raise PersoFreePlanError("Perso does not let a free-plan workspace download the result")
 
     monkeypatch.setattr(perso_client, "PersoClient", FreePlan)
@@ -1567,7 +1793,7 @@ def test_a_free_plan_cloud_job_ends_on_perso_with_its_project_and_no_failure(mon
     )
     j = _wait_done(r.json()["job_id"])
     assert j["status"] == "on_perso"
-    assert (j["perso_project_seq"], j["perso_space_seq"]) == (435920, 625615)
+    assert (j["perso_project_seq"], j["perso_space_seq"]) == (400002, 600001)
     assert not j.get("error") and not j.get("notices")
     assert any("done on Perso" in line for line in j["logs"])
     # job.json lands a beat after the in-memory status flips (the same wait as
@@ -1626,18 +1852,45 @@ def test_perso_speaker_change_maps_the_line_and_verifies(monkeypatch):
     assert rs.status_code == 200
     assert rs.json() == {"line": 2, "old_speaker": 2, "new_speaker": 9}
     # the write targeted line 2's own sentence seq
-    assert SpeakerClient.added == [(409873, 2)]
+    assert SpeakerClient.added == [(400001, 2)]
 
     # a local job refuses: only Perso dubs have server-side speakers
     r2 = client.post("/api/dub/jobs/nope/perso/speaker", json={"line": 1})
     assert r2.status_code == 404
 
 
+def test_a_free_plan_dubbing_that_came_home_is_read_only_for_good_and_says_so(monkeypatch):
+    # The video plays; the parts cannot be fetched (Perso refuses a free-plan
+    # workspace's downloads), so the script says so first and the fetch is
+    # refused before Perso is asked (owner, 2026-11-09).
+    class FreePlanHome(_ScriptedCloudClient):
+        def dub_video(self, *a, **kw):
+            self.free_plan = True
+            return super().dub_video(*a, **kw)
+
+    monkeypatch.setattr(perso_client, "PersoClient", FreePlanHome)
+    asked = []
+    monkeypatch.setattr(script_api.perso_materialize, "materialize", lambda *a, **kw: asked.append(a))
+    r = client.post(
+        "/api/dub/start",
+        files={"video": ("v.mp4", b"vid", "video/mp4")},
+        data={"language": "English", "language_code": "en", "dub_mode": "perso"},
+    )
+    j = _wait_done(r.json()["job_id"])
+    assert j["status"] == "done" and j["free_plan"] is True
+    body = client.get(f"/api/dub/jobs/{j['id']}/script").json()
+    assert body["readonly"] is True and body["free_plan"] is True
+    rm = client.post(f"/api/dub/jobs/{j['id']}/perso/materialize")
+    assert rm.status_code == 409
+    assert rm.json()["detail"] == "A free plan cannot edit this dubbing, and it cannot be downloaded."
+    assert asked == []
+
+
 def test_materialize_turns_a_perso_dub_editable(monkeypatch, tmp_path):
     monkeypatch.setattr(perso_client, "PersoClient", _ScriptedCloudClient)
 
     def fake_materialize(pc, seq, work_dir, language, **kw):
-        assert seq == 409873
+        assert seq == 400001
         with open(os.path.join(work_dir, "translated.srt"), "w", encoding="utf-8") as f:
             f.write("1\n00:00:00,270 --> 00:00:06,210\nHi there\n")
         with open(os.path.join(work_dir, "original.srt"), "w", encoding="utf-8") as f:

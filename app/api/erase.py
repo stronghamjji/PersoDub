@@ -29,14 +29,14 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app import engines_status, erase_launch, eraser, media, state
+from app import engines_status, erase_launch, eraser, media, runtime, state
 from app.api import _launch as launch_api
 from app.api import downloads as downloads_api
 from app.api._launch import check_space, job_dir, launch_job
 from app.api._shared import (
+    card_of,
     check_ranges_fit,
     check_trim,
-    cut_to_kept_parts,
     free_path,
     parse_ranges,
     ratio_errors_as_http,
@@ -52,10 +52,6 @@ from app.text.naming import project_name
 
 router = APIRouter()
 
-# Read off this module, the way app/api/dub.py keeps _cut_video: this is where
-# the tests replace the trim.
-_cut_video = media.cut_video
-_cut_ranges = media.cut_ranges
 
 # The percentage the screen shows comes out of the job's own log, which is the
 # only place app/eraser.py's progress lines are kept.
@@ -166,6 +162,7 @@ def erase_suggest(video: Optional[UploadFile] = File(None),
     the erase itself uploads once more, into a job folder of its own.
     """
     _require_eraser()
+    runtime.wait_for_parts()   # the detector runs out of the eraser's venv, outside any job
     _title, path, copy_into = _source(video, download_id)
     probe = os.path.join(state.WORKSPACE, "erase-probe", uuid.uuid4().hex[:8])
     try:
@@ -195,16 +192,18 @@ def erase_start(
     trim_end: Optional[float] = Form(None),
     ranges: Optional[str] = Form(None),
     project: Optional[str] = Form(None),
+    project_id: Optional[str] = Form(None),
 ):
     """Queue an erase: take the subtitles out of this video and keep the rest.
 
     area is the band to work in ([ymin, ymax, xmin, xmax], the box the screen
     offered or the one the user dragged) or "whole" for the entire frame --
-    slower, but it catches writing anywhere. trim_start/trim_end cut the video
-    down first, and the cut IS what this job is about, exactly as it is for a
-    dub. ranges is the timeline's kept parts, JSON [[start, end], ...], joined
-    into one video the way a dub joins them (app/api/_shared.py parse_ranges). A
-    trim or kept parts, not both.
+    slower, but it catches writing anywhere. trim_start/trim_end, or ranges (the
+    timeline's kept parts, JSON [[start, end], ...], app/api/_shared.py
+    parse_ranges), are the parts to erase: only they are erased, and the video
+    keeps its whole length and sound (owner, 2026-11-26; app/erase_launch.py).
+    A trim or kept parts, not both. project_id is the Home card this joins
+    (app/api/chain.py), as a dubbing's does.
 
     An audio file (a dubbing takes those) has no picture to clean and is
     refused with 422.
@@ -213,6 +212,7 @@ def erase_start(
     GET /api/erase/{job_id} is what follows it.
     """
     _require_eraser()
+    project_id = card_of(project_id)
     band = _parse_area(area)
     check_trim(trim_start, trim_end)
     kept = parse_ranges(ranges)
@@ -225,15 +225,17 @@ def erase_start(
     work = job_dir(project, "erase")
     video_path = os.path.join(work, "input.mp4")
     copy_into(video_path)
-    # Before the cut: no record points at this folder yet, so a refusal
-    # clears it, as a failed cut does.
+    # No record points at this folder yet, so a refusal clears it: nothing
+    # else ever would.
     try:
         require_video(video_path)
+        if trim_start is not None:
+            kept = [[trim_start, trim_end]]
+        if kept is not None:
+            check_ranges_fit(kept, video_path)
     except HTTPException:
         shutil.rmtree(work, ignore_errors=True)
         raise
-    cut_to_kept_parts(work, video_path, trim_start, trim_end, kept,
-                      cut_video=_cut_video, cut_ranges=_cut_ranges, check_fit=check_ranges_fit)
 
     fields = {
         # What this job is. Everything else here means the same as it does on a
@@ -247,6 +249,7 @@ def erase_start(
         "from_link": False,
         "trim": ({"start": trim_start, "end": trim_end} if trim_start is not None else None),
         "ranges": kept,
+        **({"project_id": project_id} if project_id else {}),
     }
 
     def _target(jid, log):
@@ -268,8 +271,8 @@ def erase_retry(jid: str):
     opened out of the Projects list has no held video behind it, so there was
     nothing on screen to drop (user, 2026-09-11).
 
-    input.mp4 is the video as the first run worked on it, trim and all, so
-    nothing is cut a second time. The band travels with it: the user drew that
+    input.mp4 is the whole video and the record's ranges travel with it, so the
+    same parts are erased again. The band travels with it too: the user drew that
     box once, and a failure is not a reason to make them draw it again.
     """
     job = _erase_job(jid)
@@ -293,8 +296,7 @@ def erase_retry(jid: str):
         "work_dir": work,
         "area": job.get("area"),
         "from_link": False,
-        # Already cut into the copy above. Kept on the record so the screen can
-        # still say which part of the original this is.
+        # The parts to erase, as the first run had them (app/erase_launch.py).
         "trim": job.get("trim"),
         "ranges": job.get("ranges"),
     }

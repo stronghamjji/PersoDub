@@ -6,7 +6,7 @@
 // Run with: node --test ui/src/pickList.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listKeys } from "./pickList.mjs";
+import { listKeys, placeList } from "./pickList.mjs";
 
 // The focus, as the arrows read it.
 function useDocument(t) {
@@ -62,4 +62,20 @@ test("from the list itself Down goes to the first option that can be chosen and 
   list.key("ArrowUp");
   list.key("ArrowUp");
   assert.equal(doc.activeElement.name, "Oriole");
+});
+
+test("a list longer than the room scrolls inside itself and stays on screen", (t) => {
+  const real = globalThis.innerHeight;
+  globalThis.innerHeight = 800;
+  t.after(() => { globalThis.innerHeight = real; });
+  const btn = { getBoundingClientRect: () => ({ left: 10, width: 320, top: 300, bottom: 340 }) };
+  const list = (h) => ({ style: {}, offsetHeight: h });
+  const long = list(700);
+  placeList(long, btn);
+  assert.equal(long.style.top, "345px");
+  assert.equal(long.style.maxHeight, "447px");   // 800 - 345 - 8
+  assert.equal(long.style.overflowY, "auto");
+  const short = list(300);
+  placeList(short, btn);
+  assert.equal(short.style.maxHeight, undefined, "no scrollbar when it fits");
 });

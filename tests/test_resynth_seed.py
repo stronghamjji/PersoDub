@@ -104,3 +104,33 @@ def test_a_remade_line_the_check_makes_again_comes_out_new_too(monkeypatch, tmp_
     qwen_pipeline._check_fast_lines(None, [{"text": "hello there"}], ["A"], {"A": "v"}, "English", str(tmp_path),
                                     [str(first)], [2.0], lambda m: None, [], remake_seed=777)
     assert seeds == [778, 779]
+
+
+def test_a_remade_line_that_runs_away_gets_new_seeds_on_a_free_engine(monkeypatch, tmp_path):
+    """Remake on a line that ran away answered "Could not make the voice." at
+    once; it now gets the first pass's two more seeds (C94, 2026-11-24)."""
+    work_dir = _job_dir(tmp_path)
+    seen = []
+
+    class FakeEngine:
+        free_retakes = True
+
+        def clone(self, ref_wav, ref_text):
+            return "voice"
+
+    engine = FakeEngine()
+    monkeypatch.setattr("app.engines.base.get_engine", lambda name: engine)
+
+    def fake_synth(engine, seg, voice_id, language, seed, out_path, log, label, **later):
+        seen.append((seed, later.get("cut_seeds")))   # and no file: the line ran away
+
+    monkeypatch.setattr(qwen_pipeline, "_synth_one", fake_synth)
+    qwen_pipeline.resynth_one_line(work_dir, {"i": 0, "speaker": "SPK1"}, "Hi", "English")
+    FakeEngine.free_retakes = False
+    qwen_pipeline.resynth_one_line(work_dir, {"i": 0, "speaker": "SPK1"}, "Hi", "English")
+
+    (seed, more), (_, none) = seen
+    assert len(more) == 2 and len({seed, *more}) == 3
+    # The line check's own new tries are seed + 1 and seed + 2.
+    assert not {seed + 1, seed + 2} & set(more)
+    assert not none

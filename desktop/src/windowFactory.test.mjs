@@ -6,7 +6,7 @@ import { join, dirname } from "node:path";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { createWindow, openExternally } from "./windowFactory.js";
+import { createWindow, openExternally, paintFrame, placeWindowButtons } from "./windowFactory.js";
 import { currentLanguage, useLanguage } from "./i18n.js";
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,6 +31,7 @@ function setup({ workArea = { width: 1440, height: 900 }, ctx = {}, platform = "
       };
     }
     isDestroyed() { return false; }
+    setWindowButtonPosition(at) { this.lights = at; }
     on(event, fn) { on[`win:${event}`] = fn; }
   }
   const win = createWindow({
@@ -55,17 +56,29 @@ test("the window opens at 1280 by 800, or at the screen's size when that is smal
   const small = setup({ workArea: { width: 1100, height: 600 } }).win.options;
   assert.deepEqual([small.width, small.height, small.minWidth, small.minHeight], [1100, 600, 960, 600]);
   assert.deepEqual(big.webPreferences, { preload: join("/app", "preload.cjs"), contextIsolation: true, nodeIntegration: false,
+    // A covered window's clocks are not slowed: a job's end is said on time.
+    backgroundThrottling: false,
     // The page's GitHub links follow the app's repository (preload.cjs repo).
     // ...and Auto's language follows the computer's (preload.cjs locale).
     // ...and the page is told which system it is on (preload.cjs platform).
-    // ...and the name it shows (preload.cjs name).
+    // ...and the name the app shows (preload.cjs name).
     additionalArguments: ["--persodub-repo=owner/PersoDub", "--persodub-locale=ko", "--persodub-platform=darwin",
       "--persodub-name=PersoDub"] });
-  assert.equal(big.title, undefined, "the window takes each page's title");
+  assert.equal(big.title, "PersoDub", "the window's title is the app's, not each page's");
+});
+
+test("the window is PersoDub whatever its page is called, and tells the page its name", () => {
+  const { win, on } = setup({ platform: "win32" });
+  assert.equal(win.options.title, "PersoDub");
+  let kept = false;
+  on["win:page-title-updated"]({ preventDefault: () => { kept = true; } });
+  assert.ok(kept, "a page's own title does not replace it");
+  const args = win.options.webPreferences.additionalArguments;
+  assert.ok(args.includes("--persodub-name=PersoDub"));
 });
 
 // Send feedback is the inquiry form only when the build has somewhere to
-// send it (main.js, src/edition.js BUILD_KEYS); the page is told so.
+// send an inquiry (main.js, src/edition.js BUILD_KEYS); the page is told so.
 test("the page is told when the build can send an inquiry, and not otherwise", () => {
   assert.ok(setup({ inquiry: true }).win.options.webPreferences.additionalArguments.includes("--persodub-inquiry=1"));
   assert.ok(!setup().win.options.webPreferences.additionalArguments.some((a) => a.startsWith("--persodub-inquiry")));
@@ -79,7 +92,12 @@ test("the page is told when the build can send an inquiry, and not otherwise", (
 test("Windows draws its buttons over the page's bar, the Mac's lights sit centred in it, Linux keeps the system's", () => {
   const win = setup({ platform: "win32" }).win.options;
   assert.equal(win.titleBarStyle, "hidden");
-  assert.deepEqual(win.titleBarOverlay, { color: "#0e131b", symbolColor: "#eaf0fd", height: 36 });
+  // Light by default (owner, 2026-11-24), dark when the page last picked it.
+  assert.deepEqual(win.titleBarOverlay, { color: "#ffffff", symbolColor: "#0f131d", height: 36 });
+  assert.equal(setup({ platform: "win32" }).win.options.backgroundColor, "#ffffff");
+  const dark = setup({ platform: "win32", ctx: { theme: "dark" } }).win.options;
+  assert.deepEqual(dark.titleBarOverlay, { color: "#16191f", symbolColor: "#ededf0", height: 36 });
+  assert.equal(dark.backgroundColor, "#16191f");
   assert.equal(win.trafficLightPosition, undefined);
   assert.ok(win.webPreferences.additionalArguments.includes("--persodub-platform=win32"));
   const mac = setup({ platform: "darwin" }).win.options;
@@ -193,4 +211,49 @@ test("each page that lands clears the history behind it, so there is nothing to 
   on["did-navigate"]();
   on["did-navigate"]();
   assert.equal(win.historyCleared, 2);
+});
+
+// The sun/moon switch repaints the frame now; on Windows the title bar's
+// buttons too, on the Mac there is no overlay to repaint.
+test("paintFrame repaints the frame, and the Windows title bar only on Windows", () => {
+  const calls = [];
+  const win = { isDestroyed: () => false, setBackgroundColor: (c) => calls.push(["bg", c]),
+                setTitleBarOverlay: (o) => calls.push(["bar", o]) };
+  paintFrame(win, "dark", "win32");
+  assert.deepEqual(calls, [["bg", "#16191f"], ["bar", { color: "#16191f", symbolColor: "#ededf0" }]]);
+  calls.length = 0;
+  paintFrame(win, "light", "darwin");
+  assert.deepEqual(calls, [["bg", "#ffffff"]]);
+  paintFrame(null, "dark", "win32");
+});
+
+// The work screens' bar is Perso's 68 and Home's is 36. Windows' buttons are
+// drawn the height of the bar the page says it shows. The Mac's three lights
+// stood centred in the tall bar for a morning (2026-11-26) and the back arrow
+// beside them read as pointing at Close: they keep a row of their own at the
+// top now, and the page puts its bar under it (owner, 2026-11-26).
+test("placeWindowButtons draws Windows' buttons the height of the bar the page shows, and leaves the Mac's lights in their row", () => {
+  const calls = [];
+  const win = { isDestroyed: () => false, setWindowButtonPosition: (at) => calls.push(["lights", at]),
+                setTitleBarOverlay: (o) => calls.push(["bar", o]) };
+  placeWindowButtons(win, 68, "darwin");
+  placeWindowButtons(win, 36, "darwin");
+  placeWindowButtons(win, 68, "win32");
+  // Only the two bars there are, whatever a page sends.
+  placeWindowButtons(win, 9999, "win32");
+  placeWindowButtons(win, "68", "darwin");
+  placeWindowButtons(win, 68, "linux");
+  placeWindowButtons(null, 68, "darwin");
+  assert.deepEqual(calls, [["bar", { height: 68 }], ["bar", { height: 36 }]]);
+});
+
+// The boot screens have the short bar and say nothing: a page that
+// lands starts from it, so a tall bar's place is never left behind.
+test("each page that lands starts with Windows' buttons the short bar's height", () => {
+  const { win, on } = setup({ platform: "win32" });
+  const bars = [];
+  win.setTitleBarOverlay = (o) => bars.push(o);
+  placeWindowButtons(win, 68, "win32");
+  on["did-navigate"]();
+  assert.deepEqual(bars, [{ height: 68 }, { height: 36 }]);
 });

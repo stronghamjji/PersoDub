@@ -5,7 +5,7 @@
 // t() does. Node 22 or later (global WebSocket), nothing to install.
 //
 //   const app = await connect({ port: 9333, out: "<folder>" });
-//   await app.click("#homeBtn"); await app.shot("01-home"); app.close();
+//   await app.click("#topbarBackHome"); await app.shot("01-home"); app.close();
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -34,6 +34,33 @@ const HIT = function (x, y) {
   if (hit && (hit === this || this.contains(hit))) return "";
   return hit ? hit.tagName.toLowerCase() + (hit.id ? `#${hit.id}` : "") + [...hit.classList].map((c) => `.${c}`).join("") : "nothing";
 }.toString();
+
+// The page-side half of E2E_BLOCK_PAID (connect below).
+const PAID_GUARD = `(() => {
+  if (window.__e2eBlocked) return true;
+  window.__e2eBlocked = [];
+  const paid = [["stt_engine", "perso"], ["dub_mode", "perso"], ["sep_engine", "perso"],
+                ["translate_engine", "chatgpt"], ["translate_engine", "gemini"],
+                ["translator", "chatgpt"], ["translator", "gemini"]];
+  const pairs = (body) => {
+    if (body instanceof FormData) return [...body.entries()].map(([k, v]) => [k, typeof v === "string" ? v : ""]);
+    if (typeof body === "string") { try { return Object.entries(JSON.parse(body)).map(([k, v]) => [k, String(v)]); } catch { return []; } }
+    return [];
+  };
+  const real = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const method = (init.method || "GET").toUpperCase();
+    const hit = method !== "GET" && (/\\/perso\\/(?!spaces)/.test(url)
+      ? "a Perso route" : (pairs(init.body).find(([k, v]) => paid.some(([pk, pv]) => pk === k && pv === v)) || []).join("="));
+    if (hit) {
+      window.__e2eBlocked.push({ at: new Date().toISOString(), method, url, why: hit });
+      return Promise.reject(new TypeError("e2e guard: " + method + " " + url + " refused (" + hit + ")"));
+    }
+    return real(input, init);
+  };
+  return true;
+})()`;
 
 /**
  * Open the app's page on the control port.
@@ -114,13 +141,41 @@ export async function connect({ port = 9333, out = "." } = {}) {
     setTimeout(() => { cancelAnimationFrame(id); ok(false); }, 1500);
   }));
   async function click(sel, ms = 10000) {
+    if (process.env.E2E_NO_DELETE === "1" && sel === "#deleteConfirmBtn") { await click("#deleteCancelBtn").catch(() => {}); throw new Skip("deleting left out on this run: not allowed yet (the Windows run, 2026-11-25)"); }
+    // E2E_BLOCK_PAID: Start with ChatGPT or Gemini as the translator (the Default face's pick when
+    // ChatGPT is signed in, ui/src/presetChoice.mjs basicChoices) goes with the local Hunyuan instead,
+    // picked in the Translation list as a person who spends nothing would.
+    if (process.env.E2E_BLOCK_PAID === "1" && ["#draftStartBtn", "#startBtn"].includes(sel)
+        && await inPage(() => ["chatgpt", "gemini"].includes(document.querySelector("#translateSelect")?.value))) {
+      await choose("#translateSelect", "hunyuan");
+      await inPage(() => { window.__e2eToHunyuan = (window.__e2eToHunyuan || 0) + 1; return true; });
+    }
+    // A project card past the first four: Home lists the last four projects until See all
+    // (ui/src/homePages.mjs recent, #projectsSeeAll), and the full list is folded away when the
+    // person folded it. See all, and Expand when folded, pressed first, as a person looking for it does.
+    if (sel.startsWith("#projectsGrid") && await inPage((s) => !!document.querySelector(s) && !document.querySelector(s).getClientRects().length, sel)) {
+      if (await inPage(shown, "#projectsSeeAll")) await click("#projectsSeeAll");
+      if (await inPage(() => document.querySelector("#projectsGrid").hidden && document.querySelector("#projectFoldBtn").getClientRects().length > 0)) {
+        await click("#projectFoldBtn");
+      }
+    }
     await waitFor(`${sel} to be pressable`, ms, pressable, sel);
     const { result } = await send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(sel)})`, objectGroup: "e2e" });
     await send("DOM.scrollIntoViewIfNeeded", { objectId: result.objectId });
-    const b = (await send("DOM.getBoxModel", { objectId: result.objectId })).model.border;
-    const x = (b[0] + b[2] + b[4] + b[6]) / 4, y = (b[1] + b[3] + b[5] + b[7]) / 4;
-    const over = (await send("Runtime.callFunctionOn", { objectId: result.objectId, functionDeclaration: HIT,
-                                                         arguments: [{ value: x }, { value: y }], returnByValue: true })).result.value;
+    const place = async () => {
+      const b = (await send("DOM.getBoxModel", { objectId: result.objectId })).model.border;
+      const px = (b[0] + b[2] + b[4] + b[6]) / 4, py = (b[1] + b[3] + b[5] + b[7]) / 4;
+      return [px, py, (await send("Runtime.callFunctionOn", { objectId: result.objectId, functionDeclaration: HIT,
+                                                              arguments: [{ value: px }, { value: py }], returnByValue: true })).result.value];
+    };
+    let [x, y, over] = await place();
+    // Scrolled in only to the edge, a row can sit under its list's sticky head (the script
+    // table, #scriptBox .sc-row.head): brought to the middle of its list and looked at again.
+    if (over) {
+      await send("Runtime.callFunctionOn", { objectId: result.objectId, functionDeclaration: "function () { this.scrollIntoView({ block: 'center' }); }" });
+      await sleep(200);
+      [x, y, over] = await place();
+    }
     if (over) throw new Error(`${sel} is covered by ${over}`);
     // Only while the page is on show: a window covered whole or minimised is
     // "hidden" to the browser, which then draws no frame and drops a press,
@@ -178,7 +233,15 @@ export async function connect({ port = 9333, out = "." } = {}) {
     }
   }
   async function shot(name) {
-    const { data } = await send("Page.captureScreenshot", { format: "png" });
+    // An e-mail address on screen (the Dub Agent's signed-in line) is never pictured: each one is
+    // written as •••• for the capture and put back after it.
+    await js(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); window.__e2eMasked = [];
+      for (let n; (n = w.nextNode());) if (/[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}/.test(n.nodeValue)) {
+        window.__e2eMasked.push([n, n.nodeValue]); n.nodeValue = n.nodeValue.replace(/[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}/g, "••••"); }
+      return true; })()`).catch(() => {});
+    let data;
+    try { ({ data } = await send("Page.captureScreenshot", { format: "png" })); }
+    finally { await js(`(() => { for (const [n, v] of window.__e2eMasked || []) n.nodeValue = v; window.__e2eMasked = []; return true; })()`).catch(() => {}); }
     writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
     return `${name}.png`;
   }
@@ -195,7 +258,7 @@ export async function connect({ port = 9333, out = "." } = {}) {
     return urls;
   }
   // What a failed step may leave open over the next step's buttons: the
-  // ChatGPT sign-in, the Download dialog, the subtitle looks, the Help dialog,
+  // ChatGPT sign-in, the Download dialog, the subtitle looks, the Help window,
   // the update window.
   // Each is closed the way a person closes it; returns the ones that were open.
   async function putAway() {
@@ -203,7 +266,7 @@ export async function connect({ port = 9333, out = "." } = {}) {
     if (await inPage(isOpen, "#helpOverlay")) {
       left.push("#helpOverlay");
       await key("Escape");
-      await waitFor("the Help dialog to close", 5000, isClosed, "#helpOverlay");
+      await waitFor("the Help window to close", 5000, isClosed, "#helpOverlay");
     }
     if (await inPage(isOpen, "#updateOverlay")) {
       left.push("#updateOverlay");
@@ -236,7 +299,14 @@ export async function connect({ port = 9333, out = "." } = {}) {
   }, looks);
 
   await send("Page.enable");
-  // The page as it stands, and the name it calls the app.
+  // E2E_BLOCK_PAID=1: the page's own requests that would spend Perso credits or go to
+  // ChatGPT/Gemini are refused in the page before they leave it (listed in
+  // window.__e2eBlocked), so a step that presses Start on such choices fails instead of spending.
+  if (process.env.E2E_BLOCK_PAID === "1") {
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: PAID_GUARD });
+    await js(PAID_GUARD);
+  }
+  // The page as the run finds it, and the name it calls the app (ui/src/i18n.mjs).
   const page = await inPage(() => ({ lang: document.documentElement.lang || "en", width: innerWidth, height: innerHeight,
                                      visibility: document.visibilityState, screen: document.body.dataset.screen,
                                      name: window.persodubShell?.name || "PersoDub" }));

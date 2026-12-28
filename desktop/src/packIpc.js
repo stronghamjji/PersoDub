@@ -18,7 +18,7 @@ import { t } from "./i18n.js";
 // then starts the pack's process -- so dubbing goes on without a restart.
 // ctx.installCtx, ctx.engines, ctx.win and ctx.bootedKitDir are read at the
 // moment each is needed, as boot sets them.
-export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog }) {
+export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog, track = () => {} }) {
   let packCancelled = false;
   let packInFlight = null;   // one pack at a time: two at once shared one progress and one Cancel
   // No Visual C++ runtime (installer.js missingVcRuntime): the page's pack
@@ -30,14 +30,31 @@ export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog }) {
       dialog.showMessageBox(ctx.win, {
         type: "warning", title: t("{app}"), message: vcRuntimeMissingReason(),
         buttons: [t("Download"), t("Not now")], defaultId: 0, cancelId: 1,
-      }).then(({ response }) => { if (response === 0) openExternally(shell, VC_RUNTIME_URL); }).catch(() => {});
+      }).then(({ response }) => {
+        track(response === 0 ? "vc_runtime_download" : "vc_runtime_not_now");   // the system's box: the page never sees its buttons
+        if (response === 0) openExternally(shell, VC_RUNTIME_URL);
+      }).catch(() => {});
     }
     return { ok: false, reason: vcRuntimeMissingReason() };
   };
+  // Every press's end is a shell.log line and a pack_install step: which pack, done, failed or cancelled, the one
+  // word for why, and how long (owner, 2026-12-08). Before, a failure was a line only, and a refusal (no room, not
+  // enough memory) not even that.
+  let why = "";
   ipcMain.handle("shell:install-pack", async (_e, id) => {
-    if (!PACKS.some((p) => p.id === id)) return { ok: false, reason: t("Unknown pack: {id}", { id }) };
-    if (!ctx.installCtx) return { ok: false, reason: t("This build carries no bundled files to install from.") };
-    if (packInFlight) return { ok: false, reason: t("{pack} is still installing. Wait for it to finish.", { pack: packInFlight }) };
+    const from = Date.now();
+    why = "";
+    const answer = await installPack(id);
+    const outcome = answer.ok ? "done" : why === "cancelled" ? "cancelled" : "failed";
+    if (!answer.ok) shellLog(`PERSODUB_PACK install ${id} not done: ${why || "refused"} (${answer.reason})`);
+    track("pack_install", { pack: String(id), outcome, ...(answer.ok ? {} : { reason: why || "refused" }),
+      seconds: Math.round((Date.now() - from) / 1000) });
+    return answer;
+  });
+  async function installPack(id) {
+    if (!PACKS.some((p) => p.id === id)) { why = "unknown_pack"; return { ok: false, reason: t("Unknown pack: {id}", { id }) }; }
+    if (!ctx.installCtx) { why = "no_payload"; return { ok: false, reason: t("This build carries no bundled files to install from.") }; }
+    if (packInFlight) { why = "busy"; return { ok: false, reason: t("{pack} is still installing. Wait for it to finish.", { pack: packInFlight }) }; }
     // Before a byte, and again on every press, so installing the runtime and
     // pressing Download and Start once more goes straight on. OmniVoice runs
     // on the same torch, which needs the same runtime.
@@ -45,16 +62,17 @@ export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog }) {
       const missing = missingVcRuntime();
       if (missing.length) {
         shellLog(`PERSODUB_PACK ${id}: Visual C++ runtime missing (${missing.join(", ")})`);
+        why = "vc_runtime";
         return offerVcRuntime();
       }
     }
     const steps = packSteps(buildSteps(ctx.installCtx), id);
     const noRoom = notEnoughSpace(await bytesStillNeeded(steps), await freeSpaceAt(ctx.installCtx.kitDir));
-    if (noRoom) return { ok: false, reason: noRoom };
+    if (noRoom) { why = "disk-full"; return { ok: false, reason: noRoom }; }
     // The engine pack is what dubs on this computer: gigabytes spent on one
     // that cannot run it help nobody. The same for OmniVoice, a voice engine too.
     const noMemory = id === "engine" || id === "omnivoice" ? notEnoughMemory(totalmem()) : null;
-    if (noMemory) return { ok: false, reason: noMemory };
+    if (noMemory) { why = "out-of-memory"; return { ok: false, reason: noMemory }; }
     packCancelled = false;
     packInFlight = id;
     const marker = packInstallingMarker(ctx.installCtx.kitDir, id);
@@ -90,6 +108,8 @@ export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog }) {
       } catch (err) {
         const full = errorText(err);
         shellLog(`PERSODUB_PACK install ${id} failed: ${full}`);
+        why = packCancelled ? "cancelled" : vcRuntimeFailure(full) ? "vc_runtime"
+          : classifyError([full, err?.cause?.message].filter(Boolean).join(": "), { install: true });
         if (!packCancelled && vcRuntimeFailure(full)) return offerVcRuntime();
         if (packCancelled) return { ok: false, reason: t("Cancelled.") };
         // A refused certificate reads as a dropped download too, but pressing
@@ -109,6 +129,7 @@ export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog }) {
           shellLog(`PERSODUB_PACK ${id} process up: ${JSON.stringify(readRuntime(ctx.installCtx.kitDir))}`);
         } catch (err) {
           shellLog(`PERSODUB_PACK ${id} installed but did not start: ${errorText(err)}`);
+          why = "engine-start";
           return { ok: false, reason: t("Installed, but it could not start: {why}", { why: lastReason(errorText(err)) }) };
         }
       }
@@ -118,8 +139,9 @@ export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog }) {
       packInFlight = null;
       rmSync(marker, { force: true });
     }
-  });
+  }
   ipcMain.handle("shell:cancel-pack", async () => {
+    shellLog("PERSODUB_PACK cancel pressed");
     packCancelled = true;
     cancelCurrent();   // the step's process dies, runInstall rejects, install-pack answers Cancelled
   });
@@ -137,6 +159,7 @@ export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog }) {
       for (const d of dirs) rmSync(join(kitDir, d), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       for (const step of pack.steps) rmSync(join(kitDir, ".install", `${step}.ok`), { force: true });
     } catch (err) {
+      shellLog(`PERSODUB_PACK remove ${id} failed: ${lastReason(errorText(err))}`, "ERROR");
       return { ok: false, reason: errorText(err) };
     }
     // The eraser's two keys go with its files: the app judges the pack by

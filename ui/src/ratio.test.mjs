@@ -325,6 +325,9 @@ test("with nothing picked the video is left to the page, and no canvas shows", (
   assert.equal(h.video.style.width, "");
   assert.equal(h.wrap.classList.contains("has-ratio"), false);
   assert.match(h.ratioMenu.innerHTML, /data-id="original" aria-checked="true" class="on">Original<span>16:9<\/span>/);
+  // Each choice charted by its own name, not the menu's (G39, 2026-11-29).
+  assert.match(h.ratioMenu.innerHTML, /data-press="ratio_9:16" data-id="9:16"/);
+  assert.match(h.previewMenu.innerHTML, /data-press="preview_reels" data-id="reels"/);
 });
 
 test("the buttons open one menu at a time, and a click elsewhere closes it", () => {

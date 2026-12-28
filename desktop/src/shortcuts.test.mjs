@@ -33,3 +33,17 @@ test("the page's own keys and the other system's modifier go through", () => {
   assert.equal(blockedKey(down("ArrowLeft", { alt: true }), "win32"), false, "Alt+Left never navigated here");
   assert.equal(blockedKey({ type: "keyUp", key: "w", meta: true }, "darwin"), false, "only the press is swallowed");
 });
+
+// A real Cmd+Option+I on a Mac gives "ˆ" as its key, not "i" (H50, 2026-11-29).
+test("a letter Option or an input source turned into another is still known by its physical key", () => {
+  const mac = (key, code, mods) => blockedKey({ ...down(key, { meta: true, ...mods }), code }, "darwin");
+  assert.equal(mac("ˆ", "KeyI", { alt: true }), true, "Cmd+Option+I");
+  assert.equal(mac("Dead", "KeyI", { alt: true }), true, "Cmd+Option+I as a dead key");
+  assert.equal(mac("ㄱ", "KeyR", {}), true, "Cmd+R on the Korean input source");
+  assert.equal(mac("ㅈ", "KeyW", {}), true, "Cmd+W on the Korean input source");
+  assert.equal(mac("ƒ", "KeyF", { control: true, alt: true }), true, "Ctrl+Cmd+Option+F");
+  assert.equal(mac("∆", "KeyJ", { alt: true }), false, "Cmd+Option+J opens nothing here");
+  assert.equal(mac("ç", "KeyC", { alt: true }), false, "Cmd+Option+C opens nothing here");
+  // A plain letter is read as typed: on a French keyboard the physical W key is Z, and Cmd+Z still undoes.
+  assert.equal(mac("z", "KeyW", {}), false, "Cmd+Z on AZERTY");
+});

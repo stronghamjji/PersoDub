@@ -17,9 +17,14 @@ export function blockedKey(input, platform = process.platform) {
   if (FUNCTION_KEYS.has(key)) return true;
   const mod = platform === "darwin" ? input.meta : input.control;
   if (!mod) return false;
-  if (key === "w" || key === "r") return true;
-  if (key === "i" && (input.shift || input.alt)) return true;
+  // Option on a Mac turns the letter into another (Cmd+Option+I came as "ˆ"
+  // and opened the tools, 2026-11-29), and so can a Korean input source: when
+  // the key is not a plain letter, the physical key says which one it was.
+  const code = String(input.code || "");
+  const letter = /^[a-z]$/.test(key) ? key : /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : key;
+  if (letter === "w" || letter === "r") return true;
+  if (letter === "i" && (input.shift || input.alt)) return true;
   if (ZOOM_KEYS.has(key)) return true;
   // Ctrl+Cmd+F, the Mac's full screen (F11 is Windows').
-  return platform === "darwin" && key === "f" && input.control;
+  return platform === "darwin" && letter === "f" && input.control;
 }

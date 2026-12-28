@@ -42,6 +42,9 @@ def test_accepts_http_and_https():
     ("ERROR: [TikTok] abc: This video is private", "login"),
     # Neither, and nothing
     ("ERROR: Unsupported URL: https://example.com/page", "unsupported"),
+    # A page that is not there, from a working connection (checklist B35)
+    ("ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found "
+     "(caused by <HTTPError 404: 'Not Found'>)", "unknown"),
     ("ERROR: something nobody has seen before", "unknown"),
 ])
 def test_classify_maps_stderr_to_a_reason(stderr, reason):

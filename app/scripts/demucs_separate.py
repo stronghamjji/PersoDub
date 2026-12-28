@@ -30,8 +30,10 @@ of input rate) -> write vocals.wav + background.wav.
 
 Usage: python demucs_separate.py --input job.json --output result.json
 Input JSON: {"input": "<video_or_audio_path>", "out_dir": "<dir>",
-             "model_dir": "<optional override of SEP_MODEL_DIR>"}
-Output JSON: {"ok": true, "vocals": "<path>", "background": "<path>"} or
+             "model_dir": "<optional override of SEP_MODEL_DIR>",
+             "device": "<optional: cuda, mps or cpu; else the fastest this machine has>"}
+Output JSON: {"ok": true, "vocals": "<path>", "background": "<path>",
+              "device": "<where it ran>"} or
              {"ok": false, "error": "..."}. Prints "__SEPARATE_DONE__" to
 stdout on success. Never raises past main(): any failure is instead reported
 as {"ok": false, ...} with a non-zero exit code, so the 3.8-side caller
@@ -152,10 +154,24 @@ def extract_48k_stereo(input_path, out_wav):
     )
 
 
-def separate(input_path, out_dir, model_dir, device="cpu"):
+def on_device(run, device):
+    """run(device) and the device it ran on. A graphics chip that could not
+    (out of memory beside the voice model, an operation it lacks) is no reason
+    to fail a dubbing: the CPU, the only way until 2026-11-19, does it again."""
+    try:
+        return run(device), device
+    except Exception as e:
+        if device == "cpu":
+            raise
+        print("separation on %s failed (%s), again on the CPU" % (device, str(e)[:200]), file=sys.stderr)
+        return run("cpu"), "cpu"
+
+
+def separate(input_path, out_dir, model_dir, device=None):
     (torch, yaml, apply_model, BagOfModels, convert_audio, save_audio,
      demucs_load_model) = _lazy_imports()
     import torchaudio
+    from roformer_separate import pick_device
 
     os.makedirs(out_dir, exist_ok=True)
     model = load_model(model_dir, yaml, BagOfModels, demucs_load_model)
@@ -168,8 +184,13 @@ def separate(input_path, out_dir, model_dir, device="cpu"):
 
     ref = wav.mean(0)
     mean, std = ref.mean(), ref.std() + 1e-8
-    with torch.no_grad():
-        out = apply_model(model, ((wav - mean) / std)[None], device=device, progress=False)
+    def run(dev):
+        with torch.no_grad():
+            return apply_model(model, ((wav - mean) / std)[None], device=dev, progress=False)
+    # The graphics chip when there is one, as the RoFormer always has: a 70 s
+    # video took 6 s on an M4 Pro's against 21 s on its CPU, the stems the
+    # same to 121 dB (measured 2026-11-19).
+    out, device = on_device(run, pick_device(torch, device))
     out = out * std + mean
     sources = dict(zip(model.sources, out[0]))
 
@@ -185,7 +206,7 @@ def separate(input_path, out_dir, model_dir, device="cpu"):
     save_audio(background_48k, background_path, samplerate=TARGET_SR, clip="rescale")
 
     os.remove(extracted)
-    return {"vocals": vocals_path, "background": background_path}
+    return {"vocals": vocals_path, "background": background_path, "device": device}
 
 
 def main():
@@ -197,9 +218,9 @@ def main():
         with open(a.input, encoding="utf-8") as f:
             payload = json.load(f)
         model_dir = payload.get("model_dir") or os.environ.get("SEP_MODEL_DIR", DEFAULT_MODEL_DIR)
-        device = payload.get("device") or os.environ.get("SEP_DEVICE", "cpu")
+        device = payload.get("device") or os.environ.get("SEP_DEVICE")
         paths = separate(payload["input"], payload["out_dir"], model_dir, device=device)
-        result = {"ok": True, "vocals": paths["vocals"], "background": paths["background"]}
+        result = dict(paths, ok=True)
     except Exception as e:
         result = {"ok": False, "error": str(e)[:500]}
         with open(a.output, "w", encoding="utf-8") as f:

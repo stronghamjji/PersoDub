@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { getFreePort } from "./freePort.js";
 import { resolveAnalyticsMode, shouldReport, buildPayload, dubFacts, report, ACCESS_REFUSED } from "./analytics.js";
+import { ansiCodePage } from "./windowsText.js";
 
 // A server that records what it was posted. Real HTTP, no mocks -- the point of
 // these tests is that a request actually leaves (or actually does not).
@@ -73,6 +74,21 @@ test("every dub is reported, however many land on one day", () => {
 
 // ---- buildPayload: nothing but the agreed fields may leave ----
 
+// The day's launch says what the computer is (owner, 2026-11-23): eight facts, each only in its own shape.
+test("a launch carries the computer's specs, and no other count does", () => {
+  const base = { os: "windows", version: "1.2.0", device: "a".repeat(32), edition: "opensource" };
+  const specs = { cpu: "Intel(R) Core(TM) i9-13900K", cores: 32, ram_gb: 64, disk_gb: 380, arch: "x64", platform: "win-gpu",
+                  gpu_name: "NVIDIA GeForce RTX 3080", gpu_vram_gb: 10 };
+  const sent = buildPayload({ ...base, event: "app_launch", specs });
+  for (const [field, value] of Object.entries(specs)) assert.equal(sent[field], value, field);
+  // What could not be read, or is not in its shape, is left out rather than sent empty or as it came.
+  const bad = buildPayload({ ...base, event: "app_launch",
+                             specs: { cpu: "", cores: NaN, ram_gb: null, disk_gb: -1, arch: "/Users/someone", platform: "linux", gpu_name: "x".repeat(101), gpu_vram_gb: 1.5, home: "/Users/someone" } });
+  assert.deepEqual(Object.keys(bad).sort(), ["device", "edition", "event", "os", "version"]);
+  assert.equal("cpu" in buildPayload({ ...base, event: "dub_success", specs }), false, "not on a dub");
+  assert.equal("cpu" in buildPayload({ ...base, event: "app_launch", edition: "other", specs }), false, "this build only");
+});
+
 test("a count names the build it came from, and nothing else in that field", () => {
   const base = { event: "app_launch", os: "mac", version: "1.0.1", device: "a".repeat(32) };
   assert.equal(buildPayload({ ...base, edition: "opensource" }).edition, "opensource");
@@ -132,14 +148,8 @@ test("every other cause reads the same during an install", () => {
 // payload step only copies the app's own files, so anything it cannot read
 // there is the folder being blocked.
 test("a refusal in the computer's own language, or any payload-step failure, is a permission problem", () => {
-  const said = "EIO, Acesso negado. '\\\\?\\C:\\Users\\x\\AppData\\Local\\PersoDubbing\\app'";
+  const said = "EIO, Acesso negado. '\\\\?\\C:\\Users\\x\\AppData\\Local\\PersoDub\\app'";
   assert.equal(classifyError(said), "permission");
-  // Every language Windows can show itself in, as Windows capitalises it.
-  for (const words of ACCESS_REFUSED) {
-    const shown = words.charAt(0).toUpperCase() + words.slice(1) + ".";
-    assert.equal(classifyError(`EIO, ${shown} '\\\\?\\C:\\k\\app'`), "permission", shown);
-    assert.equal(classifyError(`EIO, ${shown}`, { install: true, step: "models" }), "permission", shown);
-  }
   // Accents the computer dropped on the way do not hide the word.
   for (const words of ["Acces refuse", "Pristup bol odmietnuty", "Erisim engellendi", "Juurdepaas on keelatud"]) {
     assert.equal(classifyError(`EIO, ${words}.`, { install: true, step: "models" }), "permission", words);
@@ -155,6 +165,22 @@ test("a refusal in the computer's own language, or any payload-step failure, is 
   assert.equal(classifyError("ENOSPC", { install: true, step: "payload" }), "disk-full");
   assert.equal(classifyError("ENOENT: no such file or directory, mkdir 'C:\\k\\models\\campplus'", { install: true, step: "payload" }), "unknown");
 });
+
+// A Windows writes its messages in its own code page, and classifyError reads
+// them back in it (windowsText.js): on a Korean Windows (949) the Estonian
+// "ää" is two bytes of one Korean character, which a Korean Windows would
+// never have written. So the words are checked where no code page is in the
+// way: off Windows, or on a Western-European (1252) one.
+const codePage = ansiCodePage();
+test("every language Windows can refuse access in, as Windows capitalises it, is a permission problem",
+  { skip: codePage && codePage !== 1252 ? `a Windows in code page ${codePage}: Latin accents read as its own characters` : false },
+  () => {
+    for (const words of ACCESS_REFUSED) {
+      const shown = words.charAt(0).toUpperCase() + words.slice(1) + ".";
+      assert.equal(classifyError(`EIO, ${shown} '\\\\?\\C:\\k\\app'`), "permission", shown);
+      assert.equal(classifyError(`EIO, ${shown}`, { install: true, step: "models" }), "permission", shown);
+    }
+  });
 
 test("step-failed is on the published list and travels as itself", () => {
   const p = buildPayload({
@@ -707,6 +733,21 @@ test("dubFacts reads a job's record and gives its length in seconds", () => {
   assert.equal(dubFacts({ stt_engine: "perso" }).seconds, undefined);
 });
 
+test("dubFacts sends the credits as a whole number, because the count worker takes only whole numbers", () => {
+  assert.equal(dubFacts({ perso_credits: 2.4 }).credits, 2);
+  assert.equal(dubFacts({ perso_credits: 16.8 }).credits, 17);
+  assert.equal(dubFacts({ perso_credits: 0.4 }).credits, 0);
+  assert.equal(dubFacts({ perso_credits: 12 }).credits, 12);
+  // No record of a cost stays absent, exactly as before.
+  assert.equal(dubFacts({ perso_credits: null }).credits, undefined);
+  assert.equal(dubFacts({}).credits, undefined);
+  assert.equal(dubFacts({ perso_credits: -1 }).credits, undefined);
+  // A job that cost 2.4 still reaches the count, as 2.
+  const p = buildPayload({ event: "dub_success", os: "mac", version: "1.2.0", device: "a".repeat(32),
+                           ...dubFacts({ stt_engine: "perso", perso_credits: 2.4 }) });
+  assert.equal(p.credits, 2);
+});
+
 test("a video under thirty seconds keeps its length instead of rounding to nothing", () => {
   // The whole reason this is seconds. Rounded to minutes anything under thirty
   // seconds reported 0, and two thirds of everything 0.6.2 and 0.6.3 sent reads 0.
@@ -784,4 +825,64 @@ test("a failed burn carries an error code off the list; a finished one carries n
   assert.equal(buildPayload({ ...base, event: "burn_failure", errorCode: "/a/path" }).error_code, "unknown");
   const ok = buildPayload({ ...base, event: "burn_success", languages: { source: "en", target: "ko" } });
   assert.deepEqual(Object.keys(ok).sort(), ["device", "event", "os", "version"]);
+});
+
+// ---- which Claude started a job ----
+
+test("a dub's or an erase's count says which Claude started it, as one of three words and only then", () => {
+  const base = { os: "mac", version: "1.2.1", device: "a".repeat(32) };
+  for (const event of ["dub_success", "dub_failure", "erase_success", "erase_failure"]) {
+    assert.equal(buildPayload({ ...base, event, client: "claude_code" }).client, "claude_code", event);
+    assert.equal("client" in buildPayload({ ...base, event, client: "x" }), false, event);
+    assert.equal(buildPayload({ ...base, event, client: "claude_desktop_code" }).client, "claude_desktop_code", event);
+    assert.equal("client" in buildPayload({ ...base, event, client: "claude_desktop_codex" }), false, event);
+    assert.equal("client" in buildPayload({ ...base, event }), false, event);
+  }
+  assert.equal("client" in buildPayload({ ...base, event: "app_launch", client: "claude_code" }), false);
+  assert.equal(dubFacts({ client: "claude_desktop" }).client, "claude_desktop");
+  assert.equal(dubFacts({ client: "claude_desktop_code" }).client, "claude_desktop_code");
+  assert.equal("client" in dubFacts({ client: "claude_desktop_codex" }), false);
+  assert.equal("client" in dubFacts({ dub_mode: "local" }), false);
+  assert.equal("client" in dubFacts({ client: "x" }), false);
+});
+
+// Four that were counted under the wrong word (owner, 2026-12-08).
+test("Perso's own wait running out is perso-failed, a 429 is perso-busy, and Chromium's network and certificate errors have their words", () => {
+  assert.equal(classifyError("RuntimeError: Perso dubbing timed out after 3600s (last said: Processing)"), "perso-failed");
+  assert.equal(classifyError("Separation timed out after 900s"), "timeout", "this computer's own stages are still timeout");
+  assert.equal(classifyError("HTTPStatusError: Perso upload Client error '429 Too Many Requests' for url 'https://api.perso.ai/x'"), "perso-busy");
+  assert.equal(classifyError("HTTPStatusError: Perso upload Client error '400 Bad Request' for url 'https://api.perso.ai/x'"), "perso-bad-request");
+  assert.equal(classifyError("Error: net::ERR_INTERNET_DISCONNECTED"), "network");
+  assert.equal(classifyError("Error: net::ERR_NAME_NOT_RESOLVED"), "network");
+  assert.equal(classifyError("Error: net::ERR_CERT_AUTHORITY_INVALID"), "certificate");
+});
+
+// The sentences real reports carried as "unknown".
+test("classifyError: the app's own sentences that used to be unknown", () => {
+  const said = [
+    ["Error: RuntimeError: This video has no speech.", "no-speech"],
+    ["Error: RuntimeError: ChatGPT is not signed in. Sign in with ChatGPT in Settings, then Resume. Or continue with another translator.", "chatgpt-signed-out"],
+    ["ChatGPT usage limit reached for now. Wait for it to reset, then Resume.", "chatgpt-limit"],
+    ["RuntimeError: ChatGPT did not answer within 300s", "chatgpt-busy"],
+    ["Error: RuntimeError: The voice engine stopped responding. Quit and reopen PersoDub, then Resume.", "engine-crash"],
+    ["Error: RuntimeError: the voice engine did not come back after a restart", "engine-crash"],
+    ["Perso STT failed. Check Settings, or switch to Whisper (free, offline). (Reason: Perso does not let a free-plan workspace download the result (HTTP 500, VT5003…)", "perso-plan"],
+    ["Perso dubbing failed. Check Settings, or use this computer for dubbing.", "perso-failed"],
+    ["RuntimeError: The voice engine is not running. Quit and reopen PersoDub.", "engine-crash"],
+    // The job's last lines, as the engine's own line sits among them (a lost line is the engine's, not the network).
+    ["Making 2 of 3 lines (Qwen3, sohee, ko)\nvoice engine connection lost (RemoteProtocolError)", "engine-crash"],
+    ["RuntimeError: Whisper heard no speech in this video.", "no-speech"],
+    ["RuntimeError: Perso heard no speech in this video.", "no-speech"],
+    // The same cut line is the network's on either system, whichever host it was (Mac: "Connection refused").
+    ["httpx.RemoteProtocolError: Server disconnected without sending a response.", "network"],
+    ["ConnectError: [WinError 10061] No connection could be made because the target machine actively refused it", "network"],
+    ["ConnectError: [Errno 61] Connection refused", "network"],
+    // The engine's own lines win when they sit beside a general one in the job's last lines.
+    ["RemoteProtocolError: Server disconnected\nvoice engine connection lost (RemoteProtocolError)", "engine-crash"],
+    ["[WinError 10061] actively refused it\nRuntimeError: The voice engine stopped responding. Quit and reopen PersoDub.", "engine-crash"],
+  ];
+  for (const [message, word] of said) assert.equal(classifyError(message), word, message);
+  assert.equal(classifyError("Object has been destroyed", { install: true }), "window-closed");
+  assert.equal(classifyError("ffmpeg could not cut this video: it took too long."), "timeout");
+  for (const [, word] of said) assert.ok(ERROR_CODES.has(word), word);
 });

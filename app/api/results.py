@@ -15,6 +15,7 @@ app/api/_shared.py. All but the last are imported as MODULES and read at call
 time -- the tests fake them by setting attributes on the module object, which
 every importer sees because there is only ever one module object.
 """
+import contextlib
 import json
 import logging
 import math
@@ -80,8 +81,9 @@ def _subtitle_video(video_path: str, engine: str) -> str:
 def subtitles_estimate(video_path: str, engine: str = "perso"):
     """What extracting this video's subtitles would cost, before spending it.
 
-    Perso: about 1 credit per 5 seconds of video -- measured 2026-08-31,
-    2 credits for a 10s clip. Local Whisper is free, so its estimate is 0.
+    Perso: 0.05 credits per second -- Perso's price table (perso.ai/pricing),
+    read 2026-11-10 -- quoted up to a tenth, never under what is taken.
+    Local Whisper is free, so its estimate is 0.
     The balance is best-effort: a workspace that will not answer must not
     block the question.
     """
@@ -93,18 +95,21 @@ def subtitles_estimate(video_path: str, engine: str = "perso"):
                             detail=t("That file does not look like a video."))
     if engine == "local":
         return {"seconds": seconds, "credits_estimate": 0, "credits_balance": None}
-    balance = None
+    balance = tier = None
     try:
         ws = perso_client.PersoClient().describe_workspace()
         balance = ws.get("credits") if ws else None
+        tier = ws.get("tier") if ws else None
     except Exception as e:
         # An estimate without a balance still answers the question that was
         # asked; the type is all a bug report needs, and a Perso error's text
         # can carry the request (and so the key).
         logger.debug("No Perso credit balance for this estimate (%s)", type(e).__name__)
+    # The plan prices a Perso dubbing nobody chose a model for
+    # (app/mcp_server.py _dub_question, app/languages.py model_for).
     return {"seconds": seconds,
-            "credits_estimate": math.ceil(seconds / 5.0),
-            "credits_balance": balance}
+            "credits_estimate": math.ceil(round(seconds * 0.5, 6)) / 10,
+            "credits_balance": balance, "tier": tier}
 
 
 @router.post("/api/subtitles/extract")
@@ -116,13 +121,19 @@ def subtitles_extract(body: SubtitleExtractRequest):
     is called the user has already said yes.
     """
     path = _subtitle_video(body.video_path, body.engine)
+    # A paid call that left no line anywhere, done or failed (2026-12-08). No name of the video: its engine only.
+    logger.info("SUBTITLES extract START engine=%s", body.engine)
+    ws = pc = None
     try:
         if body.engine == "local":
             cues = transcribe_local(path)
             if not cues:
                 raise RuntimeError(t("Whisper heard no speech in this video."))
         else:
-            cues = perso_to_cues(perso_client.PersoClient().transcribe(path))
+            pc = perso_client.PersoClient()
+            ws = perso_client.begin_credit_watch(pc)
+            cues = perso_to_cues(pc.transcribe(path))
+            perso_client.note_credits(ws, pc, logger.info, "Perso subtitles")
             if not cues:
                 raise RuntimeError(t("Perso heard no speech in this video."))
     except (PersoCreditExhaustedError, PersoInvalidKeyError, PersoUnavailableError) as e:
@@ -135,11 +146,15 @@ def subtitles_extract(body: SubtitleExtractRequest):
                 else t("Perso's server is temporarily unavailable. Try again in a few minutes."))
         raise HTTPException(status_code=409, detail=said)
     except Exception as e:
+        logger.warning("SUBTITLES extract FAILED engine=%s (%s)", body.engine, type(e).__name__)
         raise HTTPException(status_code=503,
                             detail=t("Could not transcribe this video ({reason}).", reason=str(e)[:120]))
+    finally:
+        perso_client.end_credit_watch(ws, pc, logger.info)   # a call that failed says what it spent too
     out = free_path(os.path.splitext(path)[0], ".srt")
     with open(out, "w", encoding="utf-8") as f:
         f.write(build_srt(cues))
+    logger.info("SUBTITLES extract DONE engine=%s lines=%d", body.engine, len(cues))
     return {"srt_path": out, "lines": len(cues)}
 
 
@@ -273,7 +288,12 @@ def subtitles_burn(body: SubtitleBurnRequest):
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
            "-i", path, "-vf", vf,
            *media.x264_args("20", ["-c:a", "copy"]), out]
-    run = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        run = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    finally:
+        # It is written beside the user's own video: only the result stays there (F42, 2026-11-29).
+        with contextlib.suppress(OSError):
+            os.remove(ass)
     if run.returncode != 0:
         raise HTTPException(status_code=503,
                             detail=media._failure(t("ffmpeg could not subtitle this video"), run.stderr,
@@ -285,10 +305,22 @@ def _target_code(job: dict) -> str:
     return job.get("language_code") or "out"
 
 
+def _sound_stem(job: dict) -> str:
+    """"dub_<code>", or "voice_<code>" for a voice made from text: no dubbing is in it. The header's name is the
+    one a download is saved under, whatever the link asked for (Windows, 2026-12-11)."""
+    return ("voice_" if kind_of(job) == JobKind.VOICE else "dub_") + _target_code(job)
+
+
 def _file_stem(job: dict) -> str:
-    """The downloads' name before the look: "dub_<code>" for a dubbing, plain
+    """The downloads' name before the look: "dub_<code>" for a dubbing ("voice_<code>" for a voice), plain
     "video" for a video with the user's own subtitles (kind "captions")."""
-    return "video" if kind_of(job) == JobKind.CAPTIONS else "dub_" + _target_code(job)
+    return "video" if kind_of(job) == JobKind.CAPTIONS else _sound_stem(job)
+
+
+# The file at these two addresses changes (a line made again, a voice put on another video) and the browser,
+# told nothing, kept the one before by its own guess: the work screen played the old video after Change the video
+# (Windows and Mac, 2026-12-12). Asked again each time, an unchanged file is still answered 304.
+_ASK_AGAIN = {"Cache-Control": "no-cache"}
 
 
 def _is_audio(job: dict) -> bool:
@@ -327,12 +359,12 @@ def dub_result(jid: str, ratio: Optional[str] = None):
         with ratio_errors_as_http():
             if ratio_lib.wanted(ratio):
                 raise _only_with_a_video()
-        return FileResponse(out, media_type=media.AUDIO_MIME["wav"],
-                            filename=f"dub_{_target_code(j)}.wav")
+        return FileResponse(out, media_type=media.AUDIO_MIME["wav"], headers=_ASK_AGAIN,
+                            filename=_sound_stem(j) + ".wav")
     with ratio_errors_as_http():
         out = ratio_lib.padded_copy(out, os.path.dirname(out), ratio)
-    return FileResponse(out, media_type="video/mp4",
-                        filename=f"dub_{_target_code(j)}.mp4")
+    return FileResponse(out, media_type="video/mp4", headers=_ASK_AGAIN,
+                        filename=_sound_stem(j) + ".mp4")
 
 
 @router.get("/api/dub/result/{jid}/audio")
@@ -361,7 +393,7 @@ def dub_result_audio(jid: str, format: str = "mp3", download: int = 0):
             media.run_new_file(media.audio_command(out, built, fmt), 0, t("Could not save the audio"))
         except RuntimeError as e:
             raise HTTPException(status_code=503, detail=str(e))
-    filename = "dub_%s.%s" % (_target_code(j), fmt)
+    filename = "%s.%s" % (_sound_stem(j), fmt)
     headers = ({"Content-Disposition": 'attachment; filename="%s"' % filename}
                if download else None)
     return FileResponse(built, media_type=media.AUDIO_MIME[fmt], headers=headers)
@@ -450,8 +482,9 @@ def dub_result_original(jid: str, download: int = 0):
         # WAV may refuse to play it, so the file is asked what it is.
         fmt = media.audio_format(original)
         if fmt:
-            return FileResponse(original, media_type=media.AUDIO_MIME[fmt], filename="org." + fmt)
-    return FileResponse(original, media_type="video/mp4", filename="org.mp4")
+            return FileResponse(original, media_type=media.AUDIO_MIME[fmt], filename="org." + fmt,
+                                headers=_ASK_AGAIN)
+    return FileResponse(original, media_type="video/mp4", filename="org.mp4", headers=_ASK_AGAIN)
 
 
 @router.get("/api/dub/result/{jid}/srt")

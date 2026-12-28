@@ -17,7 +17,7 @@ import { translatorLabel } from "../../../ui/src/dubApi.mjs";
 export const area = "dub2";
 
 // What the area changes in the page's storage, put back at its end.
-const KEYS = ["persodub.layout.timelineOpen", "persodub.layout.timelineHeight", "persodub.layout.videoWidth",
+const KEYS = ["persodub.layout.timelineOpen", "persodub.layout.timelineHeight", "persodub.layout.videoWidth2",
               "persodub.exportTicks", "persodub.exportAudio"];
 const FFPROBE = process.env.PERSODUB_FFPROBE || "ffprobe";
 const EDIT = "여기가 파리에서 제일 멋진 풍경이라고요.";
@@ -96,7 +96,7 @@ async function onDub(app, s) {
     && document.querySelectorAll("#scriptBox .sc-row:not(.head)").length > 0, s.jobId);
   if (here) return;
   await tidy(app);
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
   await app.click(`#projectsGrid .proj-card[data-job="${s.jobId}"]`, 20000);
   await app.waitFor("the finished dub and its table", 20000, (jid) => document.body.dataset.screen === "done"
@@ -112,7 +112,7 @@ async function tidy(app) {
   if (await app.inPage(() => !document.querySelector("#ratioMenu").hidden || !document.querySelector("#previewMenu").hidden)) await app.key("Escape");
   if (await app.inPage(shown, "#topbarRename")) await app.key("Escape");
   const tab = await app.inPage(() => document.querySelector("#leftTabs [aria-selected=true]")?.dataset.tab || "");
-  if (tab && tab !== "dubbing" && (await app.inPage(pressable, '#leftTabs [data-tab="dubbing"]'))) await app.click('#leftTabs [data-tab="dubbing"]');
+  if (tab && tab !== "dubbing" && (await app.inPage(pressable, '#leftTabs .left-tab.on:not([data-tab="dubbing"])'))) await app.click('#leftTabs .left-tab.on:not([data-tab="dubbing"])');
 }
 
 // A press on a button the table may still be laying out (the notice above it
@@ -158,6 +158,13 @@ async function download(app, ms) {
         where: document.querySelector("#exportWhere").textContent.trim() });
 }
 
+// Translate again and All at once sit behind the script's ⋮ menu
+// (static/index.html #scriptActs, a <details>): opened first, then the item pressed.
+async function scriptMenu(app, sel) {
+  if (!(await app.inPage(() => document.querySelector("#scriptActs").open))) await app.click("#scriptMore");
+  await app.click(sel);
+}
+
 export const steps = [
   { name: "open a finished local dub", looks: ["#projectsGrid", "#scriptBox"], stopsArea: true,
     async run(app, ctx) {
@@ -165,7 +172,7 @@ export const steps = [
       for (const k of KEYS) s.saved[k] = await app.js(`localStorage.getItem(${JSON.stringify(k)})`);
       const dialog = await app.js(`document.querySelector(".modal-overlay.open")?.id || ""`);
       if (dialog) throw new Error(`#${dialog} is open; the area starts with no dialog in the way`);
-      if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+      if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
       // Projects as Home groups them, newest first, as 30-dub.mjs picks: one language, 3 lines.
       const { jobs } = await app.api("/api/dub/jobs");
@@ -195,25 +202,26 @@ export const steps = [
         + `newest of ${done.length} one-language local e2e- dubs`;
     } },
 
-  { name: "D14 what made it", looks: ["#dubbingPaneHead", "#scriptJobNote"],
+  { name: "D14 what made it", looks: ["#scriptBox", "#scriptJobNote"],
     async run(app, ctx) {
       const s = ctx.state.dub2;
       await onDub(app, s);
       const job = await app.api(`/api/dub/jobs/${s.jobId}`);
-      const got = await app.waitFor("the translator beside Script and the engine line under it", 10000, () => {
-        const by = document.querySelector("#scriptModel").textContent.trim();
+      // The translator is a chip in the table's head, after the translation's language (2026-11-25).
+      const got = await app.waitFor("the translator's chip in the table's head and the engine line under it", 10000, () => {
+        const by = (document.querySelector("#scriptBox .sc-row.head .sc-h-model")?.textContent || "").trim();
         const note = document.querySelector("#scriptJobNote");
         return by && !note.hidden && note.textContent.trim() ? { by, note: note.textContent.trim() } : null;
       });
-      if (!got.by.toLowerCase().includes(String(job.translator).toLowerCase())) throw new Error(`#scriptModel says "${got.by}", the job's translator is ${job.translator}`);
+      if (!got.by.toLowerCase().includes(String(job.translator).toLowerCase())) throw new Error(`the head's chip says "${got.by}", the job's translator is ${job.translator}`);
       // The model as the page names it (ui/src/dubApi.mjs): its id in brackets
       // ("ChatGPT (gpt-5.6-luna)"), or a name that says it ("Hunyuan 1.8B" for hy-mt2:1.8b).
-      const want = `${app.tr("Translation")} ${translatorLabel(job)}`;
-      if (got.by !== want) throw new Error(`#scriptModel says "${got.by}", not "${want}" for ${job.translator} ${job.translator_model || "(no model)"}`);
+      const want = translatorLabel(job);
+      if (got.by !== want) throw new Error(`the head's chip says "${got.by}", not "${want}" for ${job.translator} ${job.translator_model || "(no model)"}`);
       const [langs, ...engines] = got.note.split(" · ");
       if (!langs.includes("→")) throw new Error(`the engine line starts "${langs}", not the two languages`);
       if (engines.length < 3) throw new Error(`the engine line names ${engines.length} engines: "${got.note}"`);
-      return `#scriptModel "${got.by}" (job translator ${job.translator}, ${job.translator_model || "no model"}); `
+      return `the head's chip "${got.by}" (job translator ${job.translator}, ${job.translator_model || "no model"}); `
         + `engine line "${got.note}": languages + ${engines.length} parts`;
     } },
 
@@ -260,7 +268,7 @@ export const steps = [
       if (!unfit) {
         if (!rests) throw new Error("every line fits and nothing is ticked, yet the button can be pressed");
         const title = await app.inPage(() => document.querySelector("#retranslateBtn").title);
-        const want = app.tr("No line's length is off (marked red). Select the lines you want translated again.");
+        const want = app.tr("No line runs over its time. Select the lines you want translated again.");
         if (!title.endsWith(want)) throw new Error(`the resting button's title is "${title}"`);
         return `every line fits, nothing ticked: the button rests, title ends "${want}"`;
       }
@@ -272,14 +280,14 @@ export const steps = [
       const allLines = unfit === 1 ? [rx(app.tr("Translating 1 line {with}…")), rx(app.tr("Translating 1 line…"))]
         : [rx(app.tr("Translating {n} lines {with}…")), rx(app.tr("Translating {n} lines…"))];
       const t0 = Date.now();
-      await app.click("#retranslateBtn");
+      await scriptMenu(app, "#retranslateBtn");
       let presses = 1;
       let said = await app.waitFor("Translate again to start or ask", 10000, (w) => {
         const text = document.querySelector("#scriptSaving").textContent.trim();
         return w.includes(text) ? `ask:${text}` : document.querySelector("#retranslateBtn").disabled && text ? `going:${text}` : "";
       }, asks);
       if (said.startsWith("ask:")) {
-        await app.click("#retranslateBtn");
+        await scriptMenu(app, "#retranslateBtn");
         presses = 2;
         said = await app.waitFor("Translate again to start", 10000, () => {
           const text = document.querySelector("#scriptSaving").textContent.trim();
@@ -297,8 +305,8 @@ export const steps = [
       const after = await script(app, s.jobId);
       const changed = after.filter((l, i) => l.text !== before[i].text).map((l) => l.line);
       const n = changed.length;
-      const want = !n ? app.tr("Same words. Nothing changed.") : n === 1 ? app.tr("1 line translated again. Press Remake voices to hear it.")
-        : app.tr("{n} lines translated again. Press Remake voices to hear them.", { n });
+      const want = !n ? app.tr("Same words. Nothing changed.") : n === 1 ? app.tr("1 line translated again. Press Apply changes to hear it.")
+        : app.tr("{n} lines translated again. Press Apply changes to hear them.", { n });
       if (end !== "(cleared)" && end !== want) throw new Error(`the page says "${end}", the server changed ${n} line(s)`);
       // Back to the words it had: Revert on each line that changed (or the old words typed, for a line that was hand-edited).
       for (const ln of changed) {
@@ -323,7 +331,7 @@ export const steps = [
       const s = ctx.state.dub2;
       await onDub(app, s);
       const l = (await script(app, s.jobId))[1];
-      const blk = `#timeline .tl-lane-dub .tl-blk[data-start="${l.start}"]`;
+      const blk = `#timeline .tl-lane-spk .tl-blk[data-start="${l.start}"]`;   // one lane per speaker (ui/src/timeline.mjs)
       await app.inPage(() => {
         const v = document.querySelector("#doneVideo");
         window.__e2eSeek = null;
@@ -351,7 +359,7 @@ export const steps = [
       await app.click("#tlZoomFit");
       const fit = await app.waitFor("the whole video in view", 5000, (d) => {
         const track = document.querySelector("#timelineTrack");
-        const clip = document.querySelector("#timelineTrack .tl-lane-video .tl-vclip");
+        const clip = document.querySelector("#timelineTrack .tl-lane-wave .tl-wave");   // a finished dub's top lane is its sound (ui/src/timeline.mjs)
         const pps = (() => {
           const spans = [...document.querySelectorAll("#timelineTrack .tl-ruler span")];
           if (spans.length < 2) return 0;
@@ -439,7 +447,7 @@ export const steps = [
         const now = document.querySelector("#videoPane").offsetWidth;
         return Math.abs(now - w) <= 2 ? now : null;
       }, m.w);
-      await putBack(app, "persodub.layout.videoWidth", s.saved["persodub.layout.videoWidth"]);
+      await putBack(app, "persodub.layout.videoWidth2", s.saved["persodub.layout.videoWidth2"]);
       return `handle ${dx > 0 ? "+" : ""}${dx} px: video pane ${m.w} → ${w1} px (${w1 - m.w > 0 ? "+" : ""}${w1 - m.w}), back ${w2} px; storage put back`;
     } },
 
@@ -448,7 +456,7 @@ export const steps = [
       const s = ctx.state.dub2;
       await onDub(app, s);
       const job = await app.api(`/api/dub/jobs/${s.jobId}`);
-      const dir = join(homedir(), "Downloads", job.day, job.project);
+      const dir = (process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS, job.day, job.project) : join(homedir(), "Downloads", job.day, job.project));
       const t0 = Date.now();
       try {
         await app.click("#ratioBtn");
@@ -570,7 +578,7 @@ export const steps = [
       await rename(RENAMED);
       await until(`the API title ${RENAMED}`, 10000, async () => (await app.api(`/api/dub/jobs/${s.jobId}`)).title === RENAMED);
       const bar = await app.waitFor("the top bar's new name", 5000, (w) => document.querySelector("#topbarTitle").textContent.trim() === w && w, RENAMED);
-      await app.click("#homeBtn");
+      await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
       const card = await app.waitFor("the card's new name", 10000, (sel, w) => {
         const n = document.querySelector(sel);
@@ -631,9 +639,10 @@ export const steps = [
     async run(app, ctx) {
       const s = ctx.state.dub2;
       await onDub(app, s);
+      // The two that are shown (owner, 2026-11-25): the row is the top bar's buttons.
       const row = await app.inPage(() => [...document.querySelectorAll("#leftTabs .left-tab")]
-        .map((b) => b.dataset.tab || b.id).filter(Boolean));
-      const want = ["homeBtn", "dubbing", "erase", "captions", "save", "newProjectBtn"];
+        .filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.tab || b.id));
+      const want = ["erase", "captions"];
       if (JSON.stringify(row) !== JSON.stringify(want)) throw new Error(`the tab row is ${row.join(", ")}`);
       const words = await app.inPage(() => ["captions", "save"].map((t) => document.querySelector(`#leftTabs [data-tab="${t}"]`).textContent.trim()));
       if (words[0] !== app.tr("Burn in subtitles") || words[1] !== app.tr("Save video")) throw new Error(`the two read ${words.join(", ")}`);
@@ -654,7 +663,7 @@ export const steps = [
       });
       const erasing = await app.inPage(() => !document.querySelector("#eraseCancelBtn").hidden);
       await app.shot("dub2-erase-tab");
-      await app.click('#leftTabs [data-tab="dubbing"]');
+      await app.click('#leftTabs .left-tab.on:not([data-tab="dubbing"])');
       await app.waitFor("the dub again", 20000, (jid) => document.body.dataset.screen === "done" && document.body.dataset.jobId === jid
         && document.querySelectorAll("#scriptBox .sc-row:not(.head)").length, s.jobId);
       if (!/\/api\/downloads\/[^/]+\/video/.test(got.src)) throw new Error(`#eraseVideo plays ${got.src}, not this project's video held again`);
@@ -668,7 +677,7 @@ export const steps = [
       const s = ctx.state.dub2;
       const notes = [];
       await tidy(app).catch(() => {});
-      if (!(await app.inPage(onHome)) && (await app.inPage(pressable, "#homeBtn"))) await app.click("#homeBtn");
+      if (!(await app.inPage(onHome)) && (await app.inPage(pressable, "#topbarBackHome"))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
       if (!s || !s.jobId) return "no dub was opened";
       await sleep(1500);   // past the page's last debounced save
@@ -682,7 +691,7 @@ export const steps = [
         if (s.other) {
           await app.click(`#projectsGrid .proj-card[data-job="${s.other}"]`, 20000);
           await app.waitFor("the other dub", 20000, (jid) => document.body.dataset.screen === "done" && document.body.dataset.jobId === jid, s.other);
-          await app.click("#homeBtn");
+          await app.click("#topbarBackHome");
           await app.waitFor("the Home screen", 10000, onHome);
         }
         notes.push(`subtitle style put back (${JSON.stringify(s.style.cues)} cues, pos ${s.style.pos})`);

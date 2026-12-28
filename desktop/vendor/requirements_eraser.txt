@@ -14,6 +14,9 @@
 # only from Paddle's own China-hosted index, which no user install can rely on.
 # Deliberately absent, both verified on Windows 2026-09-09: onnxruntime-directml
 # (the OCR step dies on it) and onnxruntime-gpu.
+# Every version, of these and of what they bring along, is in this file
+# beside this one.
+-c constraints_eraser.txt
 filesplit==3.0.2
 opencv-python==4.11.0.86
 opencv-contrib-python==4.10.0.84
@@ -36,3 +39,15 @@ matplotlib
 requests
 darkdetect
 je-showinfilemanager==1.1.6a4
+# What torch brings along. torch is installed ahead of this list (installSpec.js),
+# so pip reads a versions file only for what the list reaches: named here, these
+# come at the version in the file too. Without them a fresh Mac install took
+# MarkupSafe 3.0.4 where the file says 3.0.3 (2026-11-30).
+filelock
+typing-extensions
+sympy
+mpmath
+networkx
+jinja2
+MarkupSafe
+fsspec

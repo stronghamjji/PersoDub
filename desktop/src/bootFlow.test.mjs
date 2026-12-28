@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -14,7 +14,7 @@ for (const name of ["HOME", "USERPROFILE", "LOCALAPPDATA"]) process.env[name] = 
 process.env.PERSODUB_KIT_DIR = join(base, "kit");
 delete process.env.PERSODUB_FAKE;   // the fake engines skip the install entirely
 delete process.env.PERSODUB_LANG;   // the screens' words below are the English ones
-const { createBoot, installStopText, startStopText } = await import("./bootFlow.js");
+const { createBoot, installStopText, startStopText, splitInstall } = await import("./bootFlow.js");
 
 test("the install screen is handed the version, as every other screen is", async () => {
   // A first install: a bundled payload and an empty kit folder.
@@ -24,6 +24,7 @@ test("the install screen is handed the version, as every other screen is", async
   const loads = [];
   const stop = new Error("stop before the install copies or downloads anything");
   const win = {
+    show: () => {},
     loadFile: async (path, { query }) => {
       loads.push({ path, query });
       if (path.endsWith("installing.html")) throw stop;
@@ -42,6 +43,73 @@ test("the install screen is handed the version, as every other screen is", async
   assert.ok(Number(installing.query.bytes) > 0);
 });
 
+// An update (a kit with its kit.env) shows its steps and what they add up
+// to, called a download only when some of it is one.
+test("an update shows the install screen with the version and the figures", async (t) => {
+  const appDir = join(base, "app-update");
+  mkdirSync(join(appDir, "resources", "payload", "app-repo"), { recursive: true });
+  writeFileSync(join(appDir, "resources", "payload", "KIT_VERSION"), "9.9.9+test");
+  const kit = join(base, "kit-update");
+  mkdirSync(kit, { recursive: true });
+  writeFileSync(join(kit, "kit.env"), "PERSODUB_KIT_DIR=" + kit + "\n");
+  const kitBefore = process.env.PERSODUB_KIT_DIR;
+  process.env.PERSODUB_KIT_DIR = kit;
+  t.after(() => { process.env.PERSODUB_KIT_DIR = kitBefore; });
+  const loads = [];
+  const stop = new Error("stop before the install copies or downloads anything");
+  const win = {
+    show: () => {},
+    loadFile: async (path, { query }) => {
+      loads.push({ path, query });
+      if (path.endsWith("installing.html")) throw stop;
+    },
+  };
+  const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData") };
+  const boot = createBoot({
+    app, ctx: {}, appDir, shellLog: () => {}, countUsage: () => {}, sendReport: () => {},
+    flushReports: async () => {}, startUpdater: () => {},
+  });
+  await assert.rejects(boot(win), (err) => err === stop);
+  const installing = loads.find((l) => l.path.endsWith("installing.html"));
+  assert.ok(installing, `boot showed ${loads.map((l) => l.path).join(", ")}`);
+  assert.equal(installing.query.v, "1.2.3");
+  assert.equal(installing.query.mode, "update");
+  assert.ok(Number(installing.query.bytes) > 0);
+  assert.ok(Number(installing.query.download) > 0, "with no runtime bundle, the base steps download");
+});
+
+// A payload that carries the runtime for this platform (installSpec.js
+// bundledRuntime): the base steps copy, and the screen is told none of the
+// figure is a download.
+test("a first install off a full runtime bundle downloads nothing", async () => {
+  const appDir = join(base, "app-bundled");
+  const payload = join(appDir, "resources", "payload");
+  mkdirSync(join(payload, "app-repo"), { recursive: true });
+  writeFileSync(join(payload, "KIT_VERSION"), "9.9.9+test");
+  const runtime = join(payload, "runtime", `${process.platform}-${process.arch}`);
+  mkdirSync(join(runtime, "wheels"), { recursive: true });
+  writeFileSync(join(runtime, "python.tar.gz"), "tgz");
+  writeFileSync(join(runtime, "ffmpeg.tar.gz"), "tgz");
+  const loads = [];
+  const stop = new Error("stop before the install copies anything");
+  const win = {
+    show: () => {},
+    loadFile: async (path, { query }) => {
+      loads.push({ path, query });
+      if (path.endsWith("installing.html")) throw stop;
+    },
+  };
+  const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData") };
+  const boot = createBoot({
+    app, ctx: {}, appDir, shellLog: () => {}, countUsage: () => {}, sendReport: () => {},
+    flushReports: async () => {}, startUpdater: () => {},
+  });
+  await assert.rejects(boot(win), (err) => err === stop);
+  const installing = loads.find((l) => l.path.endsWith("installing.html"));
+  assert.ok(installing, `boot showed ${loads.map((l) => l.path).join(", ")}`);
+  assert.equal(installing.query.download, "0");
+});
+
 // Every file the install downloads gets its DOWNLOAD lines in shell.log: the
 // steps are handed shellLog through the install context, which the pack IPC
 // builds a pack's steps from as well.
@@ -50,7 +118,7 @@ test("the install context hands the steps shell.log for their downloads", async 
   mkdirSync(join(appDir, "resources", "payload", "app-repo"), { recursive: true });
   writeFileSync(join(appDir, "resources", "payload", "KIT_VERSION"), "9.9.9+test");
   const stop = new Error("stop before the install copies or downloads anything");
-  const win = { loadFile: async (path) => { if (path.endsWith("installing.html")) throw stop; } };
+  const win = { show: () => {}, loadFile: async (path) => { if (path.endsWith("installing.html")) throw stop; } };
   const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData") };
   const ctx = {};
   const shellLog = () => {};
@@ -76,7 +144,7 @@ test("an install that stops names its step on the error screen, and shell.log te
   process.env.PERSODUB_KIT_DIR = join(base, "kit-stops");
   t.after(() => { process.env.PERSODUB_KIT_DIR = kitBefore; });
   const loads = [];
-  const win = { loadFile: async (path, { query }) => { loads.push({ path, query }); }, webContents: { send: () => {} } };
+  const win = { show: () => {}, loadFile: async (path, { query }) => { loads.push({ path, query }); }, webContents: { send: () => {} } };
   const lines = [];
   const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData") };
   const boot = createBoot({
@@ -96,7 +164,7 @@ test("an install that stops names its step on the error screen, and shell.log te
   assert.equal(error.query.logDir, join(base, "userData", "logs"));
 
   const start = lines.find((l) => l.startsWith("INFO INSTALL START"));
-  assert.match(start, /^INFO INSTALL START \(install\): \d+ steps, \d+\.\d GB to download$/);
+  assert.match(start, /^INFO INSTALL START \(install\): \d+ steps, \d+\.\d GB, \d+\.\d GB of it to download$/);
   const n = Number(start.match(/: (\d+) steps/)[1]);
   const inputs = JSON.parse(lines.find((l) => l.startsWith("INFO Inputs: ")).slice("INFO Inputs: ".length));
   assert.deepEqual(inputs, {
@@ -125,7 +193,7 @@ test("an install that stops records its start, its end with the reason, and the 
   process.env.PERSODUB_KIT_DIR = join(base, "kit-steps");
   t.after(() => { process.env.PERSODUB_KIT_DIR = kitBefore; });
   const steps = [];
-  const win = { loadFile: async () => {}, webContents: { send: () => {} } };
+  const win = { show: () => {}, loadFile: async () => {}, webContents: { send: () => {} } };
   const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData") };
   const boot = createBoot({
     app, ctx: {}, appDir, shellLog: () => {}, countUsage: () => {}, sendReport: () => {},
@@ -154,7 +222,7 @@ test("the report queue is flushed before the install and again once a stopped in
   process.env.PERSODUB_KIT_DIR = kit;
   t.after(() => { process.env.PERSODUB_KIT_DIR = kitBefore; });
   const seen = [];
-  const win = { loadFile: async (path) => { seen.push(basename(path)); }, webContents: { send: () => {} } };
+  const win = { show: () => {}, loadFile: async (path) => { seen.push(basename(path)); }, webContents: { send: () => {} } };
   const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData") };
   const boot = createBoot({
     app, ctx: {}, appDir, shellLog: () => {}, countUsage: () => {},
@@ -165,6 +233,99 @@ test("the report queue is flushed before the install and again once a stopped in
   });
   await boot(win);
   assert.deepEqual(seen, [`flush ${kit}`, "installing.html", "report install payload", "error.html", `flush ${kit}`]);
+});
+
+// A launch with the kit ready, up to the engines' line in shell.log. The fake
+// engines (fake/) start in a second or so.
+async function bootToPage(t) {
+  process.env.PERSODUB_FAKE = "1";
+  // The fake engines still announce themselves in the kit (runtime.json).
+  const kitBefore = process.env.PERSODUB_KIT_DIR;
+  process.env.PERSODUB_KIT_DIR = mkdtempSync(join(base, "kit-go-"));
+  const ctx = {};
+  t.after(() => {
+    process.env.PERSODUB_KIT_DIR = kitBefore;
+    delete process.env.PERSODUB_FAKE;
+    ctx.engines?.stopAll();
+    clearInterval(ctx.memoryTimer);
+  });
+  const seen = [];
+  const counted = [];
+  const reported = [];
+  let enginesUp;
+  const engines = new Promise((resolve) => { enginesUp = resolve; });
+  const win = {
+    show: () => { seen.push("shown"); },
+    loadFile: async (path) => {
+      seen.push(basename(path));
+      // Engines that did not start end the wait too, so the test fails rather than hangs.
+      if (path.endsWith("error.html")) enginesUp();
+    },
+    loadURL: async (url) => { seen.push(`page ${new URL(url).hostname}`); },
+    webContents: { send: () => {}, navigationHistory: { clear: () => {} } },
+  };
+  const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData-go") };
+  const boot = createBoot({
+    // The shell's own folder: the fake engines are run from its fake/.
+    app, ctx, appDir: join(import.meta.dirname, ".."),
+    countUsage: (name, kitDir, code) => counted.push(code ? `${name} ${code}` : name),
+    sendReport: (r) => reported.push(`${r.kind} ${r.code}`),
+    flushReports: async () => {}, startUpdater: () => {},
+    shellLog: (line) => { if (/^ENGINES (ALL )?READY/.test(line)) { seen.push("engines up"); enginesUp(); } },
+  });
+  const booted = boot(win);
+  await engines;
+  return { seen, booted, counted, reported, ctx };
+}
+
+// A launch opens on the app's own page, never on a screen to sit through
+// (owner, 2026-11-26/27): the window stays hidden until the page is in it.
+test("a launch with the kit ready opens the page with no screen between, and the window is shown with it", async (t) => {
+  const { seen, booted } = await bootToPage(t);
+  await booted;
+  assert.deepEqual(seen, ["engines up", "page 127.0.0.1", "shown"]);
+});
+
+// Engines that do not come up (the backend ends before it answers) go to the
+// error screen, never to the page.
+test("engines that fail to start show the error screen", async (t) => {
+  process.env.PERSODUB_FAKE = "1";
+  const kitBefore = process.env.PERSODUB_KIT_DIR;
+  process.env.PERSODUB_KIT_DIR = mkdtempSync(join(base, "kit-fail-"));
+  const appDir = join(base, "app-engines-fail");
+  mkdirSync(join(appDir, "fake"), { recursive: true });
+  copyFileSync(join(import.meta.dirname, "..", "fake", "fake_sidecar.mjs"), join(appDir, "fake", "fake_sidecar.mjs"));
+  writeFileSync(join(appDir, "fake", "fake_backend.mjs"), "process.exit(1);\n");
+  t.after(() => { process.env.PERSODUB_KIT_DIR = kitBefore; delete process.env.PERSODUB_FAKE; });
+  const loads = [];
+  const win = {
+    show: () => {},
+    loadFile: async (path) => { loads.push(basename(path)); },
+    loadURL: async () => { loads.push("page"); },
+    webContents: { send: () => {}, navigationHistory: { clear: () => {} } },
+  };
+  const app = { getVersion: () => "1.2.3", getPath: () => join(base, "userData-fail") };
+  const boot = createBoot({
+    app, ctx: {}, appDir, shellLog: () => {}, countUsage: () => {}, sendReport: () => {},
+    flushReports: async () => {}, startUpdater: () => {},
+  });
+  await boot(win);
+  assert.deepEqual(loads, ["error.html"]);
+});
+
+// The launch is counted the moment the backend is up, and a pack that did not
+// start is counted and reported once its start ends behind the page
+// (2026-11-24). The fake engine's sidecar is told to die.
+test("the launch is counted when the engines are up, and a failed pack once its start ends", async (t) => {
+  process.env.PERSODUB_FAKE_SIDECAR_DIE = "1";
+  t.after(() => { delete process.env.PERSODUB_FAKE_SIDECAR_DIE; });
+  const { booted, counted, reported, ctx } = await bootToPage(t);
+  await booted;
+  // The pack's failure comes once its start ends behind the page.
+  for (let i = 0; i < 100 && counted.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(counted, ["app_launch", "install_failure engine-start"]);
+  assert.deepEqual(reported, ["install engine-start"]);
+  assert.equal(ctx.bootedKitDir, process.env.PERSODUB_KIT_DIR);
 });
 
 // An install that stopped says its cause in a sentence and what to press --
@@ -180,6 +341,9 @@ test("an install that stopped is told by its cause, and the unknown by what to p
   assert.match(installStopText("EPERM: operation not permitted, rename")[0], /^A security program or another program is blocking PersoDub's folder\./);
   // The payload step's refusal in the computer's own language reads the same, by its step.
   assert.match(installStopText("EIO, something nobody knows", "payload")[0], /^A security program or another program is blocking PersoDub's folder\./);
+  // The app's venv held open names Claude first: its tool server holds it (Windows, 2026-12-08).
+  assert.match(installStopText("EPERM, Permission denied: 'C:\\kit\\app_venv'", "venv-app")[0], /^Claude or another program is using PersoDub's folder\. Quit Claude completely/);
+  assert.match(installStopText("EPERM, Permission denied: 'C:\\kit\\engines_venv'", "venv-engines")[0], /^A security program or another program is blocking/);
   assert.match(installStopText("EIO, something nobody knows", "models")[0], /^Press Try again to go on from where it stopped\./);
   assert.match(installStopText("download failed 503: https://example.test/x")[0], /^The internet connection dropped\./);
   // A dropped connection the report has no word for is still the internet.
@@ -198,4 +362,24 @@ test("a start that failed is told by how it ended", () => {
   assert.match(startStopText("The process stopped before it answered: http://127.0.0.1:5/health"),
     /^It stopped while starting\./);
   assert.match(startStopText("ENOENT: no such file or directory, open 'kit.env'"), /^It stopped while starting\./);
+});
+
+// An update never holds the window for the packs (owner, 2026-11-30): their
+// steps run behind the open page, and only a base step that may download
+// keeps the Updating screen. A first install runs whole before the page.
+test("an update runs the packs' steps behind the page, a first install runs every step in front", () => {
+  const steps = [
+    { id: "payload", bytes: 5, bundled: true }, { id: "venv-app", bytes: 30, bundled: true },
+    { id: "venv-engines", bytes: 3000, pack: "engine" }, { id: "cleanup", bytes: 0 },
+    { id: "venv-eraser", bytes: 900, pack: "subtitle-eraser" }, { id: "kit-env", bytes: 0 },
+  ];
+  const ids = (list) => list.map((s) => s.id);
+  const update = splitInstall(steps, false);
+  assert.deepEqual(ids(update.front), ["payload", "venv-app", "kit-env"]);
+  assert.deepEqual(ids(update.behind), ["venv-engines", "cleanup", "venv-eraser"]);
+  assert.equal(update.quiet, true);
+  // No copy of Python in the app: that step downloads, and the screen says so.
+  assert.equal(splitInstall([{ id: "python", bytes: 50 }, ...steps], false).quiet, false);
+  const first = splitInstall(steps, true);
+  assert.deepEqual([first.front.length, first.behind.length, first.quiet], [6, 0, false]);
 });

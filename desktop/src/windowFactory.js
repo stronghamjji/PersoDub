@@ -3,12 +3,33 @@ import { zoomResetter } from "./zoomReset.js";
 import { useLanguage } from "./i18n.js";
 import { PRODUCT } from "./edition.js";
 import { blockedKey } from "./shortcuts.js";
+import { frameColors } from "./theme.js";
 
 // Outbound links (the credit popup's Recharge button, Settings' "get a key") belong in
 // the user's own browser. Only http(s) is handed to the OS, so a page can never make
 // us open file:// or a custom scheme.
 export function openExternally(shell, url) {
   if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+}
+
+// The sun/moon switch (main.js shell:set-theme): the frame now, and on
+// Windows the title bar's three buttons drawn over the page's bar.
+export function paintFrame(win, theme, platform = process.platform) {
+  if (!win || win.isDestroyed()) return;
+  const c = frameColors(theme);
+  win.setBackgroundColor(c.background);
+  if (platform === "win32") win.setTitleBarOverlay({ color: c.background, symbolColor: c.symbol });
+}
+
+// Windows' buttons, the height of the bar the page shows: Home's 36 or a
+// work screen's 68 (static/css/app.css; the page says which through
+// shell:set-bar-height). Anything but 68 is 36. The Mac's three lights stay
+// where trafficLightPosition put them, in a row of their own at the top: the
+// page stands its tall bar under them (owner, 2026-11-26).
+export function placeWindowButtons(win, barHeight, platform = process.platform) {
+  if (!win || win.isDestroyed()) return;
+  const height = barHeight === 68 ? 68 : 36;
+  if (platform === "win32") win.setTitleBarOverlay({ height });
 }
 
 /**
@@ -33,10 +54,13 @@ export function createWindow({ app, BrowserWindow, screen, shell, ctx, appDir, r
     try { app.dock.setIcon(join(appDir, "build", "icon.png")); } catch { /* cosmetic */ }
   }
   const win = new BrowserWindow({
+    // Hidden until there is something to use: the page, or a screen that
+    // needs the person (src/bootFlow.js showScreen). Never a waiting screen.
+    show: false,
     icon: join(appDir, "build", "icon.png"),
-    // What the frame is painted with before the first page arrives. The app is
-    // dark (0.5.5), and Electron's default white flashed on every launch.
-    backgroundColor: "#0e131b",
+    // What the frame is painted with before the first page arrives: the
+    // theme the page last picked (src/theme.js), so nothing flashes.
+    backgroundColor: frameColors(ctx.theme).background,
     // Windows and Linux hang Electron's stock File/Edit/View menu bar inside the
     // window, in English whatever the app's language. Hidden; Alt shows it. The
     // Mac menu bar is the system's and stays.
@@ -48,7 +72,7 @@ export function createWindow({ app, BrowserWindow, screen, shell, ctx, appDir, r
     // height; the page marks its bar as what the window is moved by (the
     // data-platform below).
     ...(platform === "win32"
-      ? { titleBarStyle: "hidden", titleBarOverlay: { color: "#0e131b", symbolColor: "#eaf0fd", height: 36 } }
+      ? { titleBarStyle: "hidden", titleBarOverlay: { color: frameColors(ctx.theme).background, symbolColor: frameColors(ctx.theme).symbol, height: 36 } }
       : {}),
     // The Mac's system bar goes too, so both systems show one 36px bar
     // (2026-10-21): the three lights sit in the page's bar, which starts
@@ -66,6 +90,10 @@ export function createWindow({ app, BrowserWindow, screen, shell, ctx, appDir, r
       preload: join(appDir, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      // The page's clocks keep time behind other windows: the watch that says
+      // a job ended (ui/src/app.mjs, every 3 s) ran once a minute in a covered
+      // window, and the notification came 12 to 51 s late (measured 2026-12-01).
+      backgroundThrottling: false,
       // The repository ("owner/repo") the app points at, for the
       // page's GitHub links; preload.cjs reads it back as persodubShell.repo.
       // And the computer's language ("ko" or "en", src/i18n.js), which the
@@ -80,7 +108,10 @@ export function createWindow({ app, BrowserWindow, screen, shell, ctx, appDir, r
       additionalArguments: [`--persodub-repo=${repo}`, `--persodub-locale=${locale}`, `--persodub-platform=${platform}`,
         `--persodub-name=${name}`, ...(inquiry ? ["--persodub-inquiry=1"] : [])],
     },
+    // The window keeps the app's name whatever page is in it (the event below).
+    title: name,
   });
+  win.on("page-title-updated", (e) => e.preventDefault());
   // Every page load -- the app page arriving after boot, or a reload mid
   // download -- gets the update's current state again; announcements sent to
   // the loading screen would otherwise be the last the app page never hears.
@@ -129,6 +160,8 @@ export function createWindow({ app, BrowserWindow, screen, shell, ctx, appDir, r
   // lands, so the one on screen is all there is.
   win.webContents.on("did-navigate", () => {
     if (!win.isDestroyed()) win.webContents.navigationHistory.clear();
+    // The boot screens have the short bar and say nothing.
+    placeWindowButtons(win, 36, platform);
   });
   return win;
 }

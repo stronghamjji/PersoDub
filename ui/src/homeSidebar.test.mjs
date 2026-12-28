@@ -1,13 +1,15 @@
 // Run with: node --test ui/src/homeSidebar.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { homeAgentHidden, initHomeSidebar, openHomeAgent, pointAtLink, whatsNewTitle } from "./homeSidebar.mjs";
+import { homeAgentHidden, initHomeSidebar, openHomeAgent, whatsNewTitle } from "./homeSidebar.mjs";
 
 function makeEl(id) {
   const classes = new Set();
   return {
-    id, value: "", textContent: "", dataset: {}, listeners: {}, focused: false, events: [],
-    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+    id, value: "", textContent: "", dataset: {}, listeners: {}, focused: false, events: [], attrs: new Map(),
+    setAttribute(k, v) { this.attrs.set(k, String(v)); },
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c),
+                 toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) },
     addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
     fire(ev, arg) { for (const fn of this.listeners[ev] || []) fn(arg); },
     click() { this.fire("click"); },
@@ -29,7 +31,7 @@ function makeBody(screen, classes = []) {
   };
 }
 
-function harness({ screen = "home", classes = [], version = "0.7.1", onFeedback } = {}) {
+function harness({ screen = "home", classes = [], version = "0.7.1", onFeedback, language = "en" } = {}) {
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
   const body = makeBody(screen, classes);
@@ -43,14 +45,16 @@ function harness({ screen = "home", classes = [], version = "0.7.1", onFeedback 
     $, body, repoUrl: "https://example.test/owner/PersoDub",
     persoUrl: () => "https://perso.test/workspace/vt?utm_content=home",
     openUrl: (u) => log.urls.push(u),
-    onDubbing: () => log.calls.push("dub"),
-    onErase: () => log.calls.push("erase"),
-    onCaptions: () => log.calls.push("captions"),
-    onSaveVideo: () => log.calls.push("save"),
+    showHomePage: (name) => log.calls.push(name),
+    onTour: () => log.calls.push("tour"),
+    onTheme: (name) => log.calls.push(`theme:${name}`),
+    theme: "light",
     onSettings: (...args) => log.calls.push(`settings(${args.length})`),
     onHelp: () => log.calls.push("help"),
     loadWhatsNew: async () => ({ version }),
     onFeedback,
+    language: () => language,
+    onLanguage: (code) => log.calls.push(`lang:${code}`),
   });
   return { $, body, log };
 }
@@ -85,47 +89,63 @@ test("Send feedback opens the inquiry form when the build has an address", (t) =
   assert.deepEqual(h.log.urls, [], "not the issues page");
 });
 
-test("the four tool items and the four tool cards open the same four ways in", (t) => {
+// Which item is lit is the page's to say (ui/src/homePages.mjs show).
+test("the four tool items show their page on Home", (t) => {
   const h = harness();
   t.after(h.log.restore);
-  for (const id of ["homeNavDub", "homeNavErase", "homeNavCaptions", "homeNavSave",
-                    "homeDubCard", "homeEraseCard", "homeCaptionsCard", "homeSaveCard"]) {
+  h.$("homeNavErase").fire("click", {});
+  assert.deepEqual(h.log.calls, ["erase"]);
+  for (const id of ["homeNavDub", "homeNavCaptions", "homeNavSave"]) h.$(id).fire("click", {});
+  assert.deepEqual(h.log.calls, ["erase", "dub", "cap", "save"]);
+});
+
+// A second press closes it again, as the top bar's button does on a job
+// (owner, 2026-11-26: "press it and it opens, press again and it closes").
+test("a second press on Bangul in the sidebar or Ask Bangul in the header closes the agent", (t) => {
+  for (const id of ["homeNavAgent", "homeAgentBtn"]) {
+    const h = harness();
+    t.after(h.log.restore);
     h.$(id).fire("click", {});
+    h.$(id).fire("click", {});
+    assert.equal(h.body.classList.contains("agent-open"), false, id);
+    h.$(id).fire("click", {});
+    assert.equal(h.body.classList.contains("agent-open"), true, id);
   }
-  assert.deepEqual(h.log.calls, ["dub", "erase", "captions", "save", "dub", "erase", "captions", "save"]);
+});
+
+test("Bangul in the sidebar and Ask Bangul in the header both open the agent", (t) => {
+  for (const id of ["homeNavAgent", "homeAgentBtn"]) {
+    const h = harness();
+    t.after(h.log.restore);
+    h.$(id).fire("click", {});
+    assert.equal(h.body.classList.contains("home-agent"), true, id);
+    assert.equal(h.body.classList.contains("agent-open"), true, id);
+    assert.equal(h.$("assistantInput").focused, true, id);
+  }
+});
+
+test("Feature tour opens the tour", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.$("homeTour").fire("click", {});
+  assert.deepEqual(h.log.calls, ["tour"]);
+});
+
+test("the sun and moon pick light or dark and show which is on", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  assert.equal(h.$("themeLight").classList.contains("on"), true);
+  assert.equal(h.$("themeDark").classList.contains("on"), false);
+  h.$("themeDark").fire("click", {});
+  assert.deepEqual(h.log.calls, ["theme:dark"]);
+  assert.equal(h.$("themeLight").classList.contains("on"), false);
+  assert.equal(h.$("themeDark").classList.contains("on"), true);
+  h.$("themeLight").fire("click", {});
+  assert.deepEqual(h.log.calls, ["theme:dark", "theme:light"]);
+  assert.equal(h.$("themeLight").classList.contains("on"), true);
 });
 
 // A caret alone in the banner's field read as nothing happening (2026-10-21).
-test("Save video blinks the banner's link field twice, puts the caret in it and says what a link becomes", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const els = new Map();
-  const $ = (id) => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
-  // What the card said last time (a link that was not one) goes.
-  $("linkCard").hidden = true;
-  $("linkCard").classList.add("error");
-  pointAtLink($);
-  assert.equal($("linkInput").focused, true);
-  assert.deepEqual($("uploadZone").scrolled, { block: "center" }, "the whole banner is brought into view");
-  assert.equal($("linkInput").scrolled, undefined, "not the field alone");
-  assert.equal($("homeBannerLink").classList.contains("ask"), true);
-  assert.equal($("linkCard").hidden, false);
-  assert.equal($("linkCard").classList.contains("error"), false);
-  assert.equal($("linkCard").innerHTML,
-    '<p class="lc-msg">Paste a link and the video is fetched to this computer. Then Download saves it.</p>');
-  // The mark is off once the two blinks are over...
-  t.mock.timers.tick(999);
-  assert.equal($("homeBannerLink").classList.contains("ask"), true);
-  t.mock.timers.tick(1);
-  assert.equal($("homeBannerLink").classList.contains("ask"), false);
-  // ...and a second press in the middle blinks a full second from then.
-  pointAtLink($);
-  t.mock.timers.tick(600);
-  pointAtLink($);
-  t.mock.timers.tick(600);
-  assert.equal($("homeBannerLink").classList.contains("ask"), true);
-  t.mock.timers.tick(400);
-  assert.equal($("homeBannerLink").classList.contains("ask"), false);
-});
 
 // Projects left the Management group (2026-10-21); Settings is its one item.
 test("Settings opens the dialog with no section named, and Projects is not wired", (t) => {
@@ -164,8 +184,8 @@ test("the What's new card keeps an update's ready title", async (t) => {
   globalThis.window = { dispatchEvent() {} };
   t.after(() => { globalThis.window = realWindow; });
   const none = () => {};
-  initHomeSidebar({ $, body: makeBody("home"), repoUrl: "", persoUrl: () => "", openUrl: none, onDubbing: none,
-    onErase: none, onSaveVideo: none, onSettings: none, onHelp: none, loadWhatsNew: async () => ({ version: "0.8.5" }) });
+  initHomeSidebar({ $, body: makeBody("home"), repoUrl: "", persoUrl: () => "", openUrl: none, showHomePage: none,
+    onTour: none, onTheme: none, onSettings: none, onHelp: none, loadWhatsNew: async () => ({ version: "0.8.5" }) });
   await new Promise((r) => setImmediate(r));
   assert.equal($("homeWhatsNewTitle").textContent, "Update 0.8.6 is ready");
 });
@@ -178,7 +198,7 @@ test("a build with no version number says just What's new", () => {
 test("a chip opens the agent with its sentence in the box, not sent", (t) => {
   const h = harness();
   t.after(h.log.restore);
-  h.$("homeAgentCard").fire("click", clickOn({ dataset: { prompt: "Fix lines that run long" } }));
+  h.$("homeAgentChips").fire("click", clickOn({ dataset: { prompt: "Fix lines that run long" } }));
   assert.equal(h.body.classList.contains("home-agent"), true);
   assert.equal(h.body.classList.contains("agent-open"), true);
   assert.equal(h.$("assistantInput").value, "Fix lines that run long");
@@ -187,11 +207,11 @@ test("a chip opens the agent with its sentence in the box, not sent", (t) => {
   assert.equal(homeAgentHidden(h.body), false);
 });
 
-test("the card's button opens the agent as it is, and never closes an open one", (t) => {
+test("a press beside the chips opens the agent as it is, and never closes an open one", (t) => {
   const h = harness({ classes: ["agent-open"] });
   t.after(h.log.restore);
   h.$("assistantInput").value = "half a question";
-  h.$("homeAgentCard").fire("click", clickOn(null));
+  h.$("homeAgentChips").fire("click", clickOn(null));
   assert.equal(h.body.classList.contains("agent-open"), true);
   assert.equal(h.$("assistantInput").value, "half a question");
   assert.deepEqual(h.$("assistantInput").events, []);
@@ -206,4 +226,51 @@ test("openHomeAgent works from the top bar's pane button too", () => {
   openHomeAgent($, body);
   assert.equal(presses, 1);
   assert.equal(homeAgentHidden(body), false);
+});
+
+// Home heads the menu as on Perso's web (owner, 2026-11-26): Home's first page.
+test("Home at the top of the menu shows Home's own page", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.$("homeNavErase").fire("click", {});
+  h.$("homeNavHome").fire("click", {});
+  assert.deepEqual(h.log.calls, ["erase", "home"]);
+});
+
+// The menu stands beside a job too, folded to its icons until its button
+// opens it (owner, 2026-11-26: an app needs the fold; plan A, the icon rail).
+test("the menu's fold button opens and folds it, and says which", (t) => {
+  const h = harness({ screen: "done" });
+  t.after(h.log.restore);
+  h.$("sideFold").fire("click", {});
+  assert.equal(h.body.classList.contains("side-open"), true);
+  assert.equal(h.$("sideFold").attrs.get("aria-expanded"), "true");
+  h.$("sideFold").fire("click", {});
+  assert.equal(h.body.classList.contains("side-open"), false);
+  assert.equal(h.$("sideFold").attrs.get("aria-expanded"), "false");
+});
+
+// The header's language button, as Perso's workspace has it (owner, 2026-11-26: "가 웹처럼 똑같이"):
+// the code on the button, a menu of the languages in their own words, Korean first.
+test("the header's language button shows the language on now and its menu picks another", async (t) => {
+  const { LANGUAGES } = await import("./i18n.mjs");
+  const h = harness({ language: "ko" });
+  t.after(h.log.restore);
+  assert.equal(h.$("homeLangCode").textContent, "KO");
+  // Each row has an id, so its press is recorded with the language picked (ui/src/events.mjs).
+  const items = [...h.$("homeLangMenu").innerHTML.matchAll(/id="homeLang-([^"]+)" data-lang="\1">([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
+  assert.deepEqual(items, ["ko:한국어", "en:English", "pt:Português", "es:Español (España)", "es-MX:Español (México)"]);
+  assert.deepEqual(new Set(items.map((i) => i.split(":")[0])), new Set(LANGUAGES), "one row for every language the app has");
+  assert.equal(h.$("homeLangMenu").hidden, true);
+  h.$("homeLangBtn").fire("click", { stopPropagation() {} });
+  assert.equal(h.$("homeLangMenu").hidden, false);
+  assert.equal(h.$("homeLangBtn").attrs.get("aria-expanded"), "true");
+  const pick = (lang) => h.$("homeLangMenu").fire("click", { target: { closest: () => ({ dataset: { lang } }) } });
+  pick("ko");   // the one on now: nothing to do
+  assert.ok(!h.log.calls.some((c) => c.startsWith("lang:")));
+  assert.equal(h.$("homeLangMenu").hidden, true);
+  h.$("homeLangBtn").fire("click", { stopPropagation() {} });
+  pick("en");
+  assert.deepEqual(h.log.calls.filter((c) => c.startsWith("lang:")), ["lang:en"]);
+  assert.equal(h.$("homeLangMenu").hidden, true);
 });

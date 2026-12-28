@@ -25,6 +25,7 @@ import logging
 import os
 import re
 import threading
+import time
 import zipfile
 from typing import List, Optional
 from urllib.parse import quote
@@ -35,10 +36,20 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from app import dub_launch, engines_status, languages, netlog, perso_client, perso_edit, perso_materialize, state
+from app import (
+    dub_launch,
+    engines_status,
+    languages,
+    netlog,
+    perso_client,
+    perso_edit,
+    perso_materialize,
+    state,
+    voice_maker,
+)
 from app import setup as dub_setup
 from app.api._launch import check_space
-from app.api._shared import script_work_dir
+from app.api._shared import script_work_dir, work_dir_of
 from app.api.dub import require_translator
 from app.downloads import file_stem
 from app.dub_script import (
@@ -46,13 +57,15 @@ from app.dub_script import (
     EDITED_NAME,
     VOICE_TEXTS_NAME,
     edit_line,
+    keep_perso_script,
+    kept_perso_script,
     line_wav_path,
     load_lines,
     note_voice_text,
 )
 from app.engines.base import SynthesisTimeout, VoiceEngineDown
 from app.i18n import t
-from app.jobs import JobStatus
+from app.jobs import JobKind, JobStatus, kind_of
 from app.models import dub_in_progress
 from app.perso_client import (
     PersoCreditExhaustedError,
@@ -82,16 +95,40 @@ def dub_job_script(jid: str):
     job = state.job_store.get(jid)
     if job is None:
         raise HTTPException(status_code=404, detail=t("Unknown job: {jid}", jid=jid))
+    if kind_of(job) == JobKind.VOICE:
+        # A voice made from text, on its video (app/voice_maker.py): its lines where they stand on it.
+        # Read only here: a line is moved on the timeline, and its words are changed on Voice maker's page.
+        work = work_dir_of(job)
+        if not os.path.isfile(os.path.join(work, voice_maker.VIDEO_NAME)):
+            raise HTTPException(status_code=409, detail=t("No video is attached to this voice."))
+        return {"lines": voice_maker.script_lines(job, work, voice_maker.load(work)), "edited": False,
+                "readonly": True, "voice": True, "stamp": _voice_stamp(work), "clipped": None}
     if job.get("dub_mode") == "perso" and not _perso_is_materialized(job):
         # A Perso dub's script lives on Perso's side; read it back live.
         seq = job.get("perso_project_seq")
         if not seq:
             raise HTTPException(status_code=404, detail=t("No script was recorded for this project."))
+        work = os.path.dirname((job.get("result") or {}).get("out_path") or "")
+        saved = None
         try:
-            script = perso_client.PersoClient().get_project_script(int(seq))
-        except Exception:
-            raise HTTPException(status_code=503,
-                                detail=t("Could not reach Perso for this project's script. Try again in a moment."))
+            script = _client_of(job).get_project_script(int(seq))
+            if work:
+                keep_perso_script(work, script)
+        except Exception as e:
+            # The reason for the log: the page is told one sentence, and "why" was lost (owner's Mac, 2026-12-03).
+            logger.warning("job-%s: Perso script not read (%s: %s)", jid, type(e).__name__, str(e)[:200])
+            from app.settings_env import current_value
+            # A client that could not be made: no key, or a key with several workspaces and none picked.
+            if not isinstance(e, ValueError):
+                why = t("Could not reach Perso for this project's script. Try again in a moment.")
+            elif current_value("PERSO_API_KEY"):
+                why = t("Pick a Perso workspace in Settings to see this project's script.")
+            else:
+                why = t("Add your Perso API key in Settings first.")
+            script = kept_perso_script(work) if work else None
+            if script is None:
+                raise HTTPException(status_code=409 if isinstance(e, ValueError) else 503, detail=why)
+            saved = t("This is the script saved on this computer, and it cannot be edited now.") + " " + why
         lines = []
         for n, sent in enumerate(script.get("sentences") or [], start=1):
             start = (sent.get("offsetMs") or 0) / 1000.0
@@ -115,8 +152,13 @@ def dub_job_script(jid: str):
             })
         # Read-only until its parts are fetched (perso/materialize).
         return {"lines": lines, "edited": False, "readonly": True,
-                "perso_edit": perso_edit.state(job, os.path.dirname(
-                    (job.get("result") or {}).get("out_path") or ""))}
+                # A free-plan workspace cannot fetch the parts (Perso refuses
+                # the downloads): the bar says so instead of offering it.
+                **({"free_plan": True} if job.get("free_plan") else {}),
+                # The saved copy: the bar says so, and nothing of Perso's is offered.
+                **({"saved_copy": saved} if saved else {}),
+                "perso_edit": ({**perso_edit.state(job, work), "available": False, "reason": saved} if saved
+                               else perso_edit.state(job, work))}
     out = (job.get("result") or {}).get("out_path")
     if not out:
         raise HTTPException(status_code=409,
@@ -154,6 +196,11 @@ def _script_stamp(work_dir: str, out: str) -> str:
     return str(max((os.stat(p).st_mtime_ns for p in paths if os.path.exists(p)), default=0))
 
 
+def _voice_stamp(work: str) -> str:
+    """A voice's lines and its video with the voice on it: a line moved from Claude redraws the table too."""
+    return _script_stamp(work, os.path.join(work, voice_maker.LINES_NAME))
+
+
 @router.get("/api/dub/jobs/{jid}/script/stamp")
 def dub_job_script_stamp(jid: str):
     """Only the script's stamp (see dub_job_script): a look at four files, no
@@ -163,6 +210,8 @@ def dub_job_script_stamp(jid: str):
     job = state.job_store.get(jid)
     if job is None:
         raise HTTPException(status_code=404, detail=t("Unknown job: {jid}", jid=jid))
+    if kind_of(job) == JobKind.VOICE:
+        return {"stamp": _voice_stamp(work_dir_of(job))}
     out = (job.get("result") or {}).get("out_path")
     if not out or (job.get("dub_mode") == "perso" and not _perso_is_materialized(job)):
         return {"stamp": None}
@@ -283,11 +332,23 @@ def dub_job_script_edit(jid: str, line: int, body: ScriptLineRequest):
     """Rewrite one line. Same path the assistant takes -- edited.srt only."""
     job, work_dir = script_work_dir(jid)
     try:
-        return edit_line(work_dir, line, body.text, job.get("language_code") or "en")
+        edited = edit_line(work_dir, line, body.text, job.get("language_code") or "en")
+        # The job's file says a line was rewritten, never its words (Mac D, 2026-11-29).
+        state.job_store.append_log(jid, "SCRIPT EDIT line %d" % line, screen=False)
+        return edited
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=t("No script was recorded for this project."))
+
+
+@router.post("/api/dub/jobs/{jid}/script/{line}/noted")
+def dub_job_script_edit_noted(jid: str, line: int):
+    """An assistant's tool rewrote this line in the job's folder itself (app/mcp_server.py edit_script_line), so
+    the job's file says it as it does for a line rewritten on screen (checklist G46). The number only, never its words."""
+    script_work_dir(jid)   # 404 for a job that is not here
+    state.job_store.append_log(jid, "SCRIPT EDIT line %d" % line, screen=False)
+    return {"ok": True}
 
 
 @router.get("/api/dub/jobs/{jid}/script/{line}/audio")
@@ -376,6 +437,9 @@ def _remake_one_voice(work_dir: str, data: dict, line: int, text: str, language:
         # wait for ever (2026-09-30). The sentence is the one the engine's own
         # status uses (app/engines_status.py).
         if isinstance(e, (httpx.ConnectError, VoiceEngineDown)) and not dub_in_progress():
+            if engines_status.local_engine("voice")["state"] == "starting":
+                raise HTTPException(status_code=503, detail=t(
+                    "The voice engine is still starting. Try again in a minute."))
             raise HTTPException(status_code=503, detail=t(
                 "The voice engine is not running. Quit and reopen {app}."))
         # The engine did not answer in time or answered with an error: on a
@@ -405,10 +469,14 @@ def dub_job_line_voice(jid: str, line: int):
     # The rebuild writes the dub again; the same floor a new dub starts with.
     check_space(work_dir)
 
+    began = time.monotonic()
     with _remaking_voices(jid):
         _remake_one_voice(work_dir, data, line, lines[line - 1]["text"], _voice_language(job, data))
         rebuild_dub(work_dir, data, os.path.join(work_dir, "input.mp4"),
                     (job.get("result") or {}).get("out_path"))
+    # A remade voice was in no job file (Mac D, 2026-11-29).
+    state.job_store.append_log(jid, "VOICE REMADE line %d, video rebuilt (%.1fs)"
+                               % (line, time.monotonic() - began), screen=False)
     return {"line": line, "ok": True}
 
 
@@ -455,6 +523,7 @@ def _remake_voices(jid: str, pick) -> dict:
 
     language = _voice_language(job, data)
     out_path = (job.get("result") or {}).get("out_path")
+    began = time.monotonic()
     with _remaking_voices(jid):
         remade = []
         try:
@@ -473,6 +542,8 @@ def _remake_voices(jid: str, pick) -> dict:
         # Once, at the end: the rebuild is the slow half, and laying down five new
         # lines five times over would spend it five times for the same video.
         rebuild_dub(work_dir, data, os.path.join(work_dir, "input.mp4"), out_path)
+    state.job_store.append_log(jid, "VOICES REMADE %d of %d lines, video rebuilt (%.1fs)"
+                               % (len(remade), len(lines), time.monotonic() - began), screen=False)
     return {"remade": remade, "skipped": len(lines) - len(chosen)}
 
 
@@ -562,6 +633,13 @@ class PersoSpeakerRequest(BaseModel):
     line: int
 
 
+def _client_of(job):
+    """Perso's client in the job's own workspace: the project lives there, whichever workspace is picked now, or none
+    (a key with several and none picked could not read its own dubbing's script; owner's Mac, 2026-12-03)."""
+    space = job.get("perso_space_seq")
+    return perso_client.PersoClient(space_seq=space) if space else perso_client.PersoClient()
+
+
 def _perso_is_materialized(job) -> bool:
     """True once a Perso dub's parts were fetched for local editing -- from
     then on its script (and every edit tool) runs on the local files."""
@@ -581,12 +659,14 @@ def dub_job_perso_materialize(jid: str):
         raise HTTPException(status_code=409, detail=t("Only Perso dubbing can be fetched for editing."))
     if perso_edit.nightingale(job):
         raise HTTPException(status_code=409, detail=perso_edit.nightingale_fixed())
+    if job.get("free_plan"):
+        raise HTTPException(status_code=409, detail=t("A free plan cannot edit this dubbing, and it cannot be downloaded."))
     out = (job.get("result") or {}).get("out_path")
     if not out:
         raise HTTPException(status_code=409, detail=t("This project has no finished video yet."))
     try:
         summary = perso_materialize.materialize(
-            perso_client.PersoClient(), int(job["perso_project_seq"]), os.path.dirname(out),
+            _client_of(job), int(job["perso_project_seq"]), os.path.dirname(out),
             job.get("language") or "English",
             log=lambda msg: state.job_store.append_log(jid, msg))
     except (PersoCreditExhaustedError, PersoInvalidKeyError, PersoUnavailableError) as e:
@@ -611,7 +691,7 @@ def dub_job_perso_speaker(jid: str, body: PersoSpeakerRequest):
     if job.get("dub_mode") != "perso" or not job.get("perso_project_seq"):
         raise HTTPException(status_code=409, detail=t("Only Perso dubbing has server-side speakers."))
     seq = int(job["perso_project_seq"])
-    pc = perso_client.PersoClient()
+    pc = _client_of(job)
     try:
         sents = (pc.get_project_script(seq).get("sentences") or [])
         if not 1 <= body.line <= len(sents):
@@ -650,6 +730,14 @@ def _perso_says(e: Exception) -> tuple:
     """(status, sentence) for whatever went wrong between here and Perso."""
     if isinstance(e, perso_edit.Refused):
         return e.status, str(e)
+    # Which call, what Perso answered and its own words: the sentence below is the screen's, not the cause.
+    if isinstance(e, httpx.HTTPStatusError):
+        asked = "%s %s http=%s" % (e.request.method, re.sub(r"/spaces/\d+", "/spaces/*", e.request.url.path), e.response.status_code)   # the workspace's number is not logged
+    else:
+        asked = "code=%s" % (getattr(e, "code", None) or "-")
+    # Perso's own reason only from a project that failed on its side: any other exception's words may quote the script.
+    reason = " reason=%s" % short_reason(e)[:200] if isinstance(e, PersoProjectFailedError) else ""
+    logger.warning("PERSO EDIT FAILED %s %s%s", type(e).__name__, asked, reason)
     if isinstance(e, PersoCreditExhaustedError):
         return 402, t("Perso credits are used up. Recharge to continue.")
     if isinstance(e, PersoInvalidKeyError):
@@ -661,10 +749,15 @@ def _perso_says(e: Exception) -> tuple:
                       "Use All at once to remake every line.")
     if isinstance(e, PersoProjectFailedError):
         # Ours, with what to press, and on a line under it Perso's own words
-        # and code -- as a failed dub shows them (app/pipeline.py raise_notice).
-        said = t("Perso said: {said}", said=e.reason) if e.reason else t("Perso said: no reason given")
-        return 502, "%s\n%s" % (t("Perso could not finish this job. Press it again in a moment."),
-                                 "%s (%s)" % (said, e.code) if e.code else said)
+        # and code, with no label in front -- as a failed dub shows them
+        # (app/pipeline.py raise_notice). Perso's code alone when it gave no
+        # words, and no second line when it gave neither.
+        first = t("Perso could not finish this job. Press it again in a moment.")
+        if e.reason:
+            return 502, "%s\n%s" % (first, "%s (%s)" % (e.reason, e.code) if e.code else e.reason)
+        if e.code:
+            return 502, "%s\n%s" % (first, t("Error code {code}", code=e.code))
+        return 502, first
     if isinstance(e, (httpx.TimeoutException, TimeoutError)):
         return 504, t("Perso did not answer in time. The change may still have been "
                       "made: wait a minute, then press again.")
@@ -679,8 +772,6 @@ def _perso_says(e: Exception) -> tuple:
         return 503, t("Could not reach Perso. Check the connection, then try again.")
     if isinstance(e, FileNotFoundError):
         return 409, short_reason(e)
-    # The type name for the log only: on screen it is a program's word.
-    logger.warning("Editing through Perso failed (%s)", type(e).__name__)
     return 500, t("Perso could not make the change. Press it again in a moment.")
 
 
@@ -701,7 +792,7 @@ def _perso_home(jid: str, fetch: bool = True) -> tuple:
     if not out:
         raise HTTPException(status_code=409, detail=t("This project has no finished video yet."))
     try:
-        pc = perso_client.PersoClient()
+        pc = _client_of(job)
     except ValueError:
         raise HTTPException(status_code=409, detail=t("Add your Perso API key in Settings first."))
     if fetch and not _perso_is_materialized(job):
@@ -758,7 +849,7 @@ def _perso_line(jid: str, line: int, body: PersoConfirm, what) -> dict:
 @router.post("/api/dub/jobs/{jid}/perso/script/{line}/voice")
 def dub_job_perso_line_voice(jid: str, line: int, body: PersoConfirm):
     """Speak ONE line again in Perso's own voice, from the words the script
-    now has, and rebuild the dub around it. Spends Perso credits."""
+    now has, and rebuild the dub around it. Perso makes the voice, so it asks first."""
     return _perso_line(jid, line, body, lambda *a: perso_edit.revoice_line(
         *a, changed_only=body.changed_only))
 

@@ -503,7 +503,7 @@ def step_settings(ctx):
     """A setting written, read back, and put back: the interface language,
     turned from "auto" to the language the engine already speaks (or from a
     chosen language to "auto") for the moment it takes to read it. The keys
-    and the Share usage data switch are left alone: a key changed even briefly
+    and the Privacy switch (share_usage) are left alone: a key changed even briefly
     can fail somebody's dub, and the switch written back as on can turn the
     sending on where it was only ever off by the environment."""
     status, now = api("GET", "/api/settings")
@@ -601,28 +601,30 @@ def step_captions(ctx):
 SHELL_EDITION_LINE = "PERSODUB_EDITION opensource stronghamjji/PersoDub"
 
 
-def step_edition(ctx):
-    """Which edition the app answers as, the open-source one: GET /api/setup's
-    default Dubbing mode is "local" (app/setup.py _fallback), with --kit,
-    kit.env holds no PERSODUB_EDITION=production line, and with --logs, the
-    last PERSODUB_EDITION line of shell.log (desktop/main.js writes one a
-    launch) names the open-source build and its repository."""
+def step_default_mode(ctx):
+    """Where a dub runs when nothing is chosen: GET /api/setup's default
+    Dubbing mode is "local" (app/setup.py _fallback). With --kit, the
+    PERSODUB_EDITION lines of kit.env are reported: the app neither reads nor
+    writes one, and a kit an older version made may still hold its line. With
+    --logs, the last PERSODUB_EDITION line of shell.log (desktop/main.js
+    writes one a launch) names the open-source build and its repository."""
     status, setup = api("GET", "/api/setup")
     if status != 200:
         raise Fail(f"GET /api/setup: HTTP {status} {detail(setup)}")
     mode = (setup.get("defaults") or {}).get("dub_mode")
+    # defaults are kit.env's choice where one is saved (app/setup.py default_for):
+    # the fallback shows only on a kit with no DUB_MODE, which this run does not write.
+    if "dub_mode" in (setup.get("saved") or []):
+        raise Skip(f"a Dubbing mode is saved in kit.env ({mode}), so the fallback is not what GET /api/setup answers")
     if mode != "local":
-        raise Fail(f"the default Dubbing mode is {mode!r}, not 'local' (opensource edition)")
-    said = f"opensource: defaults.dub_mode {mode}, choices {setup['choices']['dub_mode']}"
+        raise Fail(f"the default Dubbing mode is {mode!r}, not 'local'")
+    said = f"defaults.dub_mode {mode}, choices {setup['choices']['dub_mode']}"
     if not ctx["args"].kit:
         said += "; kit.env not read (no --kit)"
     else:
         with open(os.path.join(ctx["args"].kit, "kit.env"), encoding="utf-8") as f:
             editions = [line.strip() for line in f if line.strip().startswith("PERSODUB_EDITION=")]
-        production = [line for line in editions if line.split("=", 1)[1].strip() == "production"]
-        if production:
-            raise Fail(f"kit.env has {len(production)} PERSODUB_EDITION=production line(s) for the opensource edition")
-        said += f"; kit.env: {len(production)} production lines, edition lines {editions or 'none'}"
+        said += f"; kit.env edition lines (an older version's): {editions or 'none'}"
     if not ctx["args"].logs:
         return said + "; shell.log not read (no --logs)"
     # A line is "<day> <time> - shell - INFO - <text>" (desktop/src/logLine.js).
@@ -813,7 +815,7 @@ STEPS =(("1. Engines and settings answer", step_answers),
          ("7. Settings round trip", step_settings),
          ("8. The dub's step timings", step_timings),
          ("9. Subtitles on their own", step_captions),
-         ("10. The edition", step_edition),
+         ("10. The default Dubbing mode", step_default_mode),
          ("11. A dub with its subtitle file", step_srt_dub),
          ("12. Remake the voices (redub)", step_redub),
          ("13. The six routes no screen calls", step_unused_routes),

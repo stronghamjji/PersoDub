@@ -53,6 +53,9 @@ export function initFeedbackSheet({ $, send, language, openUrl, record = recordS
   $("feedbackSend").addEventListener("click", async () => {
     sending = true;
     ready();
+    // The last try's warning goes as this one starts: a minute may pass before the answer.
+    status.classList.remove("feedback-failed");
+    status.textContent = t("Sending…");
     let answer = null;
     try {
       answer = await send({ type: type.value, subject: subject.value.trim(), details: details.value.trim(),
@@ -65,6 +68,7 @@ export function initFeedbackSheet({ $, send, language, openUrl, record = recordS
     // A step in the charts: its kind and whether it went now, never what it says.
     if (answer && (answer.id || answer.queued)) record("inquiry_sent", { kind: type.value, queued: !answer.id });
     else record("inquiry_failed", { reason: answer && answer.needReplyTo ? "need_reply_to" : "failed" });
+    status.classList.remove("feedback-failed");
     if (answer && (answer.id || answer.queued)) {
       status.textContent = answer.id
         ? t("Received. Reference {id}", { id: answer.id })
@@ -72,18 +76,25 @@ export function initFeedbackSheet({ $, send, language, openUrl, record = recordS
       type.selectedIndex = 0;
       subject.value = details.value = replyTo.value = "";
       consent.checked = false;
+      $("feedbackSend").textContent = t("Send");
       logsNote();
     } else if (answer && answer.needReplyTo) {
       // Nothing was sent: the form stays as it is, waiting for the address.
       status.textContent = t("Add an email so we can answer.");
       replyTo.focus();
     } else {
-      status.textContent = t("Could not send it. Try again in a moment.");
+      // Not sent and not kept: the form stays as it is, and Send sends it
+      // again (owner, 2026-11-10: a form that emptied itself looked sent).
+      status.textContent = `${t("Could not send it. Try again in a moment.")} ${t("What you wrote is still here.")}`;
+      status.classList.add("feedback-failed");
+      $("feedbackSend").textContent = t("Send again");
     }
     ready();
   });
   return function openFeedback() {
     status.textContent = "";
+    status.classList.remove("feedback-failed");
+    $("feedbackSend").textContent = t("Send");
     logsNote();
     ready();
     $("feedbackOverlay").classList.add("open");

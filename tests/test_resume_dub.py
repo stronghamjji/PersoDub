@@ -47,12 +47,29 @@ def test_resume_carries_on_the_same_job_in_the_same_folder(monkeypatch):
     after = client.get(f"/api/dub/jobs/{jid}").json()
     assert after["status"] == "done"
     assert after["work_dir"] == before["work_dir"]
+    # The record says it was carried on, for the usage records to tell its end from a first run's.
+    assert "resumed" not in before and after["resumed"] is True
     assert "resume" not in calls[0] and calls[1]["resume"] is True
     assert os.path.dirname(calls[1]["out_path"]) == os.path.dirname(calls[0]["out_path"])
 
 
 def test_resume_refuses_a_job_that_is_not_stopped_or_unknown():
     assert client.post("/api/dub/jobs/nope/resume").status_code == 404
+
+
+def test_a_refused_resume_leaves_a_job_refused_line_as_a_start_does(monkeypatch, caplog):
+    # A Resume refused for a dead voice engine left no line (Mac H, 2026-11-29).
+    import logging
+    monkeypatch.setattr(dub_api, "run_dub", lambda **kw: (_ for _ in ()).throw(RuntimeError("x")))
+    jid = client.post("/api/dub/start", files={"video": ("v.mp4", b"vid", "video/mp4")},
+                      data={"language": "Korean", "language_code": "ko"}).json()["job_id"]
+    _wait_not_running(jid)
+    monkeypatch.setattr(dub_api, "_require_local_models", lambda engines, translator: (_ for _ in ()).throw(
+        dub_api.HTTPException(422, "The voice engine is not running. Quit and reopen PersoDub.")))
+    with caplog.at_level(logging.WARNING, logger="persodub.api.dub"):
+        assert client.post(f"/api/dub/jobs/{jid}/resume").status_code == 422
+    assert ["JOB REFUSED (resume): The voice engine is not running. Quit and reopen PersoDub. | "
+            '{"job": "%s"}' % jid] == [r.getMessage() for r in caplog.records if "JOB REFUSED" in r.getMessage()]
 
 
 def test_resume_refuses_a_cloud_dub(monkeypatch):

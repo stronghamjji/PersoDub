@@ -18,7 +18,7 @@ def ev(line: str):
 def test_thread_started_starts_the_turn():
     """Codex names the thread, not the model -- so the panel keeps showing the
     model the user picked rather than replacing it with a guess."""
-    out = ev('{"type":"thread.started","thread_id":"01a03ada-d733-7c82-9ea3-251084b54d2d"}')
+    out = ev('{"type":"thread.started","thread_id":"01234567-89ab-7cde-8f01-23456789abcd"}')
     assert [e["kind"] for e in out] == ["start"]
     assert out[0]["model"] is None
 
@@ -302,7 +302,7 @@ def test_a_long_connection_complaint_is_trimmed_to_fit_a_chip():
     the reader can use."""
     out = ev('{"type":"error","message":"Reconnecting... 2/5 (stream closed before '
              'completion, url: wss://api.openai.com/v1/responses, cf-ray: '
-             'a30e73aadc4aea17-ICN, request id: req_342ebbd77b7d419aa8dca77091b1aee7)"}')
+             '0123456789abcdef-ICN, request id: req_0123456789abcdef0123456789abcdef)"}')
     assert len(out[0]["label"]) <= 120
     assert out[0]["label"].endswith("…")
 
@@ -329,7 +329,7 @@ def test_the_turn_that_died_signed_out_says_what_to_do_and_keeps_the_rest():
     there, folded away under Details."""
     raw = ('unexpected status 401 Unauthorized: Missing bearer or basic '
            'authentication in header, url: https://api.openai.com/v1/responses, '
-           'cf-ray: a392f369dabfea1c-ICN, request id: req_342ebbd')
+           'cf-ray: 0123456789abcdef-ICN, request id: req_0123456')
     out = ev('{"type":"turn.failed","error":{"message":%s}}' % json.dumps(raw))
     assert out == [{"kind": "error", "message": codex.SIGNED_OUT,
                     "detail": raw, "signed_out": True}]
@@ -456,6 +456,23 @@ def test_a_download_offer_names_its_model_for_the_button():
              '"server":"persodub","tool":"download_model","arguments":{"model_id":"hunyuan"},'
              '"result":null,"error":null,"status":"in_progress"}}')
     assert out[0]["tool"] == "download_model" and out[0]["model"] == "hunyuan"
+
+
+def test_a_dub_only_priced_is_not_called_queueing():
+    def label(args):
+        return ev('{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call",'
+                  '"server":"persodub","tool":"queue_dub","arguments":%s,'
+                  '"result":null,"error":null,"status":"in_progress"}}' % json.dumps(args))[0]["label"]
+    assert label({"video_path": "a.mp4", "target_language": "ko"}) == "Checking the estimate"
+    assert label({"video_path": "a.mp4", "target_language": "ko", "confirm": True}) == "Queueing dubbing"
+
+
+def test_a_plan_only_asked_says_checking_as_claudes_does():
+    # The same labels whichever CLI is behind the panel (F-1, 2026-11-29).
+    out = ev('{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call",'
+             '"server":"persodub","tool":"erase_subtitles","arguments":{"video_path":"a.mp4"},'
+             '"result":null,"error":null,"status":"in_progress"}}')
+    assert out[0]["label"] == "Checking…"
 
 
 def test_models_that_cannot_be_judged_are_not_asked_on_every_look(monkeypatch, tmp_path):

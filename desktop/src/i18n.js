@@ -15,7 +15,10 @@ import { envWithKit } from "./kitEnv.js";
 // PERSODUB_LOCALE and to the page as persodubShell.locale -- so all three read
 // "auto" the same way.
 
-export const LANGUAGES = ["en", "ko"];
+// The five the app shows; four more tables are kept beside them:
+// Japanese, Chinese (Traditional), French and German. ui/src/i18n.mjs and
+// app/i18n.py list the same.
+export const LANGUAGES = ["en", "ko", "pt", "es", "es-MX"];
 export const LANG_KEY = "PERSODUB_LANG";
 
 const TABLE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "i18n");
@@ -23,15 +26,29 @@ const tables = {};
 let language = "en";
 let systemLanguage = "en";
 
-/** "ko" for a Korean system locale (ko, ko-KR), "en" for every other. */
-function localeLanguage(osLocale) {
-  return String(osLocale || "").toLowerCase().startsWith("ko") ? "ko" : "en";
+// The first of the computer's languages (a tag, a list of tags, or a
+// browser's Accept-Language line) that the app speaks; English when none is.
+// Spanish as Spain's (es, es-ES) or Latin America's (every other es-*, said as
+// Mexico's). The app shows these five (owner, 2026-11-27); the tables
+// of four more (ja, zh-Hant, fr, de) are kept beside the others.
+export function localeLanguage(tags) {
+  const list = Array.isArray(tags) ? tags : String(tags || "").split(",");
+  for (const raw of list) {
+    const tag = String(raw || "").split(";")[0].trim().toLowerCase().replace(/_/g, "-");
+    const [base, ...rest] = tag.split("-");
+    if (base === "es") {
+      return !rest.length || rest[0] === "es" ? "es" : "es-MX";
+    } else if (["en", "ko", "pt"].includes(base)) {
+      return base;
+    }
+  }
+  return "en";
 }
 
 /** What a PERSODUB_LANG setting means on a computer whose own language is `system`. */
 export function resolveLanguage(setting, system) {
   const s = String(setting || "").trim().toLowerCase();
-  return LANGUAGES.includes(s) ? s : system;
+  return LANGUAGES.find((code) => code.toLowerCase() === s) || system;
 }
 
 /** Read desktop/i18n/desktop.<code>.json. A table that will not read leaves

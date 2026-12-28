@@ -20,7 +20,7 @@ export function neededModelId(role, value) {
   if (role === "sep") return value === "roformer" ? "vocal-separator" : null;
   if (role === "stt") return value === "perso" ? null : "whisper";
   if (role === "translate") return value === "gemma" ? "gemma" : value === "hunyuan" ? "hunyuan" : null;
-  if (role === "voice") return value === "omnivoice" ? "omnivoice-model" : "qwen3-tts";
+  if (role === "voice") return value === "omnivoice" ? "omnivoice-model" : value === "moss" ? "moss-nano" : "qwen3-tts";
   return null;
 }
 
@@ -73,8 +73,8 @@ export function dubStartDialog(detail, ramOk = true) {
   // they are is nobody's question (user, 2026-09-28), and the app install
   // was under 1 GB, so the size said nothing of how the two differ (owner,
   // 2026-10-22, 1-3). The voice parts are the ones Perso dubbing does
-  // instead, so they are the ones that point there: either voice engine's.
-  const voice = ["engine", "qwen3-tts", "omnivoice", "omnivoice-model"].some((id) => ids.includes(id));
+  // instead, so they are the ones that point there: any voice engine's.
+  const voice = ["engine", "qwen3-tts", "omnivoice", "omnivoice-model", "moss-nano"].some((id) => ids.includes(id));
   return {
     title: t("Download {size} GB?", { size: gb(total) }),
     line: t("A one-time download, separate from the app install."),
@@ -89,7 +89,7 @@ export function dubStartDialog(detail, ramOk = true) {
     // and a translator alone are not held to it.
     ram: voice && !detail.purpose
       ? (ramOk ? t("Needs 8 GB of memory (16 GB recommended).")
-        : t("This computer does not have enough memory to dub on this computer. Try the Perso API."))
+        : t("This computer does not have enough memory to dub on this computer. Try High quality (credits)."))
       : "",
     ramLow: voice && !detail.purpose && !ramOk,
     ids: missing.map((m) => m.id),

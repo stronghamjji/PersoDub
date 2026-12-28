@@ -6,6 +6,7 @@ dubbing -- a saved file is just a file.
 
 One record per download, in memory: the app restarts rarely and a download
 that did not finish is not worth resuming (the link is still in the box)."""
+import logging
 import os
 import re
 import shutil
@@ -15,6 +16,8 @@ from typing import Callable, Dict, Optional
 
 from app.i18n import t
 from app.settings_env import current_value
+
+logger = logging.getLogger("persodub.downloads")   # under "persodub", or persodub.log never hears it
 
 _PERCENT = re.compile(r"(\d+)%")
 
@@ -86,6 +89,8 @@ class Download:
             "duration_sec": self.duration_sec, "thumbnail_url": self.thumbnail_url,
             "site": self.site, "path": self.path, "error": self.error,
             "reason": self.reason, "media": self.media,
+            # The page checks a held video against Perso's size limit before a Perso dubbing starts.
+            "size": os.path.getsize(self.path) if self.path and os.path.isfile(self.path) else None,
         }
 
 
@@ -187,6 +192,8 @@ class DownloadStore:
                 d.path = dest
                 d.percent = 100
                 d.status = "ready"
+                # How it ended, for the logs: the site and the length, never the link or the title.
+                logger.info("LINK FETCH done site=%s seconds=%d", d.site or "?", round(d.duration_sec or 0))
             except error_type as e:
                 d.reason = getattr(e, "reason", "unknown")
                 # `shown`: FetchError's message in the user's language.
@@ -194,11 +201,13 @@ class DownloadStore:
                     "Could not fetch the video from this link. "
                     "Paste it again in a moment, or drag the video file in.")
                 d.status = "failed"
+                logger.warning("LINK FETCH failed reason=%s site=%s", d.reason, d.site or "?")
             except Exception:  # noqa: BLE001 -- the record must never hang
                 d.reason = "unknown"
                 d.error = t("Could not fetch the video from this link. "
                             "Paste it again in a moment, or drag the video file in.")
                 d.status = "failed"
+                logger.exception("LINK FETCH failed reason=unknown site=%s", d.site or "?")
 
         threading.Thread(target=run, daemon=True).start()
         return d

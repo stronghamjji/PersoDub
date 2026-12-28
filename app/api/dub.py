@@ -64,10 +64,10 @@ from app.api._shared import (
     script_work_dir,
     work_dir_of,
 )
-from app.config import QWEN_N_TAKES, default_stt_engine
+from app.config import QWEN_FIRST, QWEN_N_TAKES, default_stt_engine
 from app.downloads import Download
 from app.dub_script import EDITED_NAME, script_path
-from app.engines import engine_for
+from app.engines import VOICE_MODEL_IDS, engine_for
 from app.i18n import english, t
 from app.jobs import JobKind, JobStatus, kind_of
 from app.pipeline import run_dub
@@ -97,15 +97,15 @@ _run_cloud_dub = dub_launch.run_cloud_dub
 _LANGUAGE_CODE = re.compile(r"^[A-Za-z]{2,8}([-_][A-Za-z0-9]{2,8})?$")
 
 
-def _valid_language_code(code: str, dub_mode: str = "local", voice: Optional[str] = None) -> bool:
-    """A code the chosen path knows: local = what the dub's voice engine
-    speaks (`voice`; Qwen3-TTS's ten or OmniVoice's 646, region variant
-    allowed: "pt-BR" is still Portuguese), perso = Perso's own list
-    (app/languages.py; "hi", "en-GB" yes there, not with Qwen3-TTS). The shape alone
+def _valid_language_code(code: str, dub_mode: str = "local") -> bool:
+    """A code the chosen path knows: local = what some local voice model
+    speaks (Qwen3-TTS's ten, MOSS-TTS-Nano's nineteen, OmniVoice's 646; region
+    variant allowed: "pt-BR" is still Portuguese), perso = Perso's own list
+    (app/languages.py; "en-GB" yes there, not locally). The shape alone
     let "xx" start a job that only failed at translation (2026-09-08)."""
     if not _LANGUAGE_CODE.match(code or ""):
         return False
-    return languages.lookup(dub_mode, code, voice) is not None
+    return languages.lookup(dub_mode, code) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -212,9 +212,10 @@ def _require_voice_engine_running(voice: Optional[str] = None) -> None:
     if not model_store.kit_dir():
         return
     engine = engine_for(voice)
-    if engine is not None and engine.id != "qwen3_tts":
-        # Another engine is chosen for this dub: ask it, not the Qwen pack,
-        # and say it as the Qwen one is said (still starting, or not running).
+    if engine is not None and engine.id == "omnivoice":
+        # OmniVoice runs in a process of its own: ask it, not the Qwen pack
+        # (where MOSS-TTS-Nano lives too), and say it as the Qwen one is said
+        # (still starting, or not running).
         # Answering /health is enough, as for Qwen: the sidecar loads weights
         # downloaded after it started on first use, so model_loaded is not asked.
         url = runtime.url("omnivoice")
@@ -223,6 +224,8 @@ def _require_voice_engine_running(voice: Optional[str] = None) -> None:
             raise HTTPException(422, told or english("The voice engine is not running. Quit and reopen {app}."))
         return
     url = runtime.url("tts")
+    if not url and runtime.state("tts") == "starting":
+        return   # the dub goes on and waits before its voices (engines_status.wait_for_voice_engine)
     if not url or not _voice_engine_answers(url):
         # Still starting, or given up on at start: said as the page says it.
         # "voice engine is not running" stays in English: the page asks the
@@ -239,7 +242,49 @@ def _pack_ready(pack_id: str) -> bool:
     if not kit:
         return True
     entry = model_store.find(pack_id)
-    return bool(entry) and model_store.model_state(entry, kit) == "ready"
+    return bool(entry) and model_store.pack_on_disk(entry, kit)
+
+
+def _local_engines(code, voice_named, voice, translator):
+    """A dub on this computer's voice and translator against its language.
+    Named and unable (Qwen3-TTS has ten of the nineteen, Hunyuan fifteen):
+    a 422 saying what to choose. Not named (an agent's dub, mostly): the
+    default saved in Settings when it can, else what the screen puts there
+    (_voice_for); Gemma when downloaded, else ChatGPT, for Hunyuan (owner,
+    2026-11-24)."""
+    entry = languages.lookup("local", code)
+    if voice_named:
+        if voice not in entry["voices"]:
+            raise HTTPException(422, t("{voice} cannot dub into this language. Choose {other} for it.",
+                                       voice=_voice_name(voice), other=_voice_name(_voice_for(entry))))
+    elif voice not in entry["voices"] or "voice" not in dub_setup.saved_stages():
+        voice = _voice_for(entry)
+    if (translator or dub_setup.default_for("translator")) in entry["no_translators"]:
+        if translator:
+            raise HTTPException(422, t("Hunyuan cannot translate into this language. Choose another translator."))
+        translator = "gemma" if _downloaded("gemma") else "chatgpt"
+    return voice, translator
+
+
+def _voice_for(entry: dict) -> str:
+    """The voice the screen puts on a language nobody chose one for
+    (ui/src/voiceForLanguage.mjs): OmniVoice for the languages only it speaks,
+    MOSS-TTS-Nano for English and the ones Qwen3-TTS lacks, Qwen3-TTS for the
+    nine it reads better unless MOSS alone is downloaded."""
+    if not {"qwen3", "moss"} & set(entry["voices"]):
+        return "omnivoice"
+    mossy = "qwen3" not in entry["voices"] or entry["code"] not in QWEN_FIRST or \
+        (_downloaded("moss-nano") and not _downloaded("qwen3-tts"))
+    return "moss" if mossy else "qwen3"
+
+
+def _voice_name(voice: str) -> str:
+    """A voice choice by its model's name in the catalog ("MOSS-TTS-Nano")."""
+    return model_store.find(VOICE_MODEL_IDS[voice])["name"]
+
+
+def _downloaded(model_id: str) -> bool:
+    return model_store.model_state(model_store.find(model_id), model_store.kit_dir()) == "ready"
 
 
 def _translator_preflight(translator: str, has_script: bool = False):
@@ -528,8 +573,9 @@ def dub_job_again(jid: str):
     job = state.job_store.get(jid)
     if job is None:
         raise HTTPException(status_code=404, detail=t("Unknown job: {jid}", jid=jid))
-    # A video with the user's own subtitles is dubbed from its Dubbing tab.
-    if kind_of(job) not in (JobKind.DUB, JobKind.CAPTIONS):
+    # A video with the user's own subtitles is dubbed from its Dubbing tab. A voice's video is held again for its
+    # Erase subtitles: the voice goes back onto the erased one (owner, 2026-12-12).
+    if kind_of(job) not in (JobKind.DUB, JobKind.CAPTIONS, JobKind.VOICE):
         raise _not_a_dubbing(job, "do again")
     title = job.get("title") or job.get("project") or "video"
     original = downloads_api.reopen_original(job, title)
@@ -565,6 +611,16 @@ class ResumeRequest(BaseModel):
 
 @router.post("/api/dub/jobs/{jid}/resume")
 def dub_job_resume(jid: str, body: Optional[ResumeRequest] = None):
+    """_resume, and a JOB REFUSED line when it says no, as a start's does:
+    a Resume refused for a dead voice engine left none (Mac H, 2026-11-29)."""
+    try:
+        return _resume(jid, body)
+    except HTTPException as e:
+        _log_refused(e.detail, {"job": jid}, "resume")
+        raise
+
+
+def _resume(jid: str, body: Optional[ResumeRequest]):
     """Carry on a stopped dub in its own folder, from the first stage that left
     no result behind (app/pipeline.py run_dub resume=True). Separation, the
     transcript, the translation and every finished voice line are kept, so a
@@ -584,7 +640,7 @@ def dub_job_resume(jid: str, body: Optional[ResumeRequest] = None):
     if kind_of(job) != JobKind.DUB:
         raise _not_a_dubbing(job, "resume")
     if job.get("dub_mode") == "perso":
-        raise HTTPException(409, t("Perso API dubbing cannot be resumed here. Use Start over."))
+        raise HTTPException(409, t("High quality (credits) dubbing cannot be resumed here. Use Start over."))
     work_dir = work_dir_of(job)
     if not os.path.exists(os.path.join(work_dir, "input.mp4")):
         raise HTTPException(status_code=409, detail=t("This project's video is no longer on disk."))
@@ -610,7 +666,9 @@ def dub_job_resume(jid: str, body: Optional[ResumeRequest] = None):
     # Another translator takes over with its own model, which the screen names.
     switched = {"translator": translator, "translator_model": translator_model(translator)} if translator else {}
     if not state.job_store.claim(jid, RESUMABLE, status=JobStatus.QUEUED, error=None, error_shown=None,
-                                 error_detail=None, cancel_requested=False, notices=[], **switched):
+                                 error_detail=None, cancel_requested=False, notices=[],
+                                 # Carried on at least once: its end is told apart from a first run's (2026-12-08).
+                                 resumed=True, **switched):
         raise HTTPException(status_code=409, detail=t("This project is already running again."))
     state.job_store.append_log(jid, "Resuming from where it stopped…")
     if translator:
@@ -890,7 +948,8 @@ def _start_plan(*, video, source_url, download_id, language, language_code, num_
         raise HTTPException(422, t("Unknown dub_mode: {name}", name=dub_mode))
     if n_takes is None:
         n_takes = dub_setup.default_n_takes()  # None when no quality was ever saved
-    tts_engine = (tts_engine or "").strip().lower() or dub_setup.default_for("voice")
+    voice_named = (tts_engine or "").strip().lower()
+    tts_engine = voice_named or dub_setup.default_for("voice")
     if tts_engine not in dub_setup.STAGES["voice"][1]:
         raise HTTPException(422, t("Unknown tts_engine: {name}", name=tts_engine))
     # The translator is left unresolved and unchecked (a name with no checks,
@@ -901,9 +960,15 @@ def _start_plan(*, video, source_url, download_id, language, language_code, num_
         # The cloud does everything -- the per-stage engine choices (and their
         # preflights, including the local-model 409) do not apply.
         stt_engine = sep_engine = translate_engine = tts_engine = None
-    if not _valid_language_code(language_code, dub_mode, tts_engine):
+    if not _valid_language_code(language_code, dub_mode):
         raise HTTPException(422, t("Unknown language_code: {code}", code=language_code))
-    if dub_mode == "perso":
+    if dub_mode == "local":
+        tts_engine, translate_engine = _local_engines(language_code, voice_named, tts_engine, translate_engine)
+    # A model asked for is checked against the language now. None asked for
+    # stays unnamed: the dubbing takes its plan's default when it runs
+    # (app/dub_launch.py run_cloud_dub), since a Free plan's differs.
+    perso_model = (perso_model or "").strip() or None
+    if dub_mode == "perso" and perso_model:
         try:
             perso_model = languages.model_for(languages.lookup("perso", language_code), perso_model)
         except ValueError as e:
@@ -981,8 +1046,8 @@ def _start_preflight(plan: _StartPlan, has_script: bool) -> Optional[str]:
     if plan.dub_mode == "perso" and not engines_status.perso_available():
         raise HTTPException(
             422,
-            t("Perso API dubbing needs an API key. Open Settings and save your "
-              "Perso API key, or use this computer for dubbing."),
+            t("High quality (credits) dubbing needs an API key. Open Settings and save your "
+              "Perso API key, or choose Free (on your PC)."),
         )
     if plan.dub_mode == "perso" or "perso" in (plan.stt_engine, plan.sep_engine):
         require_perso_workspace()
@@ -1133,11 +1198,18 @@ def _start_record(plan: _StartPlan, work: str, separation: Optional[str], kind: 
         # the project without a video, and the result is dubbed.wav
         # (app/dub_launch.py). A video says nothing (app/jobs.py).
         **({"media": kind} if kind else {}),
+        # Add language hands in the name its project is shown by. One a dubbing of the project was renamed to
+        # is this one's shown name too: the folder's name alone drops its colon (checklist C113).
+        **({"title": plan.project} if plan.project_id and plan.project and any(
+            (j.get("project_id") or j.get("id")) == plan.project_id and j.get("title") == plan.project
+            for j in state.job_store.all()) else {}),
         # The link itself and the speaker count: what the boot
         # re-arm needs to rebuild this job's work should it wait
         # out an app restart in the queue.
         "source_url": plan.source_url,
         "num_speakers": plan.num_speakers,
+        # The uploaded file's own kind ("mov") for the usage records: the copy is always input.mp4 (owner, 2026-12-08).
+        **({"file_ext": os.path.splitext(plan.video.filename or "")[1].lstrip(".").lower()[:8]} if plan.has_upload else {}),
         # What made this job: read back by the finished screen and
         # by "Try again", which repeats these rather than today's
         # defaults.
@@ -1208,6 +1280,7 @@ def dub_start(
     ranges: Optional[str] = Form(None),
     tts_engine: Optional[str] = Form(None),
     stems_from: Optional[str] = Form(None),
+    transcript_from: Optional[str] = Form(None),
     project_id: Optional[str] = Form(None),
     perso_model: Optional[str] = Form(None),
 ):
@@ -1223,8 +1296,9 @@ def dub_start(
     n_takes = how many candidate takes per line the best-of-N selection
     scores before picking a winner; omitted uses the saved voice quality
     (app/setup.py default_n_takes: Fast is 1).
-    tts_engine = "qwen3" (this computer); omitted uses the saved default
-    (app/setup.py "voice").
+    tts_engine = "qwen3", "omnivoice" or "moss" (this computer); omitted uses
+    the saved default (app/setup.py "voice") when it speaks the language, else
+    the voice the screen would put there (_voice_for).
     stt_engine = "perso" for cloud STT+diarization (best quality); if omitted, the
     server default applies (see app.config.default_stt_engine) — the saved
     STT_ENGINE, else local Whisper, key or no key. A Perso failure FAILS the
@@ -1243,10 +1317,13 @@ def dub_start(
     separation stage is not run again (app/separate_launch.py stems_for).
     project_id = the first dubbing of the project this one joins (Add
     language): one video's languages are one project on Home.
+    transcript_from = the first language's dubbing of the same video, whose
+    transcript and separation this one takes over when it runs, if that one
+    finished as a free dubbing of the same cut (app/transcript_carry.py).
     perso_model = the Perso voice model of a Perso cloud dubbing, any one Perso's
     language list names ("ORIOLE", "LINNET_4", "FINCH", ...), which the target
-    language must have; omitted, LINNET_4
-    when the language has it, else ORIOLE, else the first it has (app/languages.py model_for).
+    language must have; omitted, LINNET_4_LITE (LINNET_4 on a Free plan)
+    when the language has it, else LINNET_4, else ORIOLE, else the first it has (app/languages.py model_for).
     """
     try:
         plan = _start_plan(
@@ -1272,10 +1349,12 @@ def dub_start(
     reused, separation = _reuse_stems(plan, work)
     _save_subtitles(work, srt, source_srt)
     fields = _start_record(plan, work, separation, kind)
+    if transcript_from and _JOB_ID.match(transcript_from):
+        fields["transcript_from"] = transcript_from
     return _start_launch(plan, work, fields, reused, warning)
 
 
-def _log_refused(detail, settings: dict) -> None:
+def _log_refused(detail, settings: dict, what: str = "dub") -> None:
     """One line in the app log for a start refused before any job existed:
     there is no job to keep a log, and the screen's sentence was all that was
     left of it (Windows, 2026-10-16). The 409 that asks for downloads names
@@ -1284,7 +1363,7 @@ def _log_refused(detail, settings: dict) -> None:
         said = "models needed: " + ", ".join(str(m.get("id")) for m in detail["missing"])
     else:
         said = " ".join(str(detail).split())
-    logger.warning("JOB REFUSED (dub): %s | %s", said, json.dumps(settings, ensure_ascii=False, default=str))
+    logger.warning("JOB REFUSED (%s): %s | %s", what, said, json.dumps(settings, ensure_ascii=False, default=str))
 
 
 # ---------------------------------------------------------------------------
@@ -1331,7 +1410,16 @@ def _separate_target_for(job: dict):
         on_notice=lambda n: state.job_store.append_notice(jid, n))
 
 
-_TARGETS = {JobKind.ERASE: _erase_target_for, JobKind.SEPARATE: _separate_target_for}
+def _voice_target_for(job: dict):
+    """And for a script waiting to be spoken (app/voice_maker.py)."""
+    # Imported here: the import line at the top is at its full width.
+    from app import voice_maker
+
+    jid = job["id"]
+    return voice_maker.work_for(job, cancel_check=lambda: state.job_store.is_cancel_requested(jid))
+
+
+_TARGETS = {JobKind.ERASE: _erase_target_for, JobKind.SEPARATE: _separate_target_for, JobKind.VOICE: _voice_target_for}
 
 
 def rearm_queued_jobs() -> None:
@@ -1350,4 +1438,5 @@ def rearm_queued_jobs() -> None:
             target = _TARGETS.get(kind_of(job), _dub_target_for)(job)
             state.job_store.start(job["id"], target, parallel=goes_beside_the_line(job))
         except Exception as e:
+            logger.warning("JOB NOT RESTARTED job=%s kind=%s (%s)", job["id"], kind_of(job), type(e).__name__)
             state.job_store.update(job["id"], status=JobStatus.ERROR, error=str(e))

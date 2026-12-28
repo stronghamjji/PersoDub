@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { loadConfig, DEFAULTS, defaultKitDir, kitPathTooLong, kitFolderProblem, notEnoughSpace, freeSpaceAt, inEnglish } from "./config.js";
 import { checkKit, readKitVersion } from "./engineCheck.js";
 import { startEngines } from "./orchestrator.js";
+import { readRuntime, writeRuntime, clearRuntime } from "./runtimeFile.js";
 import { EDITION, PRODUCT, findPayloadDir } from "./edition.js";
 import { buildSteps, bytesStillNeeded, bootSteps, packInstallingMarker, PACKS } from "./installSpec.js";
 import { runInstall, openSteps, downloadInterrupted } from "./installer.js";
@@ -13,7 +14,7 @@ import { run } from "./exec.js";
 import { KIT_ENV, migrateKitEnv } from "./kitEnv.js";
 import { errorText } from "./errorText.js";
 import { hasPersoKey } from "./usageIpc.js";
-import { useLanguage, systemLocale, t } from "./i18n.js";
+import { useLanguage, systemLocale, t, currentLanguage } from "./i18n.js";
 import { screenFile } from "./screenText.js";
 import { detailLines, secondsSince } from "./logLine.js";
 import { memoryLine } from "./memoryLine.js";
@@ -41,6 +42,8 @@ export function installStopText(message, step = "") {
   if (code === "disk-full") return [t("There is not enough storage space. Free some up, then press Try again to pick up where it stopped."), ""];
   // A folder the app could not write: a security program holding it is as
   // common as another program using it, so the sentence names both.
+  // The app's venv held open is Claude's tool server more than any antivirus (Windows, 2026-12-08).
+  if (code === "permission" && step === "venv-app") return [t("Claude or another program is using {app}'s folder. Quit Claude completely (closing its window is not enough), then press Try again. If it stops again, restart your computer."), ""];
   if (code === "permission") return [t("A security program or another program is blocking {app}'s folder. Allow {app} in your antivirus or restart your computer, then press Try again."), ""];
   if (code === "network" || downloadInterrupted(message)) {
     return [t("The internet connection dropped. Check it, then press Try again to pick up where it stopped."), ""];
@@ -63,12 +66,19 @@ export function startStopText(message) {
  * ctx.engines and ctx.bootedKitDir once the engines are up. `track` records
  * the install and the error screens as steps (events.js track).
  */
+/** An install's steps as the boot runs them: `front` before the page opens,
+ *  `behind` after it, and whether `front` needs no screen (`quiet`). */
+export function splitInstall(steps, firstRun) {
+  const behind = firstRun ? [] : steps.filter((s) => s.pack !== undefined || s.id === "cleanup");
+  const front = steps.filter((s) => !behind.includes(s));
+  return { front, behind, quiet: !firstRun && front.every((s) => s.bundled || !s.bytes) };
+}
+
 export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport, flushReports, startUpdater,
                              track = () => {} }) {
   // The old-path kit boot walked away from (issue #6); the cleanup step
   // removes it once its models are carried over.
   let abandonedKitDir = null;
-
   // <userData>/ports.json -- {"backend": 51799}: the port the backend listened
   // on last time. Reused when free so the page's origin (and its localStorage:
   // the seen "What's new" version, timeline state, pane sizes) survives a
@@ -93,9 +103,12 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
   // One of the bundled screens (screens/), with the version on its query string
   // so the screen can name the build the user is on -- in the user's language,
   // through a translated copy in userData when there is one (screenText.js).
-  function showScreen(win, name, query = {}) {
+  // The window is made hidden (windowFactory.js) and shown with its first
+  // screen: an ordinary launch has none, and opens on the page (startApp).
+  async function showScreen(win, name, query = {}) {
     const file = screenFile(join(appDir, "screens"), name, join(app.getPath("userData"), "screens"));
-    return win.loadFile(file, { query: { v: app.getVersion(), name: PRODUCT.name, ...query } });
+    await win.loadFile(file, { query: { v: app.getVersion(), name: PRODUCT.name, theme: ctx.theme || "light", lang: currentLanguage(), ...query } });
+    win.show();
   }
 
   // One line of memory figures in shell.log (memoryLine.js): once the engines
@@ -151,6 +164,9 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
     return cfg;
   }
 
+  // The packs' steps an update runs behind the open page, while they run.
+  let behindInstall = Promise.resolve();
+
   // Runs whatever the kit still needs from the bundled payload. True when the
   // kit is ready to start; false when a screen now says why it is not, and
   // boot goes no further.
@@ -161,6 +177,9 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
     // to start, and Try again could never get back in (Windows, 2026-09-04).
     // The installer's own step markers are the truth -- any open step reopens
     // it, and it skips everything already done.
+    // A boot tried again while the last one's packs are still being put right
+    // behind the page: that work first, never two pips in one venv.
+    await behindInstall;
     const kitOk = checkKit(cfg.kitDir, kitVersion).ok;
     let unfinished = false;
     // The boot install: the base steps every launch needs, plus only the
@@ -174,6 +193,8 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
     ctx.installCtx = payload ? { kitDir: cfg.kitDir, payloadDir: payload, download, extract: extractTarGz, run, log: shellLog, abandonedKitDir } : null;
     // A pack's "installing" stamp left by a crash would read as downloading forever.
     for (const p of PACKS) rmSync(packInstallingMarker(cfg.kitDir, p.id), { force: true });
+    // The same for "the packs are being put right" left by a quit in the middle.
+    if (readRuntime(cfg.kitDir).parts_state) clearRuntime(cfg.kitDir, ["parts_state"]);
     const all = ctx.installCtx ? buildSteps(ctx.installCtx) : null;
     const toRun = all && bootSteps(all, cfg.kitDir);
     if (kitOk && payload) {
@@ -223,6 +244,10 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
       // downloaded. Only the steps still missing are counted, so a half-done
       // install asks for the remainder rather than the whole kit again.
       const stillNeeded = await bytesStillNeeded(toRun);
+      // Of that, what comes over the network: the steps that read the app's
+      // own copy (installSpec.js, bundled) are left out, so a first install
+      // off a full bundle says no "to download" at all.
+      const toDownload = await bytesStillNeeded(toRun.filter((s) => !s.bundled));
       const free = await freeSpaceAt(cfg.kitDir);
       const noRoom = notEnoughSpace(stillNeeded, free);
       if (noRoom) {
@@ -234,13 +259,26 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
       }
       // Same kit again (an update) or a first install: the screen's title.
       const mode = existsSync(join(cfg.kitDir, KIT_ENV)) ? "update" : "install";
-      await showScreen(win, "installing.html", {
+      const firstRun = mode === "install";
+      // An update does not hold the window (owner, 2026-11-30: the
+      // pinned packages kept "Updating" up for 18 s on a Mac and 48 s on
+      // Windows). The base steps, which the page runs on, go now: seconds,
+      // off the app's own copy. The packs' steps go behind the open page; the
+      // engines start after them (orchestrator.js beforePacks) and a job
+      // waits for them (app/runtime.py wait_for_parts). The screen is kept
+      // for the one update it is true of: a base step that may download
+      // (which steps reopen is only known once the payload step has run).
+      // Cleaning up goes behind too: it follows venv-engines, as it always did.
+      const { front, behind, quiet } = splitInstall(toRun, firstRun);
+      if (!quiet) await showScreen(win, "installing.html", {
         mode,
-        // What the steps still to run add up to -- the figure the title shows.
+        // What the steps still to run add up to -- the figure the title shows,
+        // called a download only when some of it is one.
         bytes: String(stillNeeded),
+        download: String(toDownload),
       });
       // What this run was given, before its steps' own lines (installer.js).
-      shellLog(`INSTALL START (${mode}): ${toRun.length} steps, ${(stillNeeded / 1024 ** 3).toFixed(1)} GB to download`);
+      shellLog(`INSTALL START (${mode}): ${toRun.length} steps, ${(stillNeeded / 1024 ** 3).toFixed(1)} GB, ${(toDownload / 1024 ** 3).toFixed(1)} GB of it to download`);
       track("kit_install_started", { mode, gigabytes: Math.round(stillNeeded / 1024 ** 3) });
       shellLog(`Inputs: ${JSON.stringify({
         kitDir: cfg.kitDir, edition: EDITION, appVersion: app.getVersion(), kitVersion,
@@ -251,16 +289,10 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
       // four real install failures unactionable. Its title names it on screen.
       let failedStep, failedTitle;
       const from = Date.now();
-      try {
-        await runInstall(toRun, {
-          log: shellLog,
-          blocked: (detail, stepId) => classifyError(detail, { install: true, step: stepId }) === "permission",
-          onProgress: (p) => {
-            if (p.state === "error") { failedStep = p.stepId; failedTitle = p.title; }
-            win.webContents.send("shell:install-progress", p);
-          },
-        });
-      } catch (err) {
+      const blocked = (detail, stepId) => classifyError(detail, { install: true, step: stepId }) === "permission";
+      // What a failed step leaves in the log, the count and the report,
+      // whichever side of the page it ran on. What it said and its code back.
+      const failed = (err) => {
         const message = errorText(err);
         // A download's fetch says only "fetch failed"; its reason (a refused
         // certificate, a full disk) is the cause it carries, so both are sorted.
@@ -273,11 +305,26 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
         countUsage("install_failure", cfg.kitDir, code, failedStep);
         sendReport({ kind: "install", kitDir: cfg.kitDir, code, step: failedStep, message });
         track("kit_install_finished", { outcome: "failed", reason: code, seconds: Math.round((Date.now() - from) / 1000) });
+        return [said, code];
+      };
+      const finished = () => {
+        shellLog(`INSTALL ALL DONE (${secondsSince(from)}s)`);
+        track("kit_install_finished", { outcome: "done", seconds: Math.round((Date.now() - from) / 1000) });
+      };
+      try {
+        await runInstall(front, {
+          log: shellLog,
+          blocked,
+          onProgress: (p) => {
+            if (p.state === "error") { failedStep = p.stepId; failedTitle = p.title; }
+            if (!quiet) win.webContents.send("shell:install-progress", p);
+          },
+        });
+      } catch (err) {
+        const [said, code] = failed(err);
         track("error_shown", { code, where: "install" });
         // The title says it stopped, the line under it where, and the sentence
-        // why and what to press; the tool's own words fold under Details. A
-        // download's fetch says only "fetch failed", its reason (a refused
-        // certificate) is the cause it carries (said, above).
+        // why and what to press; the tool's own words fold under Details.
         const [sentence, note] = installStopText(said, failedStep);
         await showScreen(win, "error.html", {
           title: t("The install stopped"),
@@ -295,52 +342,74 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
         void flushReports(cfg.kitDir).catch(() => {});
         return false;
       }
-      shellLog(`INSTALL ALL DONE (${secondsSince(from)}s)`);
-      track("kit_install_finished", { outcome: "done", seconds: Math.round((Date.now() - from) / 1000) });
+      if (behind.length) {
+        // Not awaited: the page opens over it. A step that fails here costs a
+        // log line, a count and a report, never a screen over the open app;
+        // it stays open and the next launch runs it again.
+        shellLog(`INSTALL BEHIND THE PAGE: ${behind.map((s) => s.id).join(", ")}`);
+        writeRuntime(cfg.kitDir, { parts_state: "updating" });
+        behindInstall = runInstall(behind, {
+          log: shellLog,
+          blocked,
+          onProgress: (p) => { if (p.state === "error") failedStep = p.stepId; },
+        }).then(finished, failed).finally(() => clearRuntime(cfg.kitDir, ["parts_state"]));
+      } else finished();
     }
     return true;
   }
 
-  // The engines, then the app page in the window.
+  // The backend, then the app page in the window: straight to the page, no
+  // screen between (owner, 2026-11-24). The backend is up in about a second
+  // and the packs start behind the page.
   async function startApp(win, cfg) {
-    await showScreen(win, "loading.html");
     try {
       const from = Date.now();
       ctx.engines = await startEngines(cfg, {
         logDir: join(app.getPath("userData"), "logs"),
         appVersion: app.getVersion(), // desktop/package.json -- the one place the version lives
+        appPath: app.isPackaged ? process.execPath : "", // a development run has no app to open
         locale: systemLocale(),
         appName: PRODUCT.name, // the name its sentences call the app (app/i18n.py)
         preferredBackendPort: readRememberedPorts().backend,
         log: shellLog,
         onExit: logMemory,
+        // An engine that died under the app, not stopped by it (owner, 2026-12-08).
+        onDied: (engine, how) => track("engine_died", { engine, how }),
+        beforePacks: behindInstall,
       });
-      const failedPacks = ctx.engines.failed.map((f) => f.pack);
-      if (failedPacks.length) shellLog(`ENGINES READY WITH FAILURES (${secondsSince(from)}s): ${failedPacks.join(", ")}`, "ERROR");
-      else shellLog(`ENGINES ALL READY (${secondsSince(from)}s)`);
+      // The backend is up: the page can open. The packs start behind it.
+      shellLog(`ENGINES READY (${secondsSince(from)}s): the page opens, the packs start behind it`);
       // A memory line now and every five minutes until quit (one timer a run,
       // however often the boot is retried): a leak shows as a figure that only grows.
       void logMemory();
       ctx.memoryTimer ??= setInterval(logMemory, 5 * 60 * 1000).unref();
       rememberPorts({ backend: ctx.engines.port });
-      await win.loadURL(ctx.engines.url);
-      // Back (e.g. a mouse button) must not return to the loading screen.
-      win.webContents.navigationHistory.clear();
-      shellLog(`PERSODUB_READY ${ctx.engines.url}`);
       // An engine that did not start no longer stops the app (orchestrator.js):
       // the page tells the user through GET /api/engines. Counted and reported
       // as the whole boot's failure was, with the pack's first step saying which.
       // One that ran out of memory is counted as that: the answer is closing
       // other apps, not a broken install (issue #187).
-      for (const f of ctx.engines.failed) {
-        shellLog(`PERSODUB_PACK ${f.pack} did not start: ${f.message}`);
-        const step = PACKS.find((p) => p.id === f.pack)?.steps[0];
-        const code = f.outOfMemory ? "out-of-memory" : "engine-start";
-        countUsage("install_failure", cfg.kitDir, code, step);
-        sendReport({ kind: "install", kitDir: cfg.kitDir, code, step, message: f.message });
-      }
+      const engines = ctx.engines;
+      void (engines.packsReady || Promise.resolve()).then(() => {
+        const failedPacks = engines.failed.map((f) => f.pack);
+        if (failedPacks.length) shellLog(`PACKS READY WITH FAILURES (${secondsSince(from)}s): ${failedPacks.join(", ")}`, "ERROR");
+        else shellLog(`PACKS ALL READY (${secondsSince(from)}s)`);
+        for (const f of engines.failed) {
+          shellLog(`PERSODUB_PACK ${f.pack} did not start: ${f.message}`);
+          const step = PACKS.find((p) => p.id === f.pack)?.steps[0];
+          const code = f.outOfMemory ? "out-of-memory" : "engine-start";
+          countUsage("install_failure", cfg.kitDir, code, step);
+          sendReport({ kind: "install", kitDir: cfg.kitDir, code, step, message: f.message });
+        }
+        void logMemory();
+      });
       ctx.bootedKitDir = cfg.kitDir;
       countUsage("app_launch", cfg.kitDir, undefined, undefined, { persoKey: hasPersoKey(cfg.kitDir) });
+      await win.loadURL(ctx.engines.url);
+      win.show();
+      // Back (e.g. a mouse button) must not return to the install screen.
+      win.webContents.navigationHistory.clear();
+      shellLog(`PERSODUB_READY ${ctx.engines.url}`);
       // Reports from earlier launches that had no network -- what the flush as
       // the launch started could not send, and the failures that name a job,
       // which wait for the engines (reporting.js). Deliberately not awaited,
@@ -381,11 +450,11 @@ export function createBoot({ app, ctx, appDir, shellLog, countUsage, sendReport,
       // this runs first, or an installed kit reads as missing and the whole
       // 30+ GB is downloaded again. Both candidate directories are tried
       // because the redirect below may still move the target.
-      for (const dir of [cfg.kitDir, defaultKitDir({ ignoreLegacy: true })]) {
+      for (const dir of new Set([cfg.kitDir, defaultKitDir({ ignoreLegacy: true })])) {
         if (migrateKitEnv(dir)) shellLog(`PERSODUB_KIT migrated mac.env -> kit.env in ${dir}`);
       }
-
       cfg = abandonStaleDefaultKit(cfg, kitVersion);
+
       // The kit is known now, and its kit.env may name a language (Settings >
       // About) over the computer's: the install screens already speak it.
       useLanguage({ kitDir: cfg.kitDir });

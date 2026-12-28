@@ -38,13 +38,14 @@ test("Save in the key window is a step with the kind of key and whether it was s
   ok.win.askKey("gemini", null, null);
   ok.$("keyInput").value = "AIza-secret-key";
   await ok.$("keySave").fire("click");
-  assert.deepEqual(ok.steps, [["key_saved", { ok: true, kind: "gemini" }]]);
+  // The window coming up is a step of its own, so one opened and left without a save can be counted (2026-12-09).
+  assert.deepEqual(ok.steps, [["key_window_shown", { kind: "gemini", space_only: false }], ["key_saved", { ok: true, kind: "gemini" }]]);
   ok.restore();
   const refused = harness({ saved: false });
   t.after(refused.restore);
   refused.win.askKey("gemini", null, null);
   refused.$("keyInput").value = "AIza-secret-key";
   await refused.$("keySave").fire("click");
-  assert.deepEqual(refused.steps, [["key_saved", { ok: false, kind: "gemini" }]]);
+  assert.deepEqual(refused.steps, [["key_window_shown", { kind: "gemini", space_only: false }], ["key_saved", { ok: false, kind: "gemini" }]]);
   assert.ok(!JSON.stringify([ok.steps, refused.steps]).includes("secret"));
 });

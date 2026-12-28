@@ -9,6 +9,7 @@ build on these. They live here, below all three, so that none of those
 modules has to import another one back.
 """
 import json
+import logging
 import re
 from typing import List, Optional
 
@@ -142,6 +143,9 @@ def ask_with_retry(ask, prompt: str, n: int, tries: int = 3) -> List[str]:
             return parse_json_array(raw, n)
         except ValueError as e:
             last_err = e
+            # A bad answer was asked again without a word anywhere (2026-12-08). The sentence carries counts only.
+            logging.getLogger("persodub.translate").warning(
+                "translator's answer could not be read, try %d of %d: %s", attempt + 1, tries, e)
     raise last_err
 
 

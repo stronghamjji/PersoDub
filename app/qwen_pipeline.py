@@ -21,16 +21,20 @@ transcript is cloned with timbre either way.
 """
 import dataclasses
 import json
+import logging
 import os
 import random
 import re
 import shutil
 import statistics
+import threading
 import time
 import unicodedata
 import wave
 from difflib import SequenceMatcher
 from typing import Callable, Dict, List, Optional
+
+import httpx
 
 from app import i18n, media
 from app.audio.ambience import apply_company_ambience
@@ -85,6 +89,8 @@ from app.text.pace_fit import (
 )
 from app.text.speech import speech_text
 from app.text.srt import _count_syllables, build_srt
+
+logger = logging.getLogger("persodub.qwen_pipeline")
 
 REF_MIN_DUR = 4.0
 REF_MAX_DUR = 7.0
@@ -277,6 +283,20 @@ def _engine_alive(engine, tries: int = 3) -> bool:
 ENGINE_PROBE_PAUSE = 3.0
 
 
+def _engine_link(log: Callable[[str], None], call, *args, **kwargs):
+    """call(...), a call to the voice engine outside a line's synthesis, with a broken
+    connection (the engine killed mid-request, or gone: RemoteProtocolError,
+    ConnectError, ReadError...) ended as VoiceEngineDown. Left as it was it reached
+    the screen as "Unexpected error (RemoteProtocolError)" in English (H57/H58/H61)."""
+    try:
+        return call(*args, **kwargs)
+    except httpx.TransportError as e:
+        # The type only: the job's last lines sort the failure (desktop/src/analytics.js), and an OS's own
+        # "Connection refused" would send an engine's death to "network". The text is in app.log's traceback.
+        log("   voice engine connection lost (%s)" % type(e).__name__)
+        raise VoiceEngineDown() from e
+
+
 def _note(stats: Optional[list], label: str, took: float, ok: bool) -> None:
     if stats is not None:
         stats.append((label, took, ok))
@@ -287,16 +307,49 @@ def _voice_of(voice_ids: Dict[str, str], seg_speakers: List[str], i: int) -> Opt
     return voice_ids.get(seg_speakers[i]) if i < len(seg_speakers) else None
 
 
+def _answer(call, req, cancel_check: Optional[Callable[[], bool]], log: Callable[[str], None]):
+    """call(req)'s answer, or JobCancelled within half a second of Stop. The
+    engine cannot be told to stop a line it is making, so with a cancel_check
+    the call is waited for on a thread of its own and left behind at Stop:
+    the engine ends that one line with nobody listening and stays up, and no
+    file comes of it (the caller writes the file, from the answer). Stop
+    waited for the take being made, 12 to 33 s each on an M4 Pro: 38.4 s
+    against the 30 allowed (checklist H60, 2026-12-20)."""
+    if cancel_check is None:
+        return call(req)
+    box = []
+
+    def run():
+        try:
+            box.append((call(req), None))
+        except BaseException as e:   # not swallowed: raised again below, on the job's own thread
+            box.append((None, e))
+
+    waiting = threading.Thread(target=run, daemon=True)
+    waiting.start()
+    while waiting.is_alive():
+        waiting.join(0.5)
+        if waiting.is_alive():
+            raise_if_cancelled(cancel_check, log)
+    res, err = box[0]
+    if err is not None:
+        raise err
+    return res
+
+
 def _synth_one(engine, seg: dict, voice_id: Optional[str], language: str, seed: int,
                out_path: str, log: Callable[[str], None], err_label: str,
-               slot: Optional[float] = None, stats: Optional[list] = None) -> Optional[str]:
+               slot: Optional[float] = None, stats: Optional[list] = None,
+               cut_seeds: tuple = (),
+               cancel_check: Optional[Callable[[], bool]] = None) -> Optional[str]:
     """One engine.synthesize() call, written to out_path. None (+ logged line)
     when the line could not be made; the job goes on without it.
 
     `slot` is the seconds the line has on screen: it sets the line's speech
     cap and waiting time (app/engines/qwen_tts.py). Three ways to fail, each
     said plainly in the job log with its numbers (user, 2026-09-23):
-      ran away  -- the engine hit the speech cap; the audio is not kept
+      ran away  -- the engine hit the speech cap; the audio is not kept,
+                   and the line is made again with each of `cut_seeds`
       no answer -- waited the line's time; one more try if the engine still
                    answers a probe, and VoiceEngineDown if it does not, which
                    stops the job at once instead of waiting on every line
@@ -310,18 +363,26 @@ def _synth_one(engine, seg: dict, voice_id: Optional[str], language: str, seed: 
     req = SynthesisRequest(text=text, language=language, voice_id=voice_id, seed=seed, duration=slot)
     started = time.monotonic()
     res = None
-    for attempt in (1, 2):
+    cut_seeds = list(cut_seeds)
+    timed_out = False
+    while True:   # each retry below is bounded: the cut seeds run out, a timeout is retried once
         try:
-            res = engine.synthesize(req)
+            res = _answer(engine.synthesize, req, cancel_check, log)
             break
         except SynthesisCut as e:
+            if cut_seeds:
+                log("   %s: ran away, cut at %.1fs (%s), trying a new seed" % (err_label, e.cut_at, _slot_words(slot)))
+                req = dataclasses.replace(req, seed=cut_seeds.pop(0))
+                continue
             log("   %s: ran away, cut at %.1fs (%s), skipped" % (err_label, e.cut_at, _slot_words(slot)))
+            logger.warning("SYNTH SKIPPED %s: ran away, cut at %.1fs", err_label, e.cut_at)   # the job's file keeps the line above as INFO
             _note(stats, err_label, time.monotonic() - started, False)
             return None
         except SynthesisTimeout as e:
             if not _engine_alive(engine):
                 raise VoiceEngineDown(err_label) from e
-            if attempt == 1:
+            if not timed_out:
+                timed_out = True
                 log("   %s: no answer in %.0fs, retrying" % (err_label, e.waited))
                 # Not the identical request again: the same seed makes about the
                 # same tokens, and it waits behind the one abandoned. A new
@@ -329,8 +390,11 @@ def _synth_one(engine, seg: dict, voice_id: Optional[str], language: str, seed: 
                 req = dataclasses.replace(req, seed=(seed or 0) + 7919, wait=2 * e.waited)
                 continue
             log("   %s: no answer in %.0fs again, skipped" % (err_label, e.waited))
+            logger.warning("SYNTH SKIPPED %s: no answer in %.0fs again", err_label, e.waited)
             _note(stats, err_label, time.monotonic() - started, False)
             return None
+        except JobCancelled:
+            raise   # Stop, not a line that failed
         except Exception as e:
             # A crashed engine answers every later line with a connection
             # error: without this the job ran on, skipping them all, and
@@ -339,6 +403,7 @@ def _synth_one(engine, seg: dict, voice_id: Optional[str], language: str, seed: 
                 raise VoiceEngineDown(err_label) from e
             log("   %s: %s synth failed (%s) - skipping"
                 % (err_label, getattr(engine, "log_name", "Qwen"), str(e)[:80]))
+            logger.warning("SYNTH SKIPPED %s: %s failed (%s)", err_label, getattr(engine, "log_name", "Qwen"), type(e).__name__)
             _note(stats, err_label, time.monotonic() - started, False)
             return None
     took = time.monotonic() - started
@@ -400,7 +465,7 @@ def _rest_engine(engine, log: Callable[[str], None]) -> None:
     if mb is None or mb <= ENGINE_RESTART_MB:
         return
     log("   voice engine holds %.1f GB: starting it again before the next line" % (mb / 1024.0))
-    engine.restart()
+    _engine_link(log, engine.restart)
 FAST_EXTRA_LETTERS = 6     # heard this many more letters than the text: words were added
 FAST_MAX_OVER_SLOT = 1.6
 # A line with under FAST_SHORT_SLOT_S of slot is made FAST_SHORT_TAKES times
@@ -408,6 +473,12 @@ FAST_MAX_OVER_SLOT = 1.6
 # its text, then fits (within FAST_SHORT_MAX_OVER of the slot), then lands
 # closest to the slot: a short line has no room for a stutter or a slow take.
 FAST_SHORT_SLOT_S = 2.0
+# A line that runs away in Fast mode was left out of the dub for good. Made
+# again with a new seed it mostly does not: of 6 long Greek, Arabic and
+# Spanish runaways all 6 came out within 2 new seeds, of 6 short English ones
+# 4 (MOSS-TTS-Nano, C94, 2026-11-24). Its first try gets this many more. The
+# cut audio itself is no use: a short line's was babble past its first words.
+FAST_CUT_RETRIES = 2
 FAST_SHORT_TAKES = 3
 # Each made line is also compared with its speaker's voice reference (CAM++,
 # the speaker-identity check's embedder). The anchor briefing came out as
@@ -662,7 +733,8 @@ def _check_fast_lines(engine, segments: List[dict], seg_speakers: List[str], voi
                       language: str, work_dir: str, paths: List[Optional[str]], slots: List[float],
                       log: Callable[[str], None], stats: list,
                       takes: Optional[Dict[int, List[str]]] = None,
-                      remake_seed: Optional[int] = None) -> set:
+                      remake_seed: Optional[int] = None,
+                      cancel_check: Optional[Callable[[], bool]] = None) -> set:
     """Hear every made line back (see FAST_REMAKES) and replace, in place,
     each that came out wrong with the best of up to FAST_REMAKES new tries.
     `takes` holds a short line's other takes (FAST_SHORT_TAKES): they are
@@ -671,6 +743,8 @@ def _check_fast_lines(engine, segments: List[dict], seg_speakers: List[str], voi
     same dub; a remade line passes `remake_seed` instead, so its new tries
     differ from the first pass's too (remake_seed + 1, + 2, ...).
     Without a working Whisper the lines stay as made, and the log says so.
+    cancel_check is asked before each line made again: Stop waited for them
+    all, 6 min 42 s on a 22-minute video (Windows W19, 2026-12-19).
     Returns the lines no try came out right for."""
     tries = [(i, p) for i, p in enumerate(paths) if p]
     extra_files = []
@@ -690,11 +764,13 @@ def _check_fast_lines(engine, segments: List[dict], seg_speakers: List[str], voi
         if again:
             _rest_engine(engine, log)
         for i in again:
+            raise_if_cancelled(cancel_check, log)
             log("   line %d: %s - made again" % (i, _why_again(best[i], slots[i])))
             p = os.path.join(work_dir, "qwen_line_%d_r%d.wav" % (i, round_no + 1))
             seed = (remake_seed + round_no + 1) if remake_seed is not None else 1000 * i + 100 * (round_no + 1)
             made = _synth_one(engine, segments[i], _voice_of(voice_ids, seg_speakers, i), language, seed, p,
-                              log, "line %d try %d" % (i, round_no + 2), slot=slots[i], stats=stats)
+                              log, "line %d try %d" % (i, round_no + 2), slot=slots[i], stats=stats,
+                              cancel_check=cancel_check)
             if made:
                 tries.append((i, made))
                 extra_files.append(made)
@@ -707,6 +783,7 @@ def _synth_merged_unit(
     engine, segments: List[dict], seg_speakers: List[str], voice_ids: Dict[str, str],
     language: str, work_dir: str, unit: List[int], seed: int, out_paths: List[str],
     log: Callable[[str], None], slot: Optional[float] = None, stats: Optional[list] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> bool:
     """One TTS call for a merge unit's combined text, then split the result back
     into out_paths[j] (same order as `unit`) at the energy valley between
@@ -720,7 +797,7 @@ def _synth_merged_unit(
     tmp_path = os.path.join(work_dir, "qwen_unit_%d_seed%d.wav" % (i0, seed))
     unit_wav = _synth_one(engine, {"text": merged_text}, voice_id, language, seed, tmp_path,
                           log, "merged unit @line %d (+%d follower(s))" % (i0, len(unit) - 1),
-                          slot=slot, stats=stats)
+                          slot=slot, stats=stats, cancel_check=cancel_check)
     if unit_wav is None:
         return False
     member_texts = [segments[i].get("text", "") for i in unit]
@@ -851,16 +928,25 @@ class _LineSynth:
         # again. A cut or failed line never wrote a file, so it is retried.
         return self.reuse_lines and all(os.path.isfile(q) and os.path.getsize(q) > 44 for q in paths)
 
-    def line(self, i: int, seed: int, path: str, label: str) -> Optional[str]:
+    def line(self, i: int, seed: int, path: str, label: str, cut_seeds: tuple = ()) -> Optional[str]:
         """Line i made once, in its speaker's voice (_synth_one)."""
         return _synth_one(self.engine, self.segments[i], _voice_of(self.voice_ids, self.seg_speakers, i),
-                          self.language, seed, path, self.log, label, slot=self.slots[i], stats=self.stats)
+                          self.language, seed, path, self.log, label, slot=self.slots[i], stats=self.stats,
+                          cut_seeds=cut_seeds, cancel_check=self.cancel_check)
+
+    def first(self, i: int, path: str) -> Optional[str]:
+        """Line i's first try in Fast mode; on an engine with free retakes a
+        runaway is made again with FAST_CUT_RETRIES new seeds."""
+        free = getattr(self.engine, "free_retakes", False)
+        more = tuple(1000 * i + 10 * (k + 1) for k in range(FAST_CUT_RETRIES)) if free else ()
+        return self.line(i, 1000 * i, path, "line %d" % i, cut_seeds=more)
 
     def unit(self, unit: List[int], seed: int, out_paths: List[str]) -> bool:
         """A merge unit's lines made in one engine call (_synth_merged_unit)."""
         return _synth_merged_unit(self.engine, self.segments, self.seg_speakers, self.voice_ids, self.language,
                                   self.work_dir, unit, seed, out_paths, self.log,
-                                  slot=sum(self.slots[i] for i in unit), stats=self.stats)
+                                  slot=sum(self.slots[i] for i in unit), stats=self.stats,
+                                  cancel_check=self.cancel_check)
 
 
 def _synth_fast_line(synth: _LineSynth, i: int, takes: Dict[int, List[str]]) -> Optional[str]:
@@ -869,7 +955,7 @@ def _synth_fast_line(synth: _LineSynth, i: int, takes: Dict[int, List[str]]) -> 
     FAST_SHORT_TAKES times; the takes after the first wait in takes[i] for
     the line check to choose from."""
     p = os.path.join(synth.work_dir, "qwen_line_%d.wav" % i)
-    made = synth.line(i, 1000 * i, p, "line %d" % i)
+    made = synth.first(i, p)
     if getattr(synth.engine, "free_retakes", False) and 0 < synth.slots[i] < FAST_SHORT_SLOT_S:
         more = [synth.line(i, 1000 * i + k, os.path.join(synth.work_dir, "qwen_line_%d_s%d.wav" % (i, k)),
                            "line %d take %d" % (i, k + 1))
@@ -904,12 +990,13 @@ def _synth_fast(synth: _LineSynth, units: List[List[int]]) -> List[Optional[str]
                 paths[i] = p
         else:
             for i, p in zip(unit, unit_paths):
-                paths[i] = synth.line(i, 1000 * i, p, "line %d" % i)
+                paths[i] = synth.first(i, p)
     if reused:
         synth.log("   %d line(s) kept from the earlier run" % reused)
     if getattr(synth.engine, "free_retakes", False):
         _check_fast_lines(synth.engine, synth.segments, synth.seg_speakers, synth.voice_ids, synth.language,
-                          synth.work_dir, paths, synth.slots, synth.log, synth.stats, takes)
+                          synth.work_dir, paths, synth.slots, synth.log, synth.stats, takes,
+                          cancel_check=synth.cancel_check)
     return paths
 
 
@@ -921,6 +1008,8 @@ def _unit_takes(synth: _LineSynth, unit: List[int], n_takes: int):
     rows: Dict[int, List[Optional[str]]] = {i: [] for i in unit}
     reused = 0
     for k in range(n_takes):
+        # Between takes too: Stop waited for all four of the lines being made, 98.6 s on a 10 s clip (H60, 2026-12-19).
+        raise_if_cancelled(synth.cancel_check, synth.log)
         out_paths = [os.path.join(synth.work_dir, "qwen_line_%d_t%d.wav" % (i, k)) for i in unit]
         if synth.kept(out_paths):
             made = out_paths
@@ -1115,10 +1204,12 @@ def fit_to_pace(engine, translator, segments: List[dict], seg_speakers: List[str
             if row["why"]:
                 continue
             trial[i]["text"] = new.strip()
+            raise_if_cancelled(cancel_check, log)
             new_paths[i] = _synth_one(engine, trial[i], voice_ids.get(spk[i]), language, 1000 * i + 50 + rnd,
                                       os.path.join(work_dir, "qwen_line_%d_pace.wav" % i), log,
-                                      "line %d rewrite" % i, slot=slots[i])
-        wrong = (_check_fast_lines(engine, trial, spk, voice_ids, language, work_dir, new_paths, slots, log, [])
+                                      "line %d rewrite" % i, slot=slots[i], cancel_check=cancel_check)
+        wrong = (_check_fast_lines(engine, trial, spk, voice_ids, language, work_dir, new_paths, slots, log, [],
+                                   cancel_check=cancel_check)
                  if any(new_paths) else set())
         new_durs = line_play_durations(new_paths)
         for row in rows:
@@ -1318,7 +1409,7 @@ def run_qwen_dub(
     log("   %d/%d speaker reference(s) built (4-7s contiguous span)" % (len(refs), len(speakers)))
     # A voice for every speaker (TTSEngine.assign_voices): Qwen3-TTS clones
     # each reference once.
-    voice_ids = engine.assign_voices(refs, speakers, work_dir, log, mode=voice_mode)
+    voice_ids = _engine_link(log, engine.assign_voices, refs, speakers, work_dir, log, mode=voice_mode)
     write_speaker_refs_manifest(refs, sample_cues, work_dir)
     # assign_voices writes each reference to ref_wav_path -- reuse it as the
     # scorer's speaker-embedding source (best-of-N selection compares takes against these).
@@ -1379,6 +1470,8 @@ def resynth_one_line(work_dir, entry, text, language):
         refs = json.load(f)
     ref_text = (refs.get(spk) or {}).get("ref_text") or ""
 
+    # The engine the dub was made with (job.json "tts"), so a remade line is
+    # the same voice model as the lines around it.
     try:
         with open(os.path.join(work_dir, "job.json"), encoding="utf-8") as f:
             voice = json.load(f).get("tts")
@@ -1393,8 +1486,11 @@ def resynth_one_line(work_dir, entry, text, language):
     # words (user decision 2026-08-28).
     seed = random.randrange(1, 2**31)
     slot = max(0.0, float(entry.get("end", 0) or 0) - float(entry.get("start", 0) or 0)) or None
+    # A runaway gets the first pass's new seeds, clear of the check's seed + 1, + 2 (C94).
+    free = getattr(engine, "free_retakes", False)
     made = _synth_one(engine, {"text": text}, voice_id, language, seed,
-                      out_path, lambda m: None, "line %d" % i, slot=slot)
+                      out_path, lambda m: None, "line %d" % i, slot=slot,
+                      cut_seeds=tuple(seed + 101 + k for k in range(FAST_CUT_RETRIES)) if free else ())
     if made:
         # Heard back like a line the first pass made: a stray sound next to the
         # sentence is cut, a wrong take made again (2026-10-03). Only line i is

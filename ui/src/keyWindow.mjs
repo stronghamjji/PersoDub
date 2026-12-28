@@ -10,7 +10,7 @@
 // #keyCancel), and the dropdowns that need a key: #dubModeSelect, #sepSelect,
 // #sttSelect and #translateSelect.
 import { t } from "./i18n.mjs";
-import { record as recordStep } from "./events.mjs";
+import { record as recordStep, keyPress } from "./events.mjs";
 
 /**
  * @param {object} deps
@@ -102,6 +102,7 @@ export function initKeyWindow({ $, keySaved, onSaved, persoKeyLink = () => null,
     $("keyError").textContent = "";
     $("keySave").disabled = true;
     $("keyOverlay").classList.add("open");
+    record("key_window_shown", { kind, space_only: spaceOnly });   // beside key_saved: opened and left is the difference
     if (spaceOnly) loadKeySpaces(null);
     else $("keyInput").focus();
   }
@@ -136,7 +137,7 @@ export function initKeyWindow({ $, keySaved, onSaved, persoKeyLink = () => null,
     keyLookupTimer = setTimeout(() => loadKeySpaces(key), 400);   // a paste settles at once
   });
   $("keySpace").addEventListener("change", paintKeySave);
-  $("keyInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("keySave").disabled) $("keySave").click(); });
+  $("keyInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("keySave").disabled) { keyPress($("keySave")); $("keySave").click(); } });
   $("keyCancel").addEventListener("click", () => closeKey(false));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && $("keyOverlay").classList.contains("open")) { e.stopPropagation(); closeKey(false); }

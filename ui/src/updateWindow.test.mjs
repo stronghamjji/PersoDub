@@ -2,8 +2,9 @@
 // the shell announces -- including an older shell that sends no date or notes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { updateLive, updateCardView, updateWindowView, noteLines, releaseDay, wireUpdates, whatsNewLines } from "./updateWindow.mjs";
-import { setLanguage } from "./i18n.mjs";
+import { updateLive, updateCardView, updateWindowView, noteLines, releaseDay, wireUpdates } from "./updateWindow.mjs";
+import { readFileSync } from "node:fs";
+import { loadTable, setLanguage } from "./i18n.mjs";
 
 const DOWNLOADING = { version: "0.7.1", phase: "downloading", pct: 42 };
 const READY = { version: "0.7.1", phase: "ready", pct: 100,
@@ -12,10 +13,10 @@ const READY = { version: "0.7.1", phase: "ready", pct: 100,
 // The top bar's update icon moved onto the Home sidebar's What's new card
 // (2026-10-21): a dot while an update downloads or waits, and the title names
 // it once it is on disk.
-test("the card is plain What's new with no update, dotted while one downloads, and named once ready", () => {
+test("the card is plain What's new with no update or while one downloads, and dotted and named once ready", () => {
   assert.deepEqual(updateCardView(null), { live: false, tip: "", title: "" });
   assert.deepEqual(updateCardView(undefined), { live: false, tip: "", title: "" });
-  assert.deepEqual(updateCardView(DOWNLOADING), { live: true, tip: "Update available", title: "" });
+  assert.deepEqual(updateCardView(DOWNLOADING), { live: false, tip: "", title: "" });
   assert.deepEqual(updateCardView(READY), { live: true, tip: "Update available", title: "Update 0.7.1 is ready" });
   assert.equal(updateLive({ version: "0.7.1", phase: "something-else" }), false);
   assert.equal(updateLive({ phase: "ready" }), false, "no version, nothing to offer");
@@ -23,12 +24,17 @@ test("the card is plain What's new with no update, dotted while one downloads, a
 
 test("with no update the window says so and shows the running version's list", () => {
   const v = updateWindowView(null, { current: "0.7.0", currentNotes: ["One", "Two"] });
-  assert.equal(v.title, "PersoDub is up to date");
+  assert.equal(v.title, "This is the latest version");
   assert.equal(v.current, "Current version: 0.7.0");
   assert.equal(v.next, "");
   assert.equal(v.button, null);
   assert.deepEqual(v.notes, ["One", "Two"]);
   assert.equal(v.notesLink, null);
+  // The title says the same in both languages, with no app name in front (owner, 2026-11-19).
+  const table = (code) => JSON.parse(readFileSync(new URL(`../../static/i18n/ui.${code}.json`, import.meta.url), "utf8"));
+  assert.equal(table("en")["This is the latest version"], "This is the latest version");
+  assert.equal(table("ko")["This is the latest version"], "최신 버전이에요");
+  for (const code of ["en", "ko"]) assert.equal(Object.hasOwn(table(code), "{app} is up to date"), false, code);
 });
 
 test("a check that found no answer says so, not that PersoDub is up to date", () => {
@@ -39,6 +45,29 @@ test("a check that found no answer says so, not that PersoDub is up to date", ()
   assert.equal(v.button, null);
   assert.deepEqual(v.notes, ["One"]);
   assert.equal(updateCardView({ phase: "check-failed" }).live, false);
+});
+
+// A build with no update address checks nothing
+// (desktop/src/updateFlow.js): "up to date" would be a guess.
+test("an app that did not check says only its version, never that it is up to date", async () => {
+  const v = updateWindowView({ phase: "check-off" }, { current: "0.9.1", currentNotes: ["One"] });
+  assert.equal(v.title, "Current version: 0.9.1");
+  assert.deepEqual([v.current, v.next, v.running, v.button], ["", "", "", null]);
+  assert.deepEqual(v.notes, ["One"]);
+  assert.equal(updateCardView({ phase: "check-off" }).live, false);
+  const ko = JSON.parse(readFileSync(new URL("../../static/i18n/ui.ko.json", import.meta.url), "utf8"));
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ko });
+  try {
+    await loadTable("ko");
+    setLanguage("ko");
+    const kv = updateWindowView({ phase: "check-off" }, { current: "0.9.1" });
+    assert.equal(kv.title, "현재 버전: 0.9.1");
+    assert.ok(!kv.title.includes("최신"));
+  } finally {
+    globalThis.fetch = real;
+    setLanguage("en");
+  }
 });
 
 test("a download that broke shows no button and says what to do, and the card still has its dot", () => {
@@ -111,34 +140,6 @@ test("release notes: nothing gives no lines", () => {
   assert.deepEqual(noteLines(undefined, "1"), []);
 });
 
-// The GitHub release's description stays in English (owner, 2026-10-21): the
-// window shows the new version's own list (its app/whats_new.json, which the
-// shell reads) in the page's language, and the description only without it.
-const WHATS_NEW = { notes: ["Faster dubbing.", "A clearer Help."], notes_ko: ["더빙이 빨라졌어요.", "도움말이 쉬워졌어요."] };
-
-test("the new version's own list: the Korean one on a Korean page, the English one otherwise", (t) => {
-  t.after(() => setLanguage("en"));
-  setLanguage("ko");
-  assert.deepEqual(updateWindowView({ ...READY, whatsNew: WHATS_NEW }).notes, ["더빙이 빨라졌어요.", "도움말이 쉬워졌어요."]);
-  setLanguage("en");
-  assert.deepEqual(updateWindowView({ ...READY, whatsNew: WHATS_NEW }).notes, ["Faster dubbing.", "A clearer Help."]);
-  assert.deepEqual(whatsNewLines(WHATS_NEW, "fr"), WHATS_NEW.notes, "any other language reads the English");
-  // A file with no Korean list gives its English one, as the app's own What's new does.
-  assert.deepEqual(whatsNewLines({ notes: ["Faster dubbing."], notes_ko: [] }, "ko"), ["Faster dubbing."]);
-});
-
-test("without the new version's list -- not read, no file at that tag, an older shell -- the release's notes show", (t) => {
-  t.after(() => setLanguage("en"));
-  setLanguage("ko");
-  assert.deepEqual(updateWindowView(READY).notes, ["ElevenLabs voices.", "Erase box fits"]);
-  assert.deepEqual(updateWindowView({ ...READY, whatsNew: { notes: [], notes_ko: [] } }).notes, ["ElevenLabs voices.", "Erase box fits"]);
-  assert.deepEqual(whatsNewLines(undefined, "ko"), []);
-  // And with neither, the link to the release page, as before.
-  const v = updateWindowView({ version: "0.7.1", phase: "ready", pct: 100 }, { notesPage: (version) => `https://example.test/o/r/releases/tag/v${version}` });
-  assert.deepEqual(v.notes, []);
-  assert.equal(v.notesLink, "https://example.test/o/r/releases/tag/v0.7.1");
-});
-
 test("release day reads an ISO date and gives up on anything else", () => {
   assert.equal(releaseDay("2026-09-30T12:00:00.000Z"), "2026-09-30");
   assert.equal(releaseDay("not a date"), "");
@@ -180,7 +181,7 @@ test("an update announced before the page listened is asked for and offered", as
   try {
     let listening = false;
     const shell = { onUpdateState: () => { listening = true; }, getUpdateState: async () => READY };
-    wireUpdates({ $, shell, notesPage: () => "" });
+    wireUpdates({ $, shell });
     await settle();
     assert.ok($("homeWhatsNew").classList.contains("live"), "the card has its dot");
     assert.equal($("homeWhatsNewTitle").textContent, "Update 0.7.1 is ready");
@@ -194,7 +195,7 @@ test("a state the shell announced to the listener is not replaced by the answer"
   const { $, restore } = standInPage();
   try {
     const shell = { onUpdateState: (cb) => cb(READY), getUpdateState: async () => DOWNLOADING };
-    wireUpdates({ $, shell, notesPage: () => "" });
+    wireUpdates({ $, shell });
     await settle();
     assert.equal($("updGo").textContent, "Restart to update");
   } finally { restore(); }
@@ -203,24 +204,50 @@ test("a state the shell announced to the listener is not replaced by the answer"
 test("a shell with nothing to say, or without the question, leaves the card as it is", async () => {
   const { $, restore } = standInPage();
   try {
-    wireUpdates({ $, shell: { onUpdateState() {}, getUpdateState: async () => null }, notesPage: () => "" });
+    wireUpdates({ $, shell: { onUpdateState() {}, getUpdateState: async () => null } });
     await settle();
     assert.equal($("homeWhatsNew").classList.contains("live"), false);
-    wireUpdates({ $, shell: { onUpdateState() {} }, notesPage: () => "" });
+    wireUpdates({ $, shell: { onUpdateState() {} } });
     await settle();
     assert.equal($("homeWhatsNew").classList.contains("live"), false);
   } finally { restore(); }
 });
 
-test("a downloading update dots the card and leaves its What's new title alone", async () => {
+// Owner, 2026-11-19: nothing shows while the update downloads; once it is on
+// disk the card and the window say so, and Restart to update is the way.
+test("a downloading update shows nothing, and the window opens once it is ready", async () => {
   const { $, restore } = standInPage();
   try {
     $("homeWhatsNewTitle").textContent = "What’s new in 0.7.0";
-    wireUpdates({ $, shell: { onUpdateState: (cb) => cb(DOWNLOADING) }, notesPage: () => "" });
+    let announce = null;
+    wireUpdates({ $, shell: { onUpdateState: (cb) => { announce = cb; } } });
+    announce(DOWNLOADING);
+    await settle();
+    assert.equal($("homeWhatsNew").classList.contains("live"), false, "no dot");
+    assert.equal($("homeWhatsNew").title, "");
+    assert.equal($("homeWhatsNewTitle").textContent, "What’s new in 0.7.0");
+    assert.equal($("updateOverlay").classList.contains("open"), false, "and no window");
+    announce(READY);
     await settle();
     assert.ok($("homeWhatsNew").classList.contains("live"));
-    assert.equal($("homeWhatsNew").classList.contains("ready"), false);
-    assert.equal($("homeWhatsNewTitle").textContent, "What’s new in 0.7.0");
-    assert.equal($("homeWhatsNew").title, "Update available");
+    assert.equal($("homeWhatsNewTitle").textContent, "Update 0.7.1 is ready");
+    assert.ok($("updateOverlay").classList.contains("open"), "the window opens by itself");
+    assert.equal($("updGo").textContent, "Restart to update");
   } finally { restore(); }
+});
+
+// One language in the window (owner, 2026-12-04): the window showed its
+// English and Korean notes together, because latest.yml carries one text.
+test("the update's notes come in the app's language alone, English when it has none, the feed's text only without the file", () => {
+  const state = { ...READY, releaseNotes: "English one.\nEnglish two.\n한국어 하나.\n한국어 둘.",
+    notesByLanguage: { notes: ["English one.", "English two."], notes_ko: ["한국어 하나.", "한국어 둘."] } };
+  setLanguage("ko");
+  assert.deepEqual(updateWindowView(state, { current: "0.7.0" }).notes, ["한국어 하나.", "한국어 둘."]);
+  setLanguage("pt");
+  assert.deepEqual(updateWindowView(state, { current: "0.7.0" }).notes, ["English one.", "English two."]);
+  setLanguage("en");
+  assert.deepEqual(updateWindowView(state, { current: "0.7.0" }).notes, ["English one.", "English two."]);
+  // A release with no notes file, or a file that could not be read: as before.
+  assert.deepEqual(updateWindowView({ ...state, notesByLanguage: undefined }, { current: "0.7.0" }).notes,
+    ["English one.", "English two.", "한국어 하나.", "한국어 둘."]);
 });

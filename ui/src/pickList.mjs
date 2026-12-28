@@ -14,8 +14,15 @@ export function placeList(list, btn) {
   list.style.width = `${Math.min(Math.max(r.width, 300), 420)}px`;
   const below = r.bottom + 5;
   const screen = globalThis.innerHeight ?? Infinity;   // none in the tests' stand-in page
-  if (below + list.offsetHeight > screen && r.top > list.offsetHeight + 5) list.style.bottom = `${screen - r.top + 5}px`;
-  else list.style.top = `${below}px`;
+  const room = { below: screen - below - 8, above: r.top - 5 - 8 };
+  const h = list.offsetHeight;
+  const under = h <= room.below || (h > room.above && room.below >= room.above);
+  // A list longer than the room on either side scrolls inside itself, so no option is cut off.
+  const space = under ? room.below : room.above;
+  if (h > space) { list.style.maxHeight = `${space}px`; list.style.overflowY = "auto"; }
+  if (under) list.style.top = `${below}px`;
+  else list.style.bottom = `${screen - r.top + 5}px`;
+  list.querySelector?.(".model-opt.on")?.scrollIntoView?.({ block: "nearest" });
 }
 
 /** Up and down move between the options that can be chosen; Escape closes

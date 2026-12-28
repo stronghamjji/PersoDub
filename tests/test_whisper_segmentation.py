@@ -73,3 +73,37 @@ def test_split_of_empty_word_list():
 def test_korean_prompt_is_punctuated():
     # The prompt is what teaches Whisper to emit sentence marks at all.
     assert "?" in wt.SENTENCE_PROMPTS["ko"] or "." in wt.SENTENCE_PROMPTS["ko"]
+
+
+class _Seg:
+    def __init__(self, text, start, end, words=None):
+        self.text, self.start, self.end, self.words = text, start, end, words
+
+
+class _Info:
+    language = "en"
+
+
+class _TailBreaksWordTimes:
+    """faster-whisper 1.2.1 on a clip a few frames past 30 s: the first window's lines come out, then the
+    word alignment of the last one raises (find_alignment, seen on a 30.016 s clip on Mac and Windows, 2026-12-19)."""
+    def __init__(self):
+        self.asked = []
+
+    def transcribe(self, audio_path, language=None, word_timestamps=False, **kw):
+        self.asked.append(word_timestamps)
+
+        def lines():
+            yield _Seg(" We are going.", 0.0, 2.0, [FakeWord(" We", 0.0, 0.5)] if word_timestamps else None)
+            if word_timestamps:
+                raise IndexError("boolean index did not match indexed array along axis 0")
+            yield _Seg(" Back to the Moon.", 2.0, 4.0)
+        return lines(), _Info()
+
+
+def test_word_times_that_cannot_be_made_do_not_fail_the_transcript():
+    model = _TailBreaksWordTimes()
+    cues, language = wt._transcribe_with(model, "clip.wav", None, True)
+    assert model.asked == [True, False]
+    assert [c["text"] for c in cues] == ["We are going.", "Back to the Moon."]
+    assert language == "en"

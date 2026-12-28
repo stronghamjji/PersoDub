@@ -5,7 +5,6 @@ what these pin down is the promise the two routes make to the agent tool:
 say the price before spending, write the .srt next to the video, and never
 write over a file that is already there.
 """
-import math
 
 from fastapi.testclient import TestClient
 
@@ -29,7 +28,7 @@ class _FakePerso:
         self.transcribed = []
 
     def describe_workspace(self):
-        return {"seq": 1, "name": "test", "credits": 100}
+        return {"seq": 1, "name": "test", "tier": "Pro", "credits": 100}
 
     def transcribe(self, video_path, space_seq=None):
         self.transcribed.append(video_path)
@@ -53,9 +52,12 @@ def test_estimate_names_the_price_before_anything_is_spent(monkeypatch, tmp_path
     assert r.status_code == 200
     body = r.json()
     assert body["seconds"] == 47.0
-    # Measured 2026-08-31: 2 credits for a 10s clip -- about 1 per 5 seconds.
-    assert body["credits_estimate"] == math.ceil(47.0 / 5)
+    # Perso's price table, read 2026-11-10: 0.05 credits per second, quoted up to a tenth.
+    assert body["credits_estimate"] == 2.4
     assert body["credits_balance"] == 100
+    # ...and the plan, which prices a Perso dubbing nobody chose a model for
+    # (app/mcp_server.py _dub_question).
+    assert body["tier"] == "Pro"
     assert fake.transcribed == []          # an estimate must never transcribe
 
 
@@ -96,6 +98,20 @@ def test_extract_writes_the_srt_next_to_the_video(monkeypatch, tmp_path):
     assert "안녕하세요" in text
     assert "00:00:00" in text
     assert fake.transcribed == [str(video)]
+
+
+def test_extract_leaves_its_start_and_end_in_the_log_and_a_failure_too(monkeypatch, tmp_path, caplog):
+    import logging
+    fake, video = _wire(monkeypatch, tmp_path)
+    with caplog.at_level(logging.INFO, logger="persodub.api.results"):
+        assert client.post("/api/subtitles/extract", json={"video_path": str(video)}).status_code == 200
+        fake.transcribe = lambda p, space_seq=None: 1 / 0
+        assert client.post("/api/subtitles/extract", json={"video_path": str(video)}).status_code == 503
+    said = [r.getMessage() for r in caplog.records if r.getMessage().startswith("SUBTITLES")]
+    assert said == ["SUBTITLES extract START engine=perso", "SUBTITLES extract DONE engine=perso lines=1",
+                    "SUBTITLES extract START engine=perso", "SUBTITLES extract FAILED engine=perso (ZeroDivisionError)"]
+    # Never the video's name.
+    assert "쇼츠" not in caplog.text
 
 
 def test_extract_never_writes_over_an_existing_file(monkeypatch, tmp_path):
@@ -161,3 +177,10 @@ def test_extract_rejects_an_unknown_engine(monkeypatch, tmp_path):
     r = client.post("/api/subtitles/extract",
                     json={"video_path": str(video), "engine": "cloud9"})
     assert r.status_code == 422
+
+
+def test_estimate_is_the_price_to_a_tenth_and_never_under(monkeypatch, tmp_path):
+    for seconds, credits in [(10.0, 0.5), (10.03, 0.6), (20.0, 1.0), (61.2, 3.1), (0.0, 0.0)]:
+        _fake, video = _wire(monkeypatch, tmp_path, duration=seconds)
+        r = client.get("/api/subtitles/estimate", params={"video_path": str(video)})
+        assert r.json()["credits_estimate"] == credits, seconds

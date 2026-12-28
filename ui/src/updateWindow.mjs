@@ -4,9 +4,9 @@
 // card carries its red dot and, once the update is on disk, says so in its
 // title. The shell downloads a new
 // version in the background and announces {version, phase: "downloading" |
-// "ready" | "download-failed", pct, releaseDate?, releaseNotes?, whatsNew?} as it goes (desktop/src/updater.js
-// nextUpdateState), or {phase: "check-failed"} when it found
-// nothing (desktop/src/updateFlow.js); this file turns that into what the card and the window
+// "ready" | "download-failed", pct, releaseDate?, releaseNotes?, notesByLanguage?} as it goes (desktop/src/updater.js
+// nextUpdateState), or {phase: "check-failed" | "check-off"} when it found
+// nothing or did not look (desktop/src/updateFlow.js); this file turns that into what the card and the window
 // show. A shell built before releaseDate/releaseNotes existed sends only the
 // first three -- the window then leaves out the date and links to the release
 // page. Outside the desktop shell nothing is announced and the card stays
@@ -14,17 +14,22 @@
 //
 // Everything this file touches is #homeWhatsNew (its class and tip, and
 // #homeWhatsNewTitle once the update is ready) and #updateOverlay.
-import { t, currentLanguage } from "./i18n.mjs";
+import { currentLanguage, t } from "./i18n.mjs";
 
 // An update exists (found and downloading, on disk, or its download broke).
 export function updateLive(state) {
   return !!state?.version && ["downloading", "ready", "download-failed"].includes(state.phase);
 }
 
-// The card's dot while an update downloads or waits, and the title it takes
-// once the update is on disk ("" keeps the card's own What's new).
+// A download in progress is not shown (owner, 2026-11-19): no dot, and the
+// window does not open by itself until there is something to do about it.
+// Opened by hand, the window still says what is true (the percent).
+const quiet = (state) => state?.phase === "downloading";
+
+// The card's dot once an update waits (or its download broke), and the title
+// it takes once the update is on disk ("" keeps the card's own What's new).
 export function updateCardView(state) {
-  if (!updateLive(state)) return { live: false, tip: "", title: "" };
+  if (!updateLive(state) || quiet(state)) return { live: false, tip: "", title: "" };
   return { live: true, tip: t("Update available"),
     title: state.phase === "ready" ? t("Update {version} is ready", { version: state.version }) : "" };
 }
@@ -46,8 +51,8 @@ function decode(s) {
   });
 }
 
-// Release notes as plain lines. electron-updater hands over the GitHub
-// release's body as HTML, as a plain string, as a list of {version, note}, or
+// Release notes as plain lines. electron-updater hands over the release's
+// notes (latest.yml's releaseNotes) as HTML, as a plain string, as a list of {version, note}, or
 // as nothing. The tags are only ever stripped here; the page writes the lines
 // with textContent, so nothing from the network becomes markup.
 export function noteLines(notes, version) {
@@ -66,15 +71,12 @@ export function noteLines(notes, version) {
     .filter((l) => l && !/^what.?s new$/i.test(l));
 }
 
-// The new version's own list of changes, which the shell reads from that
-// version's app/whats_new.json (desktop/src/updater.js readWhatsNew), in the
-// page's language: the Korean list on a Korean page, else the English one --
-// also when the file has no Korean list, as GET /api/whats-new picks. [] when
-// the shell read none; the window then shows the release's notes, which stay
-// in English on GitHub (owner, 2026-10-21).
-export function whatsNewLines(whatsNew, language) {
-  const own = language === "ko" ? whatsNew?.notes_ko : null;
-  return (own?.length ? own : whatsNew?.notes) || [];
+// The update's notes in one language: the app's own, else English (the same
+// rule as the running version's notes, app/api/misc.py whats_new). [] when the
+// shell read no notes file -- an older release, or a shell that reads none.
+export function ownLanguageNotes(byLanguage, language) {
+  const list = byLanguage?.[`notes_${language}`] || byLanguage?.notes;
+  return Array.isArray(list) ? list.map((l) => String(l)) : [];
 }
 
 /**
@@ -96,12 +98,20 @@ export function updateWindowView(state, { current = "", currentNotes = [], dubRu
       next: t("Check your internet connection, then open {app} again."), released: "", button: null,
       running: "", notes: currentNotes, notesLink: null };
   }
+  // A build with no update address checks nothing
+  // (desktop/src/updateFlow.js): the version, and no word on whether it is the latest.
+  if (state?.phase === "check-off") {
+    return { title: shownCurrent || t("{app}"), current: "", next: "", released: "", button: null,
+      running: "", notes: currentNotes, notesLink: null };
+  }
   if (!updateLive(state)) {
-    return { title: t("{app} is up to date"), current: shownCurrent, next: "", released: "", button: null,
+    return { title: t("This is the latest version"), current: shownCurrent, next: "", released: "", button: null,
       running: "", notes: currentNotes, notesLink: null };
   }
   const day = releaseDay(state.releaseDate);
-  const own = whatsNewLines(state.whatsNew, currentLanguage());
+  // One language when the release wrote its notes per language; the feed's
+  // own text (every language it holds, together) only without that.
+  const own = ownLanguageNotes(state.notesByLanguage, currentLanguage());
   const notes = own.length ? own : noteLines(state.releaseNotes, state.version);
   const ready = state.phase === "ready";
   // A download that broke: no button held at its last percent, and the line
@@ -129,7 +139,7 @@ export function updateWindowView(state, { current = "", currentNotes = [], dubRu
  * Wire the card's mark and the window. `shell` is window.persodubShell or
  * null, and `notesPage(version)` the page the window links to when an update
  * has no notes. The window opens by itself once per session, the first time
- * an update is announced while no other dialog is open; after that from the
+ * an update is on disk (or its download broke) while no other dialog is open; after that from the
  * `persodub:open-update` event (the card's click, ui/src/homeSidebar.mjs).
  */
 export function wireUpdates({ $, shell, notesPage }) {
@@ -200,7 +210,8 @@ export function wireUpdates({ $, shell, notesPage }) {
   function close() { overlay.classList.remove("open"); }
 
   window.addEventListener("persodub:open-update", open);
-  $("updClose").addEventListener("click", close);
+  // No Close in the foot: the corner X, Escape and the backdrop tell it (ui/src/escapeKey.mjs).
+  overlay.addEventListener("dismiss", close);
   overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && overlay.classList.contains("open")) close();
@@ -212,7 +223,7 @@ export function wireUpdates({ $, shell, notesPage }) {
     state = s;
     paintCard();
     if (overlay.classList.contains("open")) paint();
-    else if (!autoShown && updateLive(s) && !document.querySelector(".modal-overlay.open")) {
+    else if (!autoShown && updateLive(s) && !quiet(s) && !document.querySelector(".modal-overlay.open")) {
       autoShown = true;
       open();
     }

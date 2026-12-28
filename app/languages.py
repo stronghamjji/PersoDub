@@ -1,9 +1,10 @@
 """The languages a dub can be made in, per path.
 
 Local dubbing knows what its voice engine speaks: the ten Qwen3-TTS does
-(config.LANGUAGE_NAMES), or the 646 OmniVoice does (app/omnivoice_languages.json,
-taken from the omnivoice package's own table, under OmniVoice's own codes:
-"arb" is Standard Arabic, "yue" Cantonese). Perso's
+(config.LANGUAGE_NAMES), the nineteen MOSS-TTS-Nano does
+(config.MOSS_LANGUAGE_NAMES), or the 646 OmniVoice does
+(app/omnivoice_languages.json, taken from the omnivoice package's own table,
+under OmniVoice's own codes: "arb" is Standard Arabic, "yue" Cantonese). Perso's
 cloud dubbing knows what Perso says it knows: 116 entries (106 languages) on
 2026-10-19, some of them regional variants told apart by a tag (en-GB, es-ES, pt-PT).
 The screen sends one id per language -- the tag when there is one, else the
@@ -23,7 +24,7 @@ import re
 import time
 from typing import Optional
 
-from app import config, setup
+from app import config
 from app.i18n import t
 from app.perso_client import DEFAULT_TTS_MODEL, FALLBACK_TTS_MODEL, TTS_MODEL_RE, TTS_MODELS, model_label
 
@@ -42,20 +43,21 @@ def omnivoice_table() -> tuple:
         return tuple(json.load(f)["languages"])
 
 
-def voice_engine(voice: Optional[str] = None) -> str:
-    """The voice engine a local dub is made with: the one named, or the app's
-    default (app/setup.py) when none is, or one the app does not offer."""
-    voice = (voice or "").strip().lower()
-    return voice if voice in setup.STAGES["voice"][1] else setup.default_for("voice")
-
-
 def local_languages(voice: Optional[str] = None) -> list:
-    """[{id, code, name, tag}] for the local path, by voice engine: Qwen3-TTS's
-    ten, in the product's order (English, Korean, then the rest as
-    configured), or OmniVoice's 646 (the same ten first, then by name)."""
-    if voice_engine(voice) == "omnivoice":
-        return [{"id": e["code"], "code": e["code"], "name": e["name"], "tag": None} for e in omnivoice_table()]
-    return [{"id": c, "code": c, "name": n, "tag": None} for c, n in config.LANGUAGE_NAMES.items()]
+    """[{id, code, name, tag, voices, no_translators}] for the local path: every
+    language a local voice model speaks (MOSS-TTS-Nano's nineteen, Qwen3-TTS's
+    ten first in the product's order, then the rest of OmniVoice's 646 by
+    name), each naming the voice models that speak it and the translators
+    that cannot translate into it. With `voice`, only the ones that voice
+    model speaks."""
+    omni = {e["code"]: e["name"] for e in omnivoice_table()}
+    speaks = {**config.VOICE_LANGUAGES, "omnivoice": omni}
+    out = [{"id": c, "code": c, "name": n, "tag": None,
+            "voices": [v for v, names in speaks.items() if c in names],
+            "no_translators": [tr for tr, codes in config.TRANSLATOR_CANNOT.items() if c in codes]}
+           # The nineteen first and under their own names: a dict keeps a key where it first stood.
+           for c, n in {**config.MOSS_LANGUAGE_NAMES, **omni, **config.MOSS_LANGUAGE_NAMES}.items()]
+    return [e for e in out if not voice or voice in e["voices"]]
 
 
 def _offered(models) -> list:
@@ -136,9 +138,9 @@ def languages_for(dub_mode: str, voice: Optional[str] = None) -> list:
 
 
 def lookup(dub_mode: str, lang_id: str, voice: Optional[str] = None) -> Optional[dict]:
-    """The entry an id names on this path, or None. Local ids are judged by
-    the dub's voice engine (`voice`; empty is the app's default) and may carry
-    a region the model ignores ("pt-BR" is still Portuguese)."""
+    """The entry an id names on this path, or None. Local ids may carry a
+    region the model ignores ("pt-BR" is still Portuguese); a local voice
+    model named must speak it."""
     lang_id = (lang_id or "").strip()
     if not _CODE.match(lang_id):
         return None
@@ -155,14 +157,20 @@ def lookup(dub_mode: str, lang_id: str, voice: Optional[str] = None) -> Optional
     return None
 
 
-def model_for(entry: dict, wanted: Optional[str] = None) -> str:
+def model_for(entry: dict, wanted: Optional[str] = None, tier: Optional[str] = None) -> str:
     """The Perso voice model a dubbing into this language is made with: the
     one asked for when the language has it (ValueError naming both when it
-    does not), else LINNET_4, else ORIOLE, else the first the language has."""
+    does not), else LINNET_4_LITE, else LINNET_4, else ORIOLE, else the first the
+    language has. `tier` is the workspace's plan as Perso's workspace list
+    names it: a Free plan is refused LINNET_4_LITE (VT40314, seen on a Free
+    account 2026-11-18), so its default starts at LINNET_4."""
     models = entry.get("models") or [FALLBACK_TTS_MODEL]
     wanted = (wanted or "").strip().upper()
     if not wanted:
-        return next((m for m in (DEFAULT_TTS_MODEL, FALLBACK_TTS_MODEL) if m in models), models[0])
+        order = (DEFAULT_TTS_MODEL, "LINNET_4", FALLBACK_TTS_MODEL)
+        if str(tier or "").lower() == "free":
+            order = order[1:]
+        return next((m for m in order if m in models), models[0])
     if wanted not in models:
         # No colon before the list: the failed-job line cuts a sentence at
         # its first ": ", and the models it can be dubbed with were lost.

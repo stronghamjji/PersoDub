@@ -32,6 +32,12 @@ test("a draft and an erased video hand back a video and its sound", () => {
   }
 });
 
+test("a voice made from text on its video has nothing called dubbed, in its rows or its files", () => {
+  const rows = exportRows({ ...DUB, voice: true, fromLink: false, subtitled: { href: "/s", name: "voice_ko-sub-clean.mp4" } }, "mp3");
+  assert.deepEqual(rows.map((r) => [r.label, r.name]), [["Video", "voice_ko.mp4"], ["Video with subtitles", "voice_ko-sub-clean.mp4"],
+                                                        ["Subtitles (.srt)", "voice_ko.srt"], ["Audio only", "voice_ko.mp3"]]);
+});
+
 test("a finished dubbing's rows, in the owner's order, with its sound named Dubbed audio", () => {
   const rows = exportRows(STEMS, "wav");
   // The videos, the subtitles, then the sounds (owner, 2026-10-22).
@@ -81,7 +87,7 @@ test("a dubbing's rows stand under Video, Subtitles & script and Audio; the othe
   assert.deepEqual([...html.matchAll(/<div class="export-group">([^<]*)<\/div><a [^>]*data-row="(\w+)"/g)].map((m) => [m[1], m[2]]),
     [["Video", "video"], ["Subtitles &amp; script", "srt"], ["Audio", "audio"]]);
   assert.equal(html.match(/export-group/g).length, 3);
-  assert.equal(html.match(/<a href="#" role="checkbox"/g).length, 7, "seven rows, as before");
+  assert.equal(html.match(/<a href="#" data-press="export_row_\w+" role="checkbox"/g).length, 7, "seven rows, as before");
   // A heading with no row under it is not drawn: no subtitles, no Subtitles.
   const noSrt = rowsHtml(exportRows({ ...STEMS, hasSrt: false }, "mp3"), "mp3");
   assert.deepEqual([...noSrt.matchAll(/class="export-group">([^<]*)</g)].map((m) => m[1]), ["Video", "Audio"]);
@@ -169,9 +175,9 @@ test("the line under the rows names the Downloads folder as a folder, not as the
 
 test("a row is a checkbox, its icon, its name and the place its saved check goes; sound rows carry the switch", () => {
   const html = rowsHtml(exportRows(STEMS, "mp3"), "mp3", ["video"], ["video"]);
-  assert.match(html, /<a href="#" role="checkbox" aria-checked="true" data-row="video" data-name="dub_ko\.mp4" class="saved"><span class="export-check"><svg[^]*?<\/svg><\/span><svg class="icon"[^]*?<\/svg>Dubbed video<span class="export-state"><svg class="icon icon-sm"/);
-  assert.match(html, /<a href="#" role="checkbox" aria-checked="false" data-row="audio" data-name="dub_ko\.mp3">/);
-  assert.match(html, /Dubbed audio<span class="export-seg" role="radiogroup" aria-label="Audio format"><span role="radio" tabindex="0" data-fmt="mp3" aria-checked="true" class="on">MP3<\/span><span role="radio" tabindex="0" data-fmt="wav" aria-checked="false">WAV<\/span><span role="radio" tabindex="0" data-fmt="flac" aria-checked="false">FLAC<\/span><span role="radio" tabindex="0" data-fmt="m4a" aria-checked="false">M4A<\/span><\/span><span class="export-state"><\/span>/);
+  assert.match(html, /<a href="#" data-press="export_row_video" role="checkbox" aria-checked="true" data-row="video" data-name="dub_ko\.mp4" class="saved"><span class="export-check"><svg[^]*?<\/svg><\/span><svg class="icon"[^]*?<\/svg>Dubbed video<span class="export-state"><svg class="icon icon-sm"/);
+  assert.match(html, /<a href="#" data-press="export_row_audio" role="checkbox" aria-checked="false" data-row="audio" data-name="dub_ko\.mp3">/);
+  assert.match(html, /Dubbed audio<span class="export-seg" role="radiogroup" aria-label="Audio format"><span role="radio" tabindex="0" data-fmt="mp3" data-press="export_fmt_mp3" aria-checked="true" class="on">MP3<\/span><span role="radio" tabindex="0" data-fmt="wav" data-press="export_fmt_wav" aria-checked="false">WAV<\/span><span role="radio" tabindex="0" data-fmt="flac" data-press="export_fmt_flac" aria-checked="false">FLAC<\/span><span role="radio" tabindex="0" data-fmt="m4a" data-press="export_fmt_m4a" aria-checked="false">M4A<\/span><\/span><span class="export-state"><\/span>/);
   assert.equal(html.match(/export-seg"/g).length, 3, "the dubbed audio, the voice and the background");
   // The "?" says what the two separated sounds are; the other rows have none.
   assert.match(html, /Original voice<span class="export-help" data-tip="Only the speech\." tabindex="0" role="img" aria-label="Only the speech\.">\?<\/span><span class="export-seg"/);
@@ -181,7 +187,7 @@ test("a row is a checkbox, its icon, its name and the place its saved check goes
   const draft = rowsHtml(exportRows({ kind: "draft" }, "wav"), "wav", ["audio"]);
   assert.match(draft, /aria-checked="false" data-row="video">/);
   assert.match(draft, /aria-checked="true" data-row="audio">/);
-  assert.match(draft, /data-fmt="wav" aria-checked="true" class="on">WAV/);
+  assert.match(draft, /data-fmt="wav" data-press="export_fmt_wav" aria-checked="true" class="on">WAV/);
   assert.equal(draft.match(/export-seg"/g).length, 1);
 });
 
@@ -217,6 +223,7 @@ test("the first row is ticked until the user says otherwise, for each kind on it
 
 function harness({ ctx, stored = {}, shell = null, fetchFn = null } = {}) {
   const steps = [];
+  const notices = [];
   const els = {};
   const $ = (id) => (els[id] ||= {
     id, textContent: "", listeners: {}, html: "", disabled: false,
@@ -225,6 +232,8 @@ function harness({ ctx, stored = {}, shell = null, fetchFn = null } = {}) {
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
     set innerHTML(v) { this.html = v; },
     get innerHTML() { return this.html; },
+    // What Tab stops on in the list: a test that holds the keyboard on one gives its own.
+    querySelectorAll: () => [],
   });
   const store = new Map(Object.entries(stored));
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
@@ -236,6 +245,7 @@ function harness({ ctx, stored = {}, shell = null, fetchFn = null } = {}) {
     fetchFn: fetchFn || (async (href) => { asked.push(href); return { ok: true }; }),
     follow: (href, name) => followed.push([href, name]),
     record: (name, props) => steps.push([name, props]),
+    notify: (n) => notices.push(n),
   });
   const list = $("exportList");
   const tag = (id) => new RegExp(`<a [^>]*data-row="${id}"[^>]*>`).exec(list.html)[0];
@@ -249,8 +259,31 @@ function harness({ ctx, stored = {}, shell = null, fetchFn = null } = {}) {
   const tick = (id) => click({ closest: (sel) => (sel === "a" ? { dataset: { row: id } } : null) });
   const pick = (fmt) => click({ closest: (sel) => (sel === "[data-fmt]" ? { dataset: { fmt } } : null) });
   const go = () => $("exportGoBtn").listeners.click();
-  return { $, api, list, tag, ticked, saved, tick, pick, go, click, store, asked, wanted, followed, steps };
+  return { $, api, list, tag, ticked, saved, tick, pick, go, click, store, asked, wanted, followed, steps, notices };
 }
+
+// A row ticked with Space, or MP3 | WAV moved by an arrow, draws the rows again: the keyboard is put back on the one
+// in the same place, not left on nothing (checklists I16, B83, 2026-12-20).
+test("the row the keyboard is on keeps it when the rows are drawn again", async (t) => {
+  const h = harness({ ctx: STEMS });
+  await h.api.open();
+  // The list's stops as a browser holds them: made anew each time the rows are written.
+  const focused = [];
+  const made = () => [0, 1, 2].map((i) => ({ focus: () => focused.push(i) }));
+  let now = made();
+  h.list.querySelectorAll = (sel) => { assert.equal(sel, "a, [tabindex]"); return now; };
+  Object.defineProperty(h.list, "innerHTML", { set(v) { this.html = v; now = made(); }, get() { return this.html; } });
+  const on = now[1];
+  globalThis.document = { activeElement: on };
+  t.after(() => { delete globalThis.document; });
+  h.pick("wav");
+  assert.ok(!now.includes(on), "the row it was on is gone");
+  assert.deepEqual(focused, [1], "the second stop again, of the rows as they are now");
+  // The keyboard somewhere else: nothing in the list takes it.
+  globalThis.document = { activeElement: {} };
+  h.pick("mp3");
+  assert.deepEqual(focused, [1]);
+});
 
 test("the dialog draws a dubbing's headings, and a press on one ticks nothing", async () => {
   const h = harness({ ctx: STEMS });
@@ -401,7 +434,7 @@ test("the format picked is the one saved, is remembered, and picking saves nothi
   assert.equal(asked.length, 1);
   assert.deepEqual(h.ticked(), ["audio"], "picking a format is not a tick");
   assert.deepEqual(h.saved(), [], "the WAV has not been saved yet");
-  assert.match(h.list.innerHTML, /data-fmt="wav" aria-checked="true" class="on"/);
+  assert.match(h.list.innerHTML, /data-fmt="wav" data-press="export_fmt_wav" aria-checked="true" class="on"/);
   assert.equal(h.store.get(AUDIO_KEY), "wav");
   h.go();
   await settle();
@@ -409,7 +442,7 @@ test("the format picked is the one saved, is remembered, and picking saves nothi
   // The next time the app opens, WAV is still the choice.
   const again = harness({ ctx, stored: { [AUDIO_KEY]: "wav" } });
   await again.api.open();
-  assert.match(again.list.innerHTML, /data-fmt="wav" aria-checked="true" class="on"/);
+  assert.match(again.list.innerHTML, /data-fmt="wav" data-press="export_fmt_wav" aria-checked="true" class="on"/);
 });
 
 test("a save that fails says why, keeps what was saved and stops there", async () => {
@@ -729,6 +762,27 @@ test("a download is a tool step: export from a dubbing, burn from a subtitles pr
   assert.deepEqual(failing.steps.at(-1), ["tool_finished", { tool: "export", outcome: "failed", files: 1 }]);
 });
 
+// A download that ends says so beyond the check on its row (owner,
+// 2026-11-27): a banner, or the system's notification in another window.
+test("a finished download says so where it went, a burn names itself, and a failure says why", async () => {
+  const dub = harness({ ctx: STEMS });
+  await dub.api.open();
+  await dub.go();
+  assert.equal(dub.notices.length, 1);
+  assert.deepEqual({ ...dub.notices[0], onOpen: undefined },
+    { what: "download", outcome: "done", title: "Download finished", body: dub.$("exportWhere").textContent,
+      action: "Open folder", onOpen: undefined });
+  const burn = harness({ ctx: { kind: "captions", jobId: "C1", subtitled: { href: "/s", name: "s.mp4" } } });
+  await burn.api.open();
+  await burn.go();
+  assert.deepEqual([burn.notices[0].what, burn.notices[0].title], ["burn", "Subtitled video saved"]);
+  const failing = harness({ ctx: STEMS, fetchFn: async () => ({ ok: false, json: async () => ({ detail: "gone" }) }) });
+  await failing.api.open();
+  await failing.go();
+  assert.deepEqual({ ...failing.notices[0], onOpen: undefined },
+    { what: "download", outcome: "failed", title: "Download stopped", body: "gone", onOpen: undefined });
+});
+
 // The burn's own count goes through the shell (desktop/src/usageIpc.js
 // shell:count-burn); a plain download is not one.
 test("a burn's download is counted through the shell, done or failed, and a plain download is not", async () => {
@@ -758,7 +812,7 @@ test("a burn's download is counted through the shell, done or failed, and a plai
 // FLAC and M4A beside MP3 and WAV, for every project. It is still one choice
 // for all the sound rows.
 test("the sound rows offer MP3, WAV, FLAC and M4A, for a video project as for any other", () => {
-  const offered = (html) => [...html.matchAll(/data-fmt="(\w+)" aria-checked="(true|false)"[^>]*>(\w+)</g)].map((m) => m.slice(1));
+  const offered = (html) => [...html.matchAll(/data-fmt="(\w+)" data-press="export_fmt_\w+" aria-checked="(true|false)"[^>]*>(\w+)</g)].map((m) => m.slice(1));
   for (const ctx of [STEMS, { kind: "draft" }, { kind: "erase" }]) {
     const seg = rowsHtml(exportRows(ctx, "flac"), "flac").match(/<span class="export-seg"[^]*?<\/span><\/span>/)[0];
     assert.deepEqual(offered(seg), [["mp3", "false", "MP3"], ["wav", "false", "WAV"],
@@ -777,7 +831,7 @@ test("a remembered FLAC or M4A is kept, saved as such, and another pick takes it
     const ctx = { kind: "erase", save: async (what) => { asked.push(what); return `/d/clip.${what.audio}`; } };
     const h = harness({ ctx, stored: { [AUDIO_KEY]: kept, [TICKS_KEY]: '{"erase":["audio"]}' } });
     await h.api.open();
-    assert.match(h.list.innerHTML, new RegExp(`data-fmt="${kept}" aria-checked="true" class="on"`));
+    assert.match(h.list.innerHTML, new RegExp(`data-fmt="${kept}" data-press="export_fmt_${kept}" aria-checked="true" class="on"`));
     assert.equal(h.store.get(AUDIO_KEY), kept, "opening the dialog changes nothing");
     h.go();
     await settle();
@@ -785,7 +839,7 @@ test("a remembered FLAC or M4A is kept, saved as such, and another pick takes it
     const other = kept === "flac" ? "m4a" : "flac";
     h.pick(other);
     assert.equal(h.store.get(AUDIO_KEY), other);
-    assert.match(h.list.innerHTML, new RegExp(`data-fmt="${other}" aria-checked="true" class="on"`));
+    assert.match(h.list.innerHTML, new RegExp(`data-fmt="${other}" data-press="export_fmt_${other}" aria-checked="true" class="on"`));
   }
   // A dubbing's links carry it too.
   const dub = harness({ ctx: STEMS, stored: { [AUDIO_KEY]: "flac", [TICKS_KEY]: '{"dub":["audio"]}' } });

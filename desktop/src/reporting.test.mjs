@@ -7,8 +7,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { dirname, join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { createReporter, REPORT_ENDPOINT } from "./reporting.js";
+import { createReporter, inquiryFailure, REPORT_ENDPOINT } from "./reporting.js";
 import { describeDevice } from "./report.js";
+import { PROBE_NAMES } from "./diagnostics.js";
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const ISSUE = { id: "r1", issue: 142, url: "https://github.com/o/r/issues/142" };
@@ -183,6 +184,16 @@ test("a report whose logs did not follow keeps its id, and only the upload is tr
   assert.deepEqual(s.queued(), []);
 });
 
+// A report or its logs that did not go are said in shell.log, with why (owner, 2026-12-08).
+test("a report the relay refuses, or logs that did not follow, leave a line in shell.log", async () => {
+  const down = setup({ relay: () => ({ ok: false, status: 429, url: `${REPORT_ENDPOINT}/report` }) });
+  await down.reporter.sendReport({ kind: "dub", kitDir: down.kitDir, code: "unknown", message: "boom" });
+  assert.ok(down.logged.some((l) => /^\[persodub-report\] report not sent: \S+/.test(l)), down.logged.join("\n"));
+  const half = setup({ relay: (url) => (url.endsWith("/report") ? ok({ id: "r5", issue: 2 }) : { ok: false, status: 503 }) });
+  await half.reporter.sendReport({ kind: "dub", kitDir: half.kitDir, code: "unknown", message: "boom" });
+  assert.ok(half.logged.includes("[persodub-report] logs not sent, kept to try again for id r5"), half.logged.join("\n"));
+});
+
 test("logs the relay has refused for good are dropped rather than asked about every launch", async () => {
   let logs = { ok: false, status: 503 };
   const s = setup({ relay: (url) => (url.endsWith("/report") ? ok({ id: "r4" }) : logs) });
@@ -301,9 +312,19 @@ test("a certificate failure carries what the probes found about this machine", a
 test("a failure no probe speaks to runs none", async () => {
   let ran = false;
   const s = setup({ probes: async () => { ran = true; return {}; } });
-  await s.reporter.sendReport({ kind: "dub", kitDir: s.kitDir, code: "unknown", message: "boom" });
+  await s.reporter.sendReport({ kind: "dub", kitDir: s.kitDir, code: "translate-parse", message: "boom" });
   assert.equal(ran, false);
   assert.deepEqual(JSON.parse(s.calls[0].body).diagnostics, {});
+});
+
+// The failure nobody has a name for is asked everything (diagnostics.js
+// probesFor; owner, 2026-11-10), and what the machine answered travels.
+test("a failure nobody has a name for carries every probe's answer", async () => {
+  const asked = [];
+  const s = setup({ probes: async (names) => { asked.push(names); return { memory: { totalGB: 16, freeGB: 3.2 } }; } });
+  await s.reporter.sendReport({ kind: "dub", kitDir: s.kitDir, code: "unknown", message: "boom" });
+  assert.deepEqual(asked, [PROBE_NAMES]);
+  assert.deepEqual(JSON.parse(s.calls[0].body).diagnostics, { memory: { totalGB: 16, freeGB: 3.2 } });
 });
 
 test("a failure that is the user's own situation is sent with its logs, marked userSide, for the dashboard; the page hears of no issue", async () => {
@@ -338,8 +359,9 @@ test("debug prints what would leave and sends nothing", async () => {
   assert.equal(s.reporter.reportMode(s.kitDir), "debug");
   await s.reporter.sendReport({ kind: "dub", kitDir: s.kitDir, code: "unknown", message: "boom" });
   assert.deepEqual(s.calls, []);
-  assert.match(s.logged[0], /^\[persodub-report\] would send: \{"kind":"dub"/);
-  assert.match(s.logged[1], /^\[persodub-report\] would attach \d+ bytes of logs$/);
+  const said = s.logged.filter((l) => l.startsWith("[persodub-report]"));
+  assert.match(said[0], /^\[persodub-report\] would send: \{"kind":"dub"/);
+  assert.match(said[1], /^\[persodub-report\] would attach \d+ bytes of logs$/);
   assert.equal(existsSync(join(s.userData, "reports.json")), false, "no id on disk for a run that sends nothing");
   assert.deepEqual(s.queued(), [], "and no failure written down for a later launch to send");
 });
@@ -446,7 +468,7 @@ test("a report and a record carry the first twelve characters of the computer's 
   const d = setup({ kitEnv: "PERSODUB_REPORTS_DEBUG=1\nPERSODUB_NO_ANALYTICS=1\n" });
   writeFileSync(join(d.userData, "analytics.json"), JSON.stringify({ device: COUNTS_ID, lastDay: null }));
   await d.reporter.sendReport({ kind: "dub", kitDir: d.kitDir, code: "unknown", message: "boom" });
-  assert.match(d.logged[0], /"device":"0123456789ab"/, "the debug print shows it");
+  assert.match(d.logged.find((l) => l.startsWith("[persodub-report] would send")), /"device":"0123456789ab"/, "the debug print shows it");
 });
 
 test("a report queued while the counts were on still names the computer once they are off", async () => {
@@ -510,9 +532,28 @@ test("a bug inquiry goes to the support web app with the app, the computer and t
   const archive = gunzipSync(Buffer.from(logs, "base64")).toString("utf8");
   assert.match(archive, /job log of new1/);
   assert.match(archive, /PERSODUB_VERSION 0\.7\.1/, "shell.log too");
-  assert.deepEqual(s.logged.filter((l) => l.includes("inquiry")), ["[persodub-report] inquiry sent 7C2E91AB"]);
+  assert.deepEqual(s.logged.filter((l) => l.includes("inquiry")).map((l) => l.replace(/ after \d+ ms$/, "")), ["[persodub-report] inquiry bug sent 7C2E91AB"]);
   assert.deepEqual(s.queued(), []);
   assert.deepEqual(s.pushed, [], "no failure report announced");
+});
+
+test("an inquiry goes out by the system's network (outFetch), the backend's logs by the plain fetch", async () => {
+  const base = mkdtempSync(join(tmpdir(), "odreporting-"));
+  const kitDir = join(base, "kit"), userData = join(base, "userData");
+  mkdirSync(kitDir, { recursive: true });
+  mkdirSync(join(userData, "logs"), { recursive: true });
+  writeFileSync(join(userData, "logs", "shell.log"), "");
+  const plain = [], system = [];
+  const reporter = createReporter({
+    app: { isPackaged: true, getVersion: () => "1.2.3", getPath: (n) => (n === "userData" ? userData : base) },
+    BrowserWindow: { getAllWindows: () => [] }, ctx: { engines: { url: "http://backend" } }, shellLog: () => {},
+    inquiryUrl: INQUIRY_URL,
+    fetchImpl: async (url) => { plain.push(url); return url.endsWith("/api/dub/jobs") ? ok({ jobs: [] }) : ok({ logs: {} }); },
+    outFetch: async (url, init) => { system.push([url, init.method, init.signal instanceof AbortSignal]); return SENT("5E5E5E5E"); },
+  });
+  assert.deepEqual(await reporter.sendInquiry(FORM, { kitDir, ...FACTS }), { id: "5E5E5E5E" });
+  assert.deepEqual(system, [[INQUIRY_URL, "POST", true]]);
+  assert.ok(plain.length > 0 && !plain.includes(INQUIRY_URL), "the logs come from the backend by the plain fetch");
 });
 
 test("an inquiry of another kind carries no logs, and a form the web app would refuse is not sent", async () => {
@@ -551,31 +592,76 @@ test("a build with no web app sends nothing, says so, and leaves a waiting inqui
   assert.equal(s.queued().length, 1);
 });
 
-test("an inquiry the web app did not take waits in the kit and goes to the web app on the next launch, reports off, alone", async () => {
+test("an inquiry that did not go says whose side it is on and why, and waits in the kit for the next launch", async () => {
   let answer = () => { throw new TypeError("fetch failed"); };
   const s = setup({ kitEnv: "PERSODUB_NO_REPORTS=1\n", relay: () => answer() });
-  assert.deepEqual(await s.reporter.sendInquiry({ ...FORM, type: "other" }, { kitDir: s.kitDir, ...FACTS }), { queued: true });
+  const send = () => s.reporter.sendInquiry({ ...FORM, type: "other" }, { kitDir: s.kitDir, ...FACTS });
+  assert.deepEqual(await send(), { queued: true, failed: "network", reason: "connection" });
   const [json] = s.queued();
   assert.deepEqual([s.readQueued(json).inquiry.subject, s.readQueued(json).id], ["Export stops", null]);
-  // A failure report waiting beside it stays: its switch is off.
-  writeFileSync(join(s.kitDir, "reports", `aaaaaaaaaaaa-${Date.now()}.json`), JSON.stringify({ report: { kind: "dub" }, id: null }));
-
-  // The web app's refusal, and an answer that is not a 2xx, leave it waiting too.
-  for (const refused of [ok({ error: "rate limited" }), { ok: false, status: 500, json: async () => ({ ok: true, id: "NOPE" }) }]) {
-    answer = () => refused;
-    await s.reporter.flushReports(s.kitDir);
-    assert.equal(s.queued().length, 2);
-  }
+  answer = () => ok({ error: "rate limited" });
+  assert.deepEqual(await send(), { queued: true, failed: "server", reason: "refused" });
+  answer = () => ({ ok: false, status: 500, url: INQUIRY_URL.replace("script.example", "script.google.com"), json: async () => ({ ok: true, id: "NOPE" }) });
+  assert.deepEqual(await send(), { queued: true, failed: "server", reason: "http" });
+  // A page an office network put in the web app's place: another site answered.
+  answer = () => ({ ok: true, status: 200, url: "https://block.corp.example/denied", json: async () => { throw new SyntaxError("Unexpected token <"); } });
+  assert.deepEqual(await send(), { queued: true, failed: "network", reason: "blocked_page" });
+  assert.equal(s.queued().length, 4, "each waits in the kit");
   answer = () => SENT("Q3Q3Q3Q3");
+  assert.deepEqual(await send(), { id: "Q3Q3Q3Q3" });
+  // The log says why each one did not go, and how long the try took; never the address.
+  assert.deepEqual(s.logged.filter((l) => l.includes("inquiry")).map((l) => l.replace(/ after \d+ ms$/, " after N ms")), [
+    "[persodub-report] inquiry other not sent: connection (TypeError: fetch failed) after N ms",
+    "[persodub-report] inquiry other not sent: refused (answered rate limited) after N ms",
+    "[persodub-report] inquiry other not sent: http (http 500) after N ms",
+    "[persodub-report] inquiry other not sent: blocked_page (a page, not JSON, from another site than the web app) after N ms",
+    "[persodub-report] inquiry other sent Q3Q3Q3Q3 after N ms",
+  ]);
+  assert.ok(!s.logged.join("\n").includes("corp.example") && !s.logged.join("\n").includes(INQUIRY_URL));
+});
+
+test("inquiryFailure names the side and the reason from the error's own words", () => {
+  const of = (name, message, code) => { const e = new Error(message); e.name = name; if (code) e.cause = { code }; return inquiryFailure({ err: e }); };
+  const pair = (f) => [f.side, f.reason];
+  assert.deepEqual(pair(of("Error", "net::ERR_INTERNET_DISCONNECTED")), ["network", "offline"]);
+  assert.deepEqual(pair(of("Error", "net::ERR_NAME_NOT_RESOLVED")), ["network", "dns"]);
+  assert.deepEqual(pair(of("TypeError", "fetch failed", "ENOTFOUND")), ["network", "dns"]);
+  assert.deepEqual(pair(of("Error", "net::ERR_PROXY_CONNECTION_FAILED")), ["network", "proxy"]);
+  assert.deepEqual(pair(of("Error", "net::ERR_TUNNEL_CONNECTION_FAILED")), ["network", "proxy"]);
+  assert.deepEqual(pair(of("Error", "net::ERR_CERT_AUTHORITY_INVALID")), ["network", "cert"]);
+  assert.deepEqual(pair(of("TypeError", "fetch failed", "SELF_SIGNED_CERT_IN_CHAIN")), ["network", "cert"]);
+  assert.deepEqual(pair(of("Error", "net::ERR_CONNECTION_RESET")), ["network", "connection"]);
+  // No answer in time may be the web app's slowness, and it may have mailed it: not the network's.
+  assert.deepEqual(pair(of("TimeoutError", "The operation was aborted due to timeout")), ["server", "timeout"]);
+  assert.deepEqual(pair(of("Error", "net::ERR_TIMED_OUT")), ["server", "timeout"]);
+  assert.deepEqual(pair(inquiryFailure({ err: null })), ["network", "connection"]);
+  // The web app's refusal reaches the log as letters only.
+  assert.equal(inquiryFailure({ refused: "Bad replyTo me@example.com <b>" }).text, "answered bad replyto meexamplecom b");
+  assert.equal(inquiryFailure({ refused: "" }).text, "answered no id");
+  assert.deepEqual(pair(inquiryFailure({ status: 407 })), ["network", "proxy"]);
+  assert.deepEqual(pair(inquiryFailure({ status: 403, answeredBy: "https://gateway.corp.example/x" })), ["network", "blocked_page"]);
+  assert.deepEqual(pair(inquiryFailure({ status: 500, answeredBy: "https://script.google.com/macros/s/a/exec" })), ["server", "http"]);
+  assert.deepEqual(pair(inquiryFailure({ notJson: true, answeredBy: "https://script.googleusercontent.com/macros/echo" })), ["server", "bad_answer"]);
+  assert.deepEqual(pair(inquiryFailure({ refused: "rate limited" })), ["server", "refused"]);
+});
+
+// What waits in the kit goes on the next launch, reports off, alone.
+test("an inquiry waiting in the kit goes to the web app on the next launch, and waits while it is refused", async () => {
+  let answer = () => ok({ error: "rate limited" });
+  const s = setup({ kitEnv: "PERSODUB_NO_REPORTS=1\n", relay: () => answer() });
+  const reports = join(s.kitDir, "reports");
+  mkdirSync(reports);
+  writeFileSync(join(reports, `bbbbbbbbbbbb-${Date.now()}.json`), JSON.stringify({ inquiry: { ...FORM, type: "other", subject: "Export stops" }, id: null }));
+  // A failure report waiting beside it stays: its switch is off.
+  writeFileSync(join(reports, `aaaaaaaaaaaa-${Date.now()}.json`), JSON.stringify({ report: { kind: "dub" }, id: null }));
+  await s.reporter.flushReports(s.kitDir);
+  assert.equal(s.queued().length, 2);
+  answer = () => SENT("Q5Q5Q5Q5");
   s.calls.length = 0;
   await s.reporter.flushReports(s.kitDir);
   assert.deepEqual(s.calls.map((c) => c.url), [INQUIRY_URL]);
   assert.equal(s.queued().length, 1);
   assert.ok(s.queued()[0].startsWith("aaaaaaaaaaaa-"), "the report is still there");
-  assert.deepEqual(s.logged.filter((l) => l.includes("inquiry")), [
-    "[persodub-report] inquiry queued", "[persodub-report] inquiry queued", "[persodub-report] inquiry queued",
-    "[persodub-report] inquiry sent Q3Q3Q3Q3",
-  ]);
 });
 
 // What 0.9.1's first cut queued, for the relay: no account fields and a bug's
@@ -615,4 +701,18 @@ test("logs past 20 MB as base64 are left out, and the details say so inside thei
   assert.equal(body.details.length, 4000);
   assert.ok(body.details.endsWith("x\n\n(logs too large, not attached)"));
   assert.deepEqual(s.queued(), []);
+});
+
+test("which Claude started a job goes into its record and its failure report, and survives a launch that died", async () => {
+  const s = setup({
+    engines: { url: "http://backend" },
+    relay: (url) => (url === "http://backend/api/report/bundle?job=abc123" ? ok(DONE_BUNDLE)
+      : url.endsWith("/record") ? ok({ id: "k1" }) : { ok: true, status: 200 }),
+  });
+  await s.reporter.sendReport({ kind: "dub", kitDir: s.kitDir, code: "ok", jobId: "abc123", timing: TIMING, client: "claude_desktop" });
+  assert.equal(JSON.parse(s.calls[1].body).client, "claude_desktop");
+
+  const d = setup({ relay: () => new Promise(() => {}) });
+  void d.reporter.sendReport({ kind: "dub", kitDir: d.kitDir, code: "ok", jobId: "abc123", client: "other" });
+  assert.equal(d.readQueued(d.queued()[0]).failure.client, "other");
 });

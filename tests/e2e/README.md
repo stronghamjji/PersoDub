@@ -74,7 +74,7 @@ into `%USERPROFILE%\e2e-fixtures` first.
    the route. Saving it into Downloads is the desktop shell's half, and is not run.
 6. A Perso dubbing, only with `--perso`.
 7. The interface language is written, read back and put back. The API keys
-   and the Share usage data switch are never written.
+   and the Privacy switch (`share_usage`) are never written.
 8. The finished dub's record has the times the usage count sends:
    `elapsed_seconds` and `stage_seconds` for separate, transcribe, translate
    and synthesize, each a whole number above 0, the four no more than the whole.
@@ -83,9 +83,11 @@ into `%USERPROFILE%\e2e-fixtures` first.
    a finished job of kind `captions`; its video in the Sticker look is as long
    as the clip and its .srt has 3 cues. A file with no subtitles is refused with
    422, a video that is not held with 404.
-10. The edition, the open-source one: `GET /api/setup`'s default Dubbing mode
-    is `local`, with `--kit` kit.env has no `PERSODUB_EDITION=production` line,
-    and with `--logs` the last `PERSODUB_EDITION` line of `shell.log` reads
+10. The default Dubbing mode: `GET /api/setup` answers `local` (skipped when
+    a mode is saved in kit.env). With `--kit` the `PERSODUB_EDITION` lines of
+    kit.env are reported and nothing more: the app neither reads nor writes
+    one, and an older version's kit may hold its line. With `--logs` the last
+    `PERSODUB_EDITION` line of `shell.log` reads
     `PERSODUB_EDITION opensource stronghamjji/PersoDub`.
 11. A dub started with a subtitle file attached (the `srt` field, used as is):
     `stage_seconds.translate` 0 or absent, the script's lines equal the file's cues
@@ -136,13 +138,13 @@ with a screenshot and a time for each step. Node 22 or later (global WebSocket),
     cd desktop && npx electron . --remote-debugging-port=9333
     node tests/e2e/click.mjs --video <short mp4 with speech> --out <folder> [--port 9333] [--translator hunyuan]
 
-Nine steps: Home; Settings > Models; a new dubbing of the video into Korean on this
-computer; the finished script table and timeline; the subtitles turned on by the
+Nine steps: Home (its four menu pages); Settings > Models; a new dubbing of the video into
+Korean on this computer, from Home's Dubbing page (the video held there, then Next); the finished script table and timeline; the subtitles turned on by the
 timeline's eye and the Subtitle style chip over them (12 looks, Sticker pressed, the
 panel closes and the project saves sticker; Download lists "Dubbed video with
 subtitles" and "Script (original + translation, .xlsx)"); Export; Home again with
-the new project's card; Burn in subtitles from Home's card: the video and a three-line .srt fed into
-its two blocks, the files row, Sticker, and Download's two rows both saved and
+the new project's card; Burn in subtitles from Home's page: the video and a three-line .srt fed into
+its two boxes, then Next, the files row, Sticker, and Download's two rows both saved and
 measured (the video as long as the input within 1 s, the .srt 3 cues); then its
 Dubbing tab's "Prepare this video for dubbing", the prep screen's Back, and Home.
 Leave the app on Home. A dub already in the queue makes step 4 wait (30 minutes at

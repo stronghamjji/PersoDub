@@ -42,7 +42,9 @@ const SCREEN = /^[a-z0-9_]{0,32}$/;
 // number, or one word the app chose (the relay holds each step to its list).
 const PROP_KEY = /^[a-z][a-z0-9_]{0,23}$/;
 const PROP_WORD = /^[a-z0-9][a-z0-9_.-]{0,31}$/;
-const MAX_PROPS = 8;
+// Only a bound on size: the relay holds each step to its own list. A dubbing's start and end carry more than the
+// first cap of eight, and the details past the eighth were dropped before they left the computer (found 2026-12-07).
+const MAX_PROPS = 28;
 // How long the quit waits for the last batch to reach the relay. Whatever has
 // not gone by then stays in the queue for the next launch.
 export const QUIT_WAIT_MS = 3000;

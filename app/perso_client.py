@@ -23,7 +23,9 @@ from app import media, netlog, perso_materialize
 
 logger = logging.getLogger("persodub.perso_client")
 
-BASE_URL = "https://api.perso.ai"
+# PERSO_API_BASE names another of Perso's servers (dev, QA) for a test; each
+# has its own accounts and keys (Perso's guide, 2026-11-11).
+BASE_URL = (os.environ.get("PERSO_API_BASE") or "https://api.perso.ai").rstrip("/")
 # Client identity sent on every Perso API call so Perso can attribute usage to this app.
 # Mirrors the official perso-dubbing-plugin, which sends a name/version User-Agent
 # (skills/dubbing/lib/client_info.mjs:23) alongside the X-Perso-Client-Host channel on
@@ -76,8 +78,13 @@ MEDIA_HOST = os.environ.get("PERSO_MEDIA_HOST", "https://portal-media.perso.ai")
 # portal URL the official perso-dubbing-plugin links out to (its SUBSCRIPTION_URL constant,
 # skills/dubbing/lib/messages.mjs:4). This app never processes payment itself; it only
 # hands the user this link, same as the plugin's billing.mjs does with its Stripe links.
+# The workspace with its pricing window already open; it was the subscription tab of
+# the space settings (owner, 2026-11-13).
+# No language in the three pricing addresses: Perso's site puts it in from the
+# browser's own (/en for an English browser, /ko for a Korean one) and keeps the
+# query, where /ko showed the Korean page to everyone (measured 2026-11-13).
 PERSO_RECHARGE_URL = os.environ.get(
-    "PERSO_RECHARGE_URL", "https://perso.ai/en/workspace/space-settings?tab=Subscription"
+    "PERSO_RECHARGE_URL", "https://perso.ai/workspace/vt?pricing"
 )
 
 # Where a user with no key goes to get one. The plugin points at the same portal
@@ -85,10 +92,11 @@ PERSO_RECHARGE_URL = os.environ.get(
 # happens there too, so this is the app's only path to a new Perso account.
 PERSO_SIGNUP_URL = os.environ.get("PERSO_SIGNUP_URL", "https://developers.perso.ai/api-keys")
 
-# Where a video too long for the plan sends the user: the public plan page,
-# readable without signing in, since the one who meets that limit is almost
-# always on the free plan (user, 2026-10-19).
-PERSO_PRICING_URL = os.environ.get("PERSO_PRICING_URL", "https://perso.ai/pricing")
+# Where a video too long for the plan, or a model the plan does not cover, sends the
+# user: the workspace with its pricing window already open, as Recharge does. It was the
+# public plan page (user, 2026-10-19); whoever meets either limit has a key, and so a
+# Perso account to open the workspace with (owner, 2026-11-13).
+PERSO_PRICING_URL = os.environ.get("PERSO_PRICING_URL", "https://perso.ai/workspace/vt?pricing")
 
 # Where the Home sidebar's perso.ai button goes: Perso's workspace. No language in the
 # path on purpose -- the site sends the browser to /ko/ or /en/ by its own language.
@@ -173,10 +181,13 @@ class PersoProjectFailedError(RuntimeError):
     will read on Perso's own dashboard: nothing here rewrites them.
     """
 
-    def __init__(self, what: str, reason: str = "", code: str = ""):
+    def __init__(self, what: str, reason: str = "", code: str = "", failure: Optional[dict] = None):
         self.what = what
         self.reason = reason
         self.code = code
+        # Perso's own sentence for it, from the project's record
+        # (failure_reason), or None when the record gave none.
+        self.failure = failure
         said = reason or "no reason given"
         super().__init__(f"{what} failed: {said} ({code})" if code
                          else f"{what} failed: {said}")
@@ -214,15 +225,15 @@ class PersoDurationLimitError(RuntimeError):
         return cls(reason=_DURATION_CODE_RE.sub("", said).strip(" ./"), limit_seconds=limit or None)
 
 
-# The code Perso answers a model the plan does not cover with (FINCH and
-# NIGHTINGALE need Pro, its API docs, 2026-10-19). It comes as a 403, which
+# The code Perso answers a model the plan does not cover with (FINCH needs Pro; NIGHTINGALE
+# did too until it opened to every paid plan, perso.ai/pricing 2026-11-23). It comes as a 403, which
 # read as a rejected key until it had its own error.
 PLAN_REQUIRED_CODE = "VT40314"
 
 
 class PersoPlanRequiredError(RuntimeError):
     """Perso refused the voice model as one the account's plan does not cover
-    (HTTP 403, code VT40314: FINCH and NIGHTINGALE need Pro). Not the key, which
+    (HTTP 403, code VT40314: FINCH needs Pro, NIGHTINGALE any paid plan). Not the key, which
     is what a bare 403 means, and nothing to retry: the screen says so and
     links to the plans."""
 
@@ -261,12 +272,21 @@ NIGHTINGALE = "NIGHTINGALE"
 # list names, so one Perso adds is offered without an app update (owner,
 # 2026-10-19). These are the ones known on 2026-10-19, in the order the screen
 # lists them; a name not here comes after them, in the list's own order.
-# LINNET_4 is what a dubbing gets when nobody chose, ORIOLE in a language
-# without it: Perso's own API default since 2026-10-12 (changelog v1.0.17),
-# which the app follows itself because it always names the model.
-TTS_MODELS = ("ORIOLE", "LINNET_4", "LINNET_3", "WREN", "FINCH", NIGHTINGALE)
-DEFAULT_TTS_MODEL = "LINNET_4"
+# LINNET_4_LITE is what a dubbing gets when nobody chose, then LINNET_4, then
+# ORIOLE in a language without those: Lite is Perso's own service default
+# (perso.ai/pricing "Linnet 4 Lite (default)", 2026-11-18), which the app
+# follows itself because it always names the model and Perso's language list
+# names no default; when Perso changes it, the app is updated to match. A
+# Free plan is refused Lite (VT40314), so there LINNET_4 comes first
+# (app/languages.py model_for).
+TTS_MODELS = ("LINNET_4_LITE", "ORIOLE", "LINNET_4", "LINNET_3", "WREN", "FINCH", NIGHTINGALE)
+DEFAULT_TTS_MODEL = "LINNET_4_LITE"
 FALLBACK_TTS_MODEL = "ORIOLE"
+# What each known model costs, in credits a second of speech: the page's own
+# numbers (ui/src/persoModels.mjs KNOWN, tests/test_mcp_server.py holds the
+# two together), for the Dub Agent's question before a Perso dubbing.
+TTS_MODEL_RATES = {"LINNET_4_LITE": 0.24, "ORIOLE": 1, "LINNET_4": 1, "LINNET_3": 1, "WREN": 1,
+                   "FINCH": 0.2, NIGHTINGALE: 6}
 # What a model's name may look like: Perso's own ids are like "LINNET_4".
 TTS_MODEL_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,30}$")
 
@@ -434,6 +454,47 @@ def perso_failure(res):
     return True, (reason, code)
 
 
+# Why Perso failed a project, in its record (GET .../projects/<seq>/spaces/
+# <space>, measured 2026-11-19): failureReason "ENGINE_ERROR" and
+# engineErrorMessage.errorMessage, one sentence per language ("en", "ko",
+# "pt", ...), "An unauthorized voice was detected. Please use a different
+# voice and try again." The app said only "Perso said: Failed" (owner,
+# 2026-11-19). Foreign text: one line each, cut at this many characters.
+_SENTENCE_MAX = 300
+# The one read of a failed project's record holds back the paid failure's
+# screen, so it is short and never asked again: connecting and the answer
+# 5 s each, about 10 s in all. A read that runs out is no reason (review M1).
+RECORD_READ_TIMEOUT = httpx.Timeout(5.0)
+
+
+def _one_line(value) -> str:
+    return " ".join(value.split())[:_SENTENCE_MAX] if isinstance(value, str) else ""
+
+
+def failure_reason(res) -> dict:
+    """{"code": failureReason, "messages": {language: sentence}} from a
+    project record, each empty when the record has none. Never raises on a
+    record of another shape."""
+    if not isinstance(res, dict):
+        return {"code": "", "messages": {}}
+    engine = res.get("engineErrorMessage")
+    said = engine.get("errorMessage") if isinstance(engine, dict) else None
+    messages = {}
+    if isinstance(said, dict):
+        for lang, text in said.items():
+            if isinstance(lang, str) and _one_line(text):
+                messages[lang] = _one_line(text)
+    return {"code": _one_line(res.get("failureReason")), "messages": messages}
+
+
+def sentence_in(messages, lang: str) -> str:
+    """Perso's sentence in `lang`, else in English, else in any language it
+    gave, else ""."""
+    if not isinstance(messages, dict) or not messages:
+        return ""
+    return messages.get(lang) or messages.get("en") or next(iter(messages.values()))
+
+
 def _perso_answer(r: httpx.Response) -> tuple:
     """(code, sentence) of a refusal in Perso's own words: "VT5003 /
     FREE_USER_CAN_NOT_DOWNLOAD" and "Free user cannot download" (seen
@@ -578,14 +639,29 @@ def _close_credit_watch(wid) -> bool:
         return alone
 
 
-def end_credit_watch(ws) -> None:
+def end_credit_watch(ws, pc=None, log=None) -> None:
     """Close a watch whose call failed, so it does not count as still running
-    against every later call. Nothing when note_credits closed it already."""
+    against every later call. Nothing when note_credits closed it already.
+
+    With the client and the job's log, what the call cost before it failed or
+    was cancelled is counted first: a paid dubbing that failed said nothing of
+    what it had spent (2026-12-08). The balance as it stands at that moment --
+    a refund Perso makes later is not seen."""
     if ws and "_watch" in ws:
+        if pc is not None and log is not None and ws["_watch"] in _WATCHES_OPEN:
+            note_credits(ws, pc, log, "a Perso call that did not finish", unfinished=True)
         _close_credit_watch(ws["_watch"])
 
 
-def note_credits(ws, pc, log, what: str) -> None:
+def credit_amount(x):
+    """A credit amount to 2 decimals (0.24 three times is 0.72, not
+    0.7200000000000001), a whole one staying a whole number: the log line
+    reads "6", never "6.0"."""
+    x = round(x, 2)
+    return int(x) if x == int(x) else x
+
+
+def note_credits(ws, pc, log, what: str, unfinished: bool = False) -> None:
     """Log what THIS call cost -- the balance before minus the balance after --
     and add it to the client's running total, which a finished job reports.
 
@@ -605,14 +681,21 @@ def note_credits(ws, pc, log, what: str) -> None:
                 log("   Perso credits used: not counted (another Perso job ran at the same time)")
                 pc.credits_used = None
                 return
-            used = int(ws["credits"]) - int(after)
+            used = credit_amount(float(ws["credits"]) - float(after))
             # What this job used, not what is left: the log travels with a
             # failure report, and docs/privacy.md says the balance never does.
-            log(f"   Perso credits used: {used}")
+            # A call that did not finish (end_credit_watch) says so only when
+            # it cost something: "used: 0" under a refusal is no news.
+            if used or not unfinished:
+                log(f"   Perso credits used: {used}")
             total = getattr(pc, "credits_used", 0)
-            pc.credits_used = None if total is None else total + max(used, 0)
+            pc.credits_used = None if total is None else credit_amount(total + max(used, 0))
     except Exception as e:
         logger.debug("No credits line after %s (%s)", what, type(e).__name__)
+    # The total onto the job's log as well, where it is a job's (app/jobs.py
+    # _launch): a job that fails after this has no result to carry it.
+    if hasattr(log, "stage_seconds"):
+        log.perso_credits = getattr(pc, "credits_used", None)
 
 
 def _find_download_link(o) -> Optional[str]:
@@ -659,6 +742,10 @@ class PersoClient:
         # Perso progress polling. An attribute (not a transcribe() kwarg) so
         # existing callers and test fakes keep their signature.
         self.cancel_check = None
+        # True once download_dub took a free-plan workspace's video the
+        # project names instead of the refused download: the result plays
+        # in the app and is not handed back (dub_launch.py reads it).
+        self.free_plan = False
         # The job's log.trace (app/jobs.py _launch), set by the caller like
         # cancel_check: the upload's and the downloads' lines (_say) go into
         # the job's file as well as the app log. None outside a job.
@@ -684,19 +771,21 @@ class PersoClient:
         netlog.say(self.trace, logger, line, level)
 
     def describe_workspace(self) -> dict:
-        """{seq, name, credits} of the workspace this client bills.
+        """{seq, name, tier, credits} of the workspace this client bills.
 
         Feeds the job log's "Perso workspace: ..." line, so the user can see
         which workspace actually paid -- with a pin saved in Settings but not
         yet applied by a restart, it can differ from what Settings shows.
-        Purely informational: every lookup fails soft to None fields, because
-        a logging helper must never take the job down with it.
+        The tier (the plan) picks a dubbing's model when nobody chose one
+        (app/languages.py model_for). Every lookup fails soft to None fields,
+        because a logging helper must never take the job down with it.
         """
-        name = credits = None
+        name = tier = credits = None
         try:
             for s in _dubbing_space_candidates(self.api_key, self.base_url):
                 if int(s.get("spaceSeq", -1)) == self.space_seq:
                     name = s.get("spaceName") or s.get("name")
+                    tier = s.get("tier")
                     break
         except Exception as e:
             logger.debug("Could not name Perso workspace %s (%s)", self.space_seq, type(e).__name__)
@@ -711,7 +800,7 @@ class PersoClient:
         except Exception as e:
             logger.debug("Could not read credits for Perso workspace %s (%s)",
                          self.space_seq, type(e).__name__)
-        return {"seq": self.space_seq, "name": name, "credits": credits}
+        return {"seq": self.space_seq, "name": name, "tier": tier, "credits": credits}
 
     @staticmethod
     def _is_audio(path: str) -> bool:
@@ -722,12 +811,18 @@ class PersoClient:
         of the file and not of its name, which for a job is always input.mp4."""
         return media.media_kind(path) == "audio"
 
-    def _upload_media(self, video_path: str, space: int) -> int:
+    def _upload_media(self, video_path: str, space: int, stt: bool = False) -> int:
         """Upload steps (1)-(3), shared by transcribe() and separate():
         issue a SAS token, PUT the file to Azure Blob, register it -> mediaSeq.
+        stt registers it for a transcription: Perso's file server then takes a
+        paid plan's video up to two hours, not only the plan's dubbing length
+        (a Starter's 4:59 was refused at three minutes without it).
         The PUT is written between UPLOAD START and DONE or FAILED lines
         (app/netlog.py); the signed link loses its query on the way."""
-        cached = self._media_seq_cache.get((video_path, space))
+        cached = self._media_seq_cache.get((video_path, space, stt))
+        if cached is None and stt:
+            # What a separation already sent serves a transcription too.
+            cached = self._media_seq_cache.get((video_path, space, False))
         if cached is not None:
             return cached
         file_name = os.path.basename(video_path)
@@ -774,12 +869,14 @@ class PersoClient:
         file_url = blob_sas_url.split("?")[0]
         r = httpx.put(
             f"{self.base_url}/file/api/upload/{'audio' if audio else 'video'}",
-            json={"spaceSeq": space, "fileUrl": file_url, "fileName": file_name},
+            json={"spaceSeq": space, "fileUrl": file_url, "fileName": file_name,
+                  # Said for a video only: the audio address was never seen to take it.
+                  **({"sttMode": True} if stt and not audio else {})},
             headers=self._headers, timeout=120,
         )
         _raise_for_status(r)
         media_seq = r.json()["seq"]
-        self._media_seq_cache[(video_path, space)] = media_seq
+        self._media_seq_cache[(video_path, space, stt)] = media_seq
         return media_seq
 
     def separate(self, video_path: str, out_dir: str,
@@ -903,7 +1000,7 @@ class PersoClient:
                 on_project(project_seq, space)
             logger.info("Perso dubbing project %s (workspace %s)", project_seq, space)
 
-            self._wait_completed(project_seq, space, what="Perso dubbing")
+            self._wait_completed(project_seq, space, what="Perso dubbing", read_reason=True)
         with timed_step(log, "3/3", "download", project=project_seq):
             log("   Downloading the finished video…")
             return self.download_dub(project_seq, out_path, space, audio=audio)
@@ -927,9 +1024,32 @@ class PersoClient:
         if info.get("hasTranslatedVideo") is False:
             raise RuntimeError("Perso dubbing finished but the video is not ready to download")
 
-        r = self._read("perso download link", f"{project}/download", params={"target": "dubbingVideo"},
-                       timeout=120)
-        link = r.json()["result"]["videoFile"]["videoDownloadLink"]
+        try:
+            r = self._read("perso download link", f"{project}/download", params={"target": "dubbingVideo"},
+                           timeout=120)
+            link = r.json()["result"]["videoFile"]["videoDownloadLink"]
+        except PersoFreePlanError as refused:
+            # A free-plan workspace gets no download link, but the project
+            # itself names the finished video's storage file
+            # (translatedMetaData.filePath) -- the one Perso's own web player
+            # plays to that same workspace, open on the media host like every
+            # other storage link (seen live 2026-11-07: fetched with no key).
+            # The app takes that file, so the dubbing is a job like any other
+            # (owner, 2026-11-07). A project that names no file -- or one the
+            # extra read cannot get, Perso being down or answering in another
+            # shape -- is what it was before: the dubbing stays on Perso, and
+            # that is the outcome dub_launch.py tells apart, never a server
+            # error in its place.
+            try:
+                link = self._free_plan_video(project)
+            except Exception as err:  # noqa: BLE001 -- any failure of the extra read
+                logger.warning("Perso project could not be read for the free-plan video: %s", err)
+                link = None
+            if not link:
+                raise refused
+            # The result plays in the app but is not handed back: Perso sells
+            # the download, and the screen dims its button (owner, 2026-11-09).
+            self.free_plan = True
         os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
         # A storage link, fetched like every other one: identity only, no API
         # key, and asked for again when the connection drops.
@@ -969,6 +1089,21 @@ class PersoClient:
                 with contextlib.suppress(OSError):
                     os.remove(leftover)
         return out_path
+
+    def _free_plan_video(self, project: str) -> Optional[str]:
+        """The finished video's storage path from the project's own answer,
+        or None when the answer names none."""
+        r = self._read("perso project", project, timeout=60)
+        # The project comes unwrapped (no "result" around it, seen live
+        # 2026-11-07), unlike most answers; both shapes are read.
+        body = r.json() or {}
+        meta = (body.get("result") or body).get("translatedMetaData") or {}
+        path = meta.get("filePath")
+        if not path:
+            logger.info("Perso project names no translated video file for the free-plan workspace")
+            return None
+        logger.info("Free-plan workspace: taking the translated video the project names")
+        return path
 
     def get_project_script(self, project_seq: int, space_seq: Optional[int] = None) -> dict:
         """A dubbing project's script: {"sentences": [...], "speakers": [...]}.
@@ -1075,13 +1210,13 @@ class PersoClient:
                       headers=self._headers, timeout=120)
         return self._result(r)
 
-    def project_detail(self, project_seq: int, space_seq: Optional[int] = None) -> dict:
+    def project_detail(self, project_seq: int, space_seq: Optional[int] = None, timeout=60) -> dict:
         """The project's own record: ttsModel, isEditable, progress (seen live
         2026-09-29; it arrives with no `result` around it)."""
         space = int(space_seq) if space_seq is not None else self.space_seq
         r = httpx.get(
             f"{self.base_url}/video-translator/api/v1/projects/{project_seq}/spaces/{space}",
-            headers=self._headers, timeout=60,
+            headers=self._headers, timeout=timeout,
         )
         return self._result(r)
 
@@ -1111,7 +1246,7 @@ class PersoClient:
                   "width": int(width), "height": int(height),
                   "projectSeq": int(project_seq)}
         if tts_model:
-            # The rate per second depends on the voice model (NIGHTINGALE: 4).
+            # The rate per second depends on the voice model (NIGHTINGALE: 6).
             params["ttsModelCounts"] = "%s:1" % tts_model
         r = httpx.get(
             f"{self.base_url}/video-translator/api/v1/projects/spaces/{space}/media/quota",
@@ -1264,7 +1399,7 @@ class PersoClient:
         requestStt sends it the same way).
         """
         space = int(space_seq) if space_seq is not None else self.space_seq
-        media_seq = self._upload_media(video_path, space)
+        media_seq = self._upload_media(video_path, space, stt=True)
 
         # (4) Create the STT project -> projectSeq
         r = httpx.post(
@@ -1283,10 +1418,11 @@ class PersoClient:
         return self._fetch_script_timestamps(project_seq, space)
 
     def _wait_completed(self, project_seq: int, space: int, timeout_s: int = 3600,
-                        what: str = "Perso STT", settle_s: float = 0) -> None:
+                        what: str = "Perso STT", settle_s: float = 0, read_reason: bool = False) -> None:
         """settle_s is for work asked of a project that had ALREADY finished:
         for that long a "Completed" is the old run's unless the project has
-        been seen doing something else since."""
+        been seen doing something else since. read_reason: a failure carries
+        Perso's own sentence for it (_failure_of), for a dubbing."""
         began = time.time()
         deadline = began + timeout_s
         moved = False
@@ -1311,13 +1447,35 @@ class PersoClient:
             failed, (why, code) = perso_failure(res)
             if failed:
                 logger.warning("%s project %s failed: %s %s", what, project_seq, why, code)
-                raise PersoProjectFailedError(what, why, code)
+                failure = self._failure_of(project_seq, space, res, what) if read_reason else None
+                raise PersoProjectFailedError(what, why, code, failure=failure)
             if reason != "Completed":
                 moved = True
             elif moved or time.time() - began >= settle_s:
                 return
             time.sleep(self.poll_interval)
         raise TimeoutError(f"{what} timed out after {timeout_s}s (last said: {said or 'nothing'})")
+
+    def _failure_of(self, project_seq: int, space: int, res: dict, what: str) -> Optional[dict]:
+        """Perso's reason for a project that failed (failure_reason): from the
+        progress answer `res` when it carries the sentences, else from one
+        short read of the project's record, where they were measured; a code
+        the progress answer gave stays when the record has none (review I1).
+        None when neither says anything."""
+        failure = failure_reason(res)
+        if not failure["messages"]:
+            try:
+                record = failure_reason(self.project_detail(project_seq, space, timeout=RECORD_READ_TIMEOUT))
+            except Exception as e:
+                logger.info("%s project %s: its record could not be read (%s)", what, project_seq, type(e).__name__)
+            else:
+                failure = {"code": record["code"] or failure["code"], "messages": record["messages"]}
+        if not (failure["code"] or failure["messages"]):
+            return None
+        self._say("%s project %s: Perso said %s: %s" % (
+            what, project_seq, failure["code"] or "(no code)",
+            sentence_in(failure["messages"], "en") or "(no sentence)"), "WARNING")
+        return failure
 
     def _fetch_script_timestamps(self, project_seq: int, space: int) -> list:
         r = httpx.get(
