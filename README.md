@@ -4,13 +4,13 @@
 
 <h1 align="center">PersoDub</h1>
 
-<p align="center"><strong>One video. 646 languages. Still their voice.</strong></p>
+<p align="center"><strong>Now you can speak 646 languages in your own voice.</strong></p>
 
-<p align="center">Open-source, local-first video dubbing for Mac and Windows.<br>The ElevenLabs, HeyGen and Rask AI alternative you run yourself.</p>
+<p align="center">PersoDub is a free, open-source and local-first alternative to ElevenLabs, HeyGen and Rask AI for Mac and Windows.</p>
 
 <p align="center">
   <a href="https://github.com/stronghamjji/PersoDub/releases/latest"><strong>Download</strong></a> ·
-  <a href="#hear-it">Hear it</a> ·
+  <a href="#hear-the-difference">Hear it</a> ·
   <a href="docs/usage.md">Guide</a> ·
   <a href="docs/faq.md">FAQ</a>
 </p>
@@ -19,39 +19,37 @@
   <img src="docs/images/dark-finished-dub.jpg" width="100%" alt="A finished dub: the script line by line, the dubbed video and its timeline" />
 </p>
 
-## A dubbing studio in one window
+## What you can do
 
 <table>
 <tr>
 <td width="50%" valign="top">
 <img src="docs/images/dark-dub-setup.jpg" alt="Dubbing: choose the models and a language, then start" />
-<p><strong>Dub.</strong> New language, same voice. Music and effects stay.</p>
+<p><strong>Video dubbing</strong><br>Translate and dub a video in the speaker's own voice.</p>
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/dark-erase-subtitles.jpg" alt="Erase subtitles: the video with its old subtitles gone" />
-<p><strong>Erase.</strong> Draw a box. The old subtitles are gone.</p>
+<p><strong>Subtitle removal</strong><br>Remove the subtitles that are already in the original video.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <img src="docs/images/dark-burn-in.jpg" alt="Burn in subtitles: twelve looks to pick from" />
-<p><strong>Subtitle.</strong> Twelve looks, burned right in.</p>
+<p><strong>Subtitles</strong><br>Choose one of 12 subtitle styles and add subtitles to your video.</p>
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/dark-text-to-speech.jpg" alt="Text to Speech: a script and a voice" />
-<p><strong>Speak.</strong> Paste a script. Pick a voice.</p>
+<p><strong>Text to speech</strong><br>Turn a script into speech in the voice you choose, and add audio tags to shape the delivery.</p>
 </td>
 </tr>
 </table>
 
-| | |
-|---|---|
-| **Download video** | Paste a link. The video is saved, ready to dub. |
-| **Fix one line** | Change a line's words or its voice. Only that line is made again. |
-| **Add a language** | Dub a finished video into one more language. The script stays. |
-| **Choose models** | A model for each step, on this computer or online. |
+- **Video download**: Paste a link to download a video and start dubbing it.
+- **Line editing**: Rewrite a single line and dub only that line again.
+- **More languages**: Add another language to a video you have already dubbed.
+- **Local models**: Choose a model for each step and run it on your own computer.
 
-## Hear it
+## Hear the difference
 
 <table>
 <tr>
@@ -80,19 +78,18 @@ https://github.com/user-attachments/assets/d6da4598-1f27-4eeb-8f23-5988a6582daa
 
 <sub>Other tools, in order: <a href="https://github.com/Huanshere/VideoLingo">VideoLingo</a>, <a href="https://github.com/krillinai/KrillinAI">KrillinAI</a>, <a href="https://github.com/abus-aikorea/voice-pro">Voice-Pro</a>, <a href="https://github.com/debpalash/VoiceStudio">VoiceStudio</a>.</sub>
 
-## Your computer is the studio
+## Privacy
 
-**No key. No sign-in. No upload.** That is the default.
-
-Your work goes online only if you choose ChatGPT or Gemini to translate, or the paid Perso API, which uploads the video. [What leaves, and when](docs/privacy.md)
+PersoDub dubs videos on your computer by default, with no account or API key.
+Your work goes online only when you choose ChatGPT, Gemini or the Perso API. [See what is sent and when](docs/privacy.md)
 
 ## Get started
 
 1. [Download PersoDub](https://github.com/stronghamjji/PersoDub/releases/latest) for Mac or Windows.
-2. Drop in a video, or paste a link.
-3. Pick a language. Press **Start dubbing**.
+2. Add a video file or paste a link.
+3. Choose a language and press **Start dubbing**.
 
-You need an Apple Silicon Mac or 64-bit Windows 10/11, 8 GB of memory (16 GB is better) and 30 GB of free space, 40 GB with an NVIDIA GPU. The first dub downloads 9 to 17 GB of models. [Requirements](docs/requirements.md)
+PersoDub runs on an Apple Silicon Mac or 64-bit Windows 10/11 with 8 GB of memory and 30 GB of free space, or 40 GB with an NVIDIA GPU. The first dub downloads 9 to 17 GB of models. [Requirements](docs/requirements.md)
 
 <details>
 <summary><b>Models you can choose</b></summary>
