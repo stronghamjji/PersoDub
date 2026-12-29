@@ -146,3 +146,7 @@ Finish the setup, not just a plan. Tell me any step you could not do.
 ## License
 
 [AGPL-3.0](LICENSE). Some models have their own terms: OmniVoice is for personal, non-commercial use. Dub only voices you have the right to use. [Responsible use](docs/responsible-use.md) · [Acknowledgements](docs/acknowledgments.md)
+
+## Disclaimer
+
+Do not use PersoDub to clone a voice without permission, to impersonate anyone, to deceive or defraud people, or for anything else that is illegal or unethical. You are responsible for following the laws and regulations where you are, and for holding the rights to the voices and videos you use. What you make with PersoDub, and how it is used, is your responsibility: the developers are not liable for misuse, and the software comes with no warranty, as its license says. We support the responsible development and use of AI.
