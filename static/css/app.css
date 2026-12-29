@@ -963,11 +963,6 @@
     padding: 16px 12px; border-right: 1px solid var(--border); background: var(--background); overflow-y: auto; font-size: 14px; }
   .home-side button { font: inherit; color: var(--foreground); text-align: left; cursor: pointer; }
   .home-gh { padding: 4px 8px 14px; display: flex; flex-direction: column; gap: 10px; }
-  .home-gh-name { display: flex; align-items: center; gap: 8px; padding: 0 8px; border: none;
-    background: none; font-weight: 600; }
-  .home-gh-mark { width: 26px; height: 26px; border-radius: 50%; background: var(--desk);
-    display: grid; place-items: center; flex: none; }
-  .home-gh-mark svg { width: 15px; height: 15px; fill: var(--foreground); }
   /* A fixed pale blue under the wordmark in both themes: its letters are dark. */
   .home-side .home-perso { display: flex; align-items: center; justify-content: center; padding: 0; border: none;
     border-radius: 6px; background: linear-gradient(90deg, #dfe8ff, #bfe3ff); }
@@ -1110,7 +1105,7 @@
   body.side-open:not([data-screen="home"]) .side-fold { margin-left: 8px; }
   body:not([data-screen="home"]) .home-side > * { flex: none; }
   body:not([data-screen="home"]) .home-side .home-nav.on { color: inherit; }
-  body:not(.side-open) .home-side :is(.home-grp, .home-promo, .home-perso, .home-gh-name, .home-brand span, .home-nav span + span) { display: none; }
+  body:not(.side-open) .home-side :is(.home-grp, .home-promo, .home-perso, .home-brand span, .home-nav span + span) { display: none; }
   body:not(.side-open) .home-side .home-nav { width: 40px; padding: 0; justify-content: center; position: relative; }
   /* Folded, each icon's own word is its name on hover or focus, to its right,
      in the timeline tools' dark tip; so it speaks the page's language. */

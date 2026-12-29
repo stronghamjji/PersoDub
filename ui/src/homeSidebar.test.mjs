@@ -67,15 +67,13 @@ test("the agent column is held back on Home only, until Home opens it", () => {
   assert.equal(homeAgentHidden(makeBody("done")), false);
 });
 
-test("the brand and the GitHub button open the repo, perso.ai the price page, and Send feedback the issues page", (t) => {
+test("the brand opens the repo, perso.ai the price page, and Send feedback the issues page", (t) => {
   const h = harness();
   t.after(h.log.restore);
   h.$("homeBrand").fire("click");
-  h.$("homeGhName").fire("click");
   h.$("homePerso").fire("click");
   h.$("homeFeedback").fire("click");
   assert.deepEqual(h.log.urls, [
-    "https://example.test/owner/PersoDub",
     "https://example.test/owner/PersoDub",
     "https://perso.test/pricing?utm_content=sidebar_pricing",
     "https://example.test/owner/PersoDub/issues",

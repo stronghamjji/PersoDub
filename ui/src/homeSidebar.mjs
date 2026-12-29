@@ -1,7 +1,7 @@
 // The Home screen's left sidebar and header, in Perso's workspace layout
 // (owner, 2026-11-24).
 //
-// Owns the sidebar's buttons (#sideFold, #homeGhName, #homePerso, Home #homeNavHome, the four pages #homeNavDub,
+// Owns the sidebar's buttons (#sideFold, #homeBrand, #homePerso, Home #homeNavHome, the four pages #homeNavDub,
 // #homeNavErase, #homeNavCaptions, #homeNavSave, Bangul #homeNavAgent,
 // #homeTour, #homeHelp, #homeFeedback, #homeNavSettings,
 // #homeWhatsNew/#homeWhatsNewTitle), the header's #homeAgentBtn and sun and
@@ -102,7 +102,6 @@ export function initHomeSidebar({ $, body, repoUrl, persoUrl, openUrl, showHomeP
   });
 
   on("homeBrand", () => openUrl(repoUrl));
-  on("homeGhName", () => openUrl(repoUrl));
   // Send feedback is an inquiry form, so a person without a GitHub
   // account can write too (owner, 2026-11-03); a build with no address to
   // send it to opens the issues page instead.

@@ -149,7 +149,8 @@ test("the sidebar's logo is the wordmark on its pale chip, over the project's li
   assert.match(html, /<button class="home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img src="\/perso-dubbing\.svg" alt="Perso Dubbing"><\/button>/);
   assert.ok(!/\.home-perso\.big/.test(html));
   // The link opens the repository (ui/src/homeSidebar.mjs).
-  assert.match(html, /<div class="home-gh">[^]*?id="homePerso"[^]*?<button class="home-gh-name" id="homeGhName" type="button">/);
+  assert.match(html, /<div class="home-gh">[^]*?<button class="home-brand" id="homeBrand" type="button"[^]*?id="homePerso"/);
+  assert.doesNotMatch(html, /homeGhName/, "the brand is the one way to the project's GitHub page (owner, 2026-12-29)");
   assert.match(html, /repoUrl: REPO_URL,/);
 });
 
@@ -1985,9 +1986,8 @@ test("Home's sidebar runs in Perso's order: its pages (Voice maker after Dubbing
   assert.match(html, /<button class="home-nav" id="homeNavHome" type="button"><svg class="icon" viewBox="0 0 24 24">[^]*?<\/svg><span data-i18n>Home<\/span><\/button>/);
   assert.equal(JSON.parse(readFileSync(new URL("../../static/i18n/ui.ko.json", import.meta.url), "utf8"))["Fold or unfold the menu"], "메뉴 접기·펼치기");
   const side = html.slice(html.indexOf('<aside class="home-side"'), html.indexOf("</aside>"));
-  // No account is shown: the app is used with no sign-in. The project's own
-  // link (#homeGhName) has its place wherever the menu puts it.
-  assert.deepEqual([...side.matchAll(/id="(home\w+|theme\w+)"/g)].map((m) => m[1]).filter((id) => id !== "homeGhName"), [
+  // No account is shown: the app is used with no sign-in.
+  assert.deepEqual([...side.matchAll(/id="(home\w+|theme\w+)"/g)].map((m) => m[1]), [
     "homeBrand", "homePerso",
     "homeNavHome", "homeNavDub", "homeNavVoice", "homeNavErase", "homeNavCaptions", "homeNavSave",
     "homeNavAgent", "homeTour", "homeHelp", "homeFeedback", "homeFeedbackLabel", "homeNavSettings",
@@ -2682,7 +2682,7 @@ test("the menu is an icon rail under the back arrow, on Home under the app's mar
   // Open, the fold button stays where it was, under the back arrow (20 in).
   assert.match(html, /body\.side-open:not\(\[data-screen="home"\]\) \.side-fold \{ margin-left: 8px; \}/);
   // Folded, on any screen: the words, the groups and the links go, the icons stay.
-  assert.match(html, /body:not\(\.side-open\) \.home-side :is\(\.home-grp, \.home-promo, \.home-perso, \.home-gh-name, \.home-brand span, \.home-nav span \+ span\) \{ display: none; \}/);
+  assert.match(html, /body:not\(\.side-open\) \.home-side :is\(\.home-grp, \.home-promo, \.home-perso, \.home-brand span, \.home-nav span \+ span\) \{ display: none; \}/);
   // Folded, each icon's own word is its name on hover or focus, to its right
   // (owner, 2026-11-26), so it speaks whatever language the page does.
   assert.match(html, /body:not\(\.side-open\) \.home-side \{ overflow: visible; z-index: 2; \}/);
