@@ -50,7 +50,8 @@ import { paintMarkupWords } from "./markupWords.mjs";
 export const SETTINGS_TABS = ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"];
 
 export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = () => window.location.reload(),
-                                 shell = null, outsideConnect = null, record = recordEvent }) {
+                                 shell = null, outsideConnect = null, record = recordEvent,
+                                 paintPicks = () => {} }) {
   // The tab the user last chose, for this sitting only: a new launch starts
   // on the first tab, the keys, again.
   let lastTab = "keys";
@@ -263,6 +264,7 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
       $("outsideChatToggle").checked = chatInitial;
       languageInitial = st.ui_language || "auto";
       $("uiLanguageSelect").value = languageInitial;
+      paintPicks();   // a value set without a change event (ui/src/plainPick.mjs)
     } catch {
       $("persoKeyInput").placeholder = $("geminiKeyInput").placeholder = t("Unavailable");
     }

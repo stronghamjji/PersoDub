@@ -124,11 +124,13 @@ export function initEscapeKey({ doc = document, win = window, zOf = (el) => Numb
   }
 
   // A menu or list Escape is about to close, by the name its press is charted under.
+  const inside = (el) => !!el && shown(el) && !!el.contains && el.contains(doc.activeElement);
+  // A dropdown's list with the keyboard in it.
+  const openList = () => [...(doc.querySelectorAll(".model-pick-list") || [])].find(inside);
   function escPopups() {
     const names = ESC_POPUPS.filter((id) => shown(doc.getElementById(id)));
-    const inside = (el) => !!el && shown(el) && !!el.contains && el.contains(doc.activeElement);
     if (inside(doc.getElementById("tour"))) names.push("tour");
-    const list = [...(doc.querySelectorAll(".model-pick-list") || [])].find(inside);
+    const list = openList();
     const btn = list && list.parentElement?.querySelector?.(".model-pick-btn");
     if (list) names.push(list.id || (btn && btn.id.replace(/Btn$/, "List")) || "pick_list");
     return names;
@@ -171,7 +173,10 @@ export function initEscapeKey({ doc = document, win = window, zOf = (el) => Numb
   win.addEventListener("keydown", (e) => {
     if (e.key === "Tab") { keepTab(e); return; }
     if (e.key !== "Escape" || e.isComposing) return;
-    if (closeTopDialog()) {
+    // A dropdown's list with the keyboard in it closes itself on this key
+    // (ui/src/pickList.mjs listKeys), and the dialog it stands in stays:
+    // Settings closed under its open Language list (2026-12-29).
+    if (!openList() && closeTopDialog()) {
       e.preventDefault();
       e.stopImmediatePropagation();
     } else {

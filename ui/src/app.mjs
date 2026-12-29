@@ -28,6 +28,7 @@ import { keyPress, record, startEvents } from "./events.mjs";
 // (ui/src/events.mjs). Early, so no press goes unseen.
 startEvents();
 import { initSettingsUi } from "./settingsDialog.mjs";
+import { initPlainPicks } from "./plainPick.mjs";
 import { initWhatsNew } from "./whatsNew.mjs";
 import { initHomePages } from "./homePages.mjs";
 import { initVoiceScreen } from "./voiceScreen.mjs";
@@ -181,8 +182,10 @@ async function relanguage(code) {
   paintMarkupWords();
   $("homeLangCode").textContent = currentLanguage().toUpperCase();
 }
+const settingsPicks = initPlainPicks([$("persoSpaceSelect"), $("uiLanguageSelect")]);
 const settings = initSettingsUi({
   $,
+  paintPicks: settingsPicks.paint,
   onSaved: () => { applyEngineAvailabilityToForm(); refreshPersoSpace(); },
   // A new screen language: the page starts again, on the screen it was on.
   startAgain,

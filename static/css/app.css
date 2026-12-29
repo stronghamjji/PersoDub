@@ -4150,6 +4150,43 @@
   .set-panel .model-group-note { font-size: 12px; }
   #settingsOverlay .modal-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
   #settingsOverlay #settingsChanges, #settingsOverlay #settingsChanges:not(:empty) { margin-right: auto; min-height: 0; justify-content: flex-start; font-size: 12px; }
+  /* One look on every tab (owner, 2026-12-29). Every tab's words start on one
+     line, the window's 32: a group's name is the Models band on every tab, and
+     the band reaches 12 past that line on both sides (the panel is that much
+     wider, so its scrolling does not cut the band) so the name in it stands on
+     the line too. A field that is picked from is the dubbing options' button
+     and list (ui/src/plainPick.mjs) in this window's field dress; typed and
+     picked fields are one width, --set-field; a field in focus has the accent
+     line and no ring. What stands under a label as its value is 14, a link
+     there differing by its colour alone. A list's rows (Models, Shortcuts)
+     share one rule and one height. Save is out of sight where it has nothing
+     to write: on a tab that holds none of what it saves, while nothing is
+     waiting to be saved (it is greyed then, so no press is lost). */
+  #settingsOverlay { --set-field: 100%; --set-big: 16px; --set-mid: 14px; --set-small: 12px; }
+  .set-panel, .set-panel:first-child { margin: 0 -12px; padding: 0 12px; }
+  .set-grp, .set-grp:first-of-type, .set-panel .model-group-head { margin: 16px -12px 0; padding: 10px 12px; border-top: 0; border-radius: 4px; background: var(--secondary); }
+  .set-grp:first-child, .set-panel .model-group-head:first-child { margin-top: 0; }
+  .set-grp + .settings-hint { padding: 8px 0; }   /* the gap a row keeps over and under its own words */
+  .set-panel .model-row { min-height: 40px; padding: 4px 0; }
+  .key-row { min-height: 40px; border-top-color: var(--border); }
+  .set-panel > .settings-hint + .key-row { border-top: 0; }
+  #settingsOverlay:has(#settingsPanel-models:not([hidden]), #settingsPanel-storage:not([hidden]), #settingsPanel-shortcuts:not([hidden])) #settingsSaveBtn:disabled { visibility: hidden; }
+  .set-ctl > :is(input, select) { align-self: flex-start; }
+  .set-panel input[type="password"], .set-panel input[type="text"], .set-panel .model-pick { width: var(--set-field); max-width: 100%; }
+  .set-panel .model-pick-btn { height: 40px; padding: 0 12px; border: 1px solid var(--divider);
+    border-radius: 4px; background: var(--background); color: var(--foreground); }
+  .set-panel .model-pick-btn .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-panel .model-pick-btn.needs-choice { color: var(--destructive); }
+  .set-panel :is(input:not(.switch), .model-pick-btn):focus { box-shadow: none; }
+  /* A switch that is off, seen on the light screen too: its track was the white window's own near-white. */
+  .set-panel input.switch:not(:checked) { background: var(--cancel-line); }
+  /* Words come in three sizes, set once above: a group's title; an item's name and its value; the small print
+     under and beside them. A name is bold, a value and the small print are not. Buttons and the code box are the app's own. */
+  .set-panel :is(.settings-hint, .settings-link, .model-size, .model-group-head > .model-size, .model-note, .model-group-note, .set-summary, summary) { font-size: var(--set-small); font-weight: 400; }
+  .set-panel :is(.set-grp, .model-group-head > span:first-child) { font-size: var(--set-big); line-height: 20px; font-weight: 600; }
+  .set-panel :is(.set-row > label, .set-row > span:first-child, .model-row > span:first-child, .key-row > span:first-child) { font-size: var(--set-mid); line-height: 20px; font-weight: 600; color: var(--foreground); }
+  .set-panel :is(input:not(.switch), .model-pick .model-name, .set-row > .set-ctl, .set-ctl > .settings-link:first-child, .about-brand .settings-link, .set-row > .set-line:first-child) { font-size: var(--set-mid); line-height: 20px; font-weight: 400; }
+  .set-panel input:not(.switch) { color: var(--foreground); }
   /* ---- end of Settings in Perso's dress ---- */
 
   /* ---- Menus in Perso's dress (its card menu, read 2026-11-26): a white

@@ -264,3 +264,26 @@ test("Escape and a press outside are each one press named by how the dialog was 
   assert.match(readFileSync(new URL("./agentStrip.mjs", import.meta.url), "utf8"),
     /e\.preventDefault\(\);\n    pressStep\("assistant_stop_esc"\);[^\n]*\n    stopTurn\(\);/);
 });
+
+test("Escape with the keyboard in a dropdown's list leaves the dialog it stands in open, and charts the list's close", () => {
+  // Settings names no button for Escape: it is told, and answers by itself (WAYS_OUT).
+  const settings = { id: "settingsOverlay", told: 0, dispatchEvent() { this.told += 1; } };
+  const option = {};
+  const list = { id: "", hidden: false, contains: (el) => el === option, parentElement: { querySelector: () => ({ id: "uiLanguageSelectBtn" }) } };
+  const doc = {
+    activeElement: option,
+    getElementById: (id) => (id === "settingsOverlay" ? settings : null),
+    querySelectorAll: (sel) => (sel === ".model-pick-list" ? [list] : [settings]),
+    addEventListener() {},
+  };
+  let onKey;
+  const said = [];
+  initEscapeKey({ doc, win: { addEventListener: (_, fn) => { onKey = fn; } }, zOf: () => 20, press: (name) => said.push(name), stopsOf: () => [] });
+  const key = () => { const e = { key: "Escape", stopped: false, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } }; onKey(e); return e; };
+  assert.equal(key().stopped, false, "the list's own listener hears the key");
+  assert.equal(settings.told, 0, "Settings stays open");
+  assert.deepEqual(said, ["uiLanguageSelectList_close_esc"]);
+  doc.activeElement = {};   // the list is shut and the keyboard back on the button: the next Escape is the dialog's
+  assert.equal(key().stopped, true);
+  assert.equal(settings.told, 1);
+});
