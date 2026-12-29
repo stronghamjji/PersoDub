@@ -4140,9 +4140,11 @@
   .set-panel input.switch::after { top: 2px; left: 2px; width: 16px; height: 16px; box-shadow: 0 3px 4px -2px rgba(0, 0, 0, .07); }
   .set-panel input.switch:checked::after { left: 16px; }
   .set-summary { padding: 0 0 12px; font-size: 12px; }
-  .set-panel .model-row { grid-template-columns: 180px 64px minmax(0, 1fr) auto; font-size: 14px; }
+  /* A group's band and its rows share one grid and the band's 12px sides, so
+     the group's name stands over the models' names and its total over their sizes. */
+  .set-panel .model-row { grid-template-columns: 180px 64px minmax(0, 1fr) auto; padding: 10px 12px; font-size: 14px; }
   .set-panel .model-row > .btn { min-width: 80px; }
-  .set-panel .model-group-head { margin: 16px 0 0; padding: 10px 12px; border-top: 0; border-radius: 4px; font-size: 14px; line-height: 20px; }
+  .set-panel .model-group-head { margin: 16px 0 0; padding: 10px 12px; border-top: 0; border-radius: 4px; grid-template-columns: 180px 64px minmax(0, 1fr); font-size: 14px; line-height: 20px; }
   .set-panel .model-group-note { font-size: 12px; }
   #settingsOverlay .modal-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
   #settingsOverlay #settingsChanges, #settingsOverlay #settingsChanges:not(:empty) { margin-right: auto; min-height: 0; justify-content: flex-start; font-size: 12px; }
