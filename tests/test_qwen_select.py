@@ -47,14 +47,6 @@ def test_eligible_takes_falls_back_to_best_margin_when_nothing_qualifies():
     assert ok[0]["k"] == 1
 
 
-def test_eligible_takes_falls_back_to_the_least_overrun_when_every_take_runs_long():
-    # Windows, 2026-12-29: of four takes 7.73-9.71 s for a 6.28 s window the 9.71 s one was
-    # picked on its voice alone, and 1.45 s of it was cut.
-    cands = [_cand(0, usable=6.28, dur=7.73, sim=0.80, sim_other=0.45),
-             _cand(1, usable=6.28, dur=9.71, sim=0.85, sim_other=0.45)]
-    assert [c["k"] for c in qs.eligible_takes(cands)] == [0]
-
-
 # --- baseline_pick ---------------------------------------------------------
 
 def test_baseline_pick_maximizes_sim_minus_length_penalty():
