@@ -2704,7 +2704,7 @@ test("the menu is an icon rail under the back arrow, on Home under the app's mar
   assert.match(html, /body:not\(\.side-open\) \.home-side :is\(\.home-grp, \.home-promo, \.home-out, \.home-brand span, \.home-nav span \+ span\) \{ display: none; \}/);
   // Folded, each icon's own word is its name on hover or focus, to its right
   // (owner, 2026-11-26), so it speaks whatever language the page does.
-  assert.match(html, /body:not\(\.side-open\) \.home-side \{ overflow: visible; z-index: 2; \}/);
+  assert.match(html, /body:not\(\.side-open\) \.home-side \{ overflow: visible; z-index: 3; \}/);
   assert.match(html, /body:not\(\.side-open\) \.home-side \.home-nav > span:first-of-type \{ position: absolute; left: calc\(100% \+ 12px\);/);
   // The delay is on the way in only: folding hides every word at once, where
   // a fade on the way out left them floating beside the rail (owner, 2026-11-26).
@@ -2717,6 +2717,8 @@ test("the menu is an icon rail under the back arrow, on Home under the app's mar
   assert.ok(!html.includes('body[data-screen="home"] .side-fold { display: none; }'), "Home has the fold button too");
   // The fold button and the folded mark have no word in them: their spoken name is their tip.
   assert.match(html, /\.home-side \.side-fold::after, body:not\(\.side-open\) \.home-side \.home-brand::after \{ content: attr\(aria-label\); \}/);
+  // Open, the menu clips its sides, so the fold button's tip stands under it.
+  assert.match(html, /body\.side-open \.home-side \.side-fold::after \{ left: 0; top: calc\(100% \+ 6px\); transform: none; z-index: 1; \}/);
   // No page of Home is up beside a job, so none is lit there.
   assert.match(html, /body:not\(\[data-screen="home"\]\) \.home-side \.home-nav\.on \{ color: inherit; \}/);
   assert.match(html, /showHomePage: \(name\) => \{\n    if \(document\.body\.dataset\.screen !== "home"\) \$\("homeBtn"\)\.click\(\);\n    homePages\.show\(name\);\n  \},/);

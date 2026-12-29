@@ -1110,7 +1110,8 @@
   body:not(.side-open) .home-side .home-nav { width: 40px; padding: 0; justify-content: center; position: relative; }
   /* Folded, each icon's own word is its name on hover or focus, to its right,
      in the timeline tools' dark tip; so it speaks the page's language. */
-  body:not(.side-open) .home-side { overflow: visible; z-index: 2; }
+  /* Over the script table's pinned head (its 2), which stands beside the fold button. */
+  body:not(.side-open) .home-side { overflow: visible; z-index: 3; }
   .home-side .side-fold::after, body:not(.side-open) .home-side .home-brand::after,
   body:not(.side-open) .home-side .home-nav > span:first-of-type { position: absolute; left: calc(100% + 12px);
     top: 50%; transform: translateY(-50%); padding: 4px 7px; border-radius: 5px; background: #14161b; color: #fff; white-space: nowrap;
@@ -1122,6 +1123,9 @@
   .home-side .side-fold::after, body:not(.side-open) .home-side .home-brand::after { content: attr(aria-label); }
   .home-side .side-fold:is(:hover, :focus-visible)::after,
   body:not(.side-open) .home-side .home-brand:is(:hover, :focus-visible)::after { opacity: 1; transition: opacity 0.1s ease 0.15s; }
+  /* Open, the menu clips what stands beside it: the fold button's tip goes under it, inside. */
+  body.side-open .home-side .side-fold::after { left: 0; top: calc(100% + 6px); transform: none; z-index: 1; }
+  body.side-open[data-screen="home"] .home-side .side-fold::after { left: auto; right: 0; }
   body:not([data-screen="home"]) .home-gh { display: none; }
   /* Folded, the rail cannot scroll (its names show beside it), so a short window
      takes 4 off each row to keep Perso Dubbing, its last, inside the window. */
