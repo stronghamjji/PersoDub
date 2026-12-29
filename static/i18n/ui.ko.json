@@ -724,7 +724,7 @@
   "Use default": "기본으로",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "번역을 Gemini API로 고를 때만 써요. 내 Google API 한도를 써요.",
   "For any step set to Perso API. Uses Perso credits.": "Perso API로 고른 단계에 써요. Perso 크레딧이 들어요.",
-  "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "번역이 ChatGPT일 때 써요(새로 설치하면 기본값). 덥 에이전트의 Codex도 이 로그인을 써요.",
+  "Used when Translation is ChatGPT, and by the Dub Agent's Codex.": "번역을 ChatGPT로 할 때, 그리고 덥 에이전트의 Codex가 써요.",
   "User guide": "사용 설명서",
   "Uses 1 credit.": "크레딧 1개를 써요.",
   "Uses Perso credits.": "Perso 크레딧을 써요.",
@@ -1039,7 +1039,6 @@
   "This may spend Perso credits.": "Perso 크레딧이 들 수 있어요.",
   "Approve": "승인",
   "Decline": "거절",
-  "Use from Claude": "Claude에서 쓰기",
   "With {app} open, Claude can dub videos and fix scripts for you.": "{app}을 켜 두면 Claude가 더빙과 대본 고치기를 해 줘요.",
   "Approve in the Claude chat": "Claude 대화에서 승인 허용",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "켜면 크레딧이 드는 일과 모델 다운로드가 Claude 대화의 \"네\"만으로 시작돼요. 크레딧 한도는 없어요.",
@@ -1126,6 +1125,7 @@
   "Press \"Put on a video\" and the voice goes onto your video right away.": "'영상에 붙이기'를 누르면 만든 목소리를 바로 영상에 붙일 수 있어요.",
   "Free voices are made on this computer and never use credits.": "무료 목소리는 이 컴퓨터에서 만들어져 크레딧을 쓰지 않아요.",
   "A paid voice shows its credits on the button before you press.": "유료 목소리는 누르기 전에 단추에 크레딧이 보여요.",
-  "Keys for dubbing": "더빙에 쓰는 키",
-  "Sign-in": "로그인"
+  "Sign-in": "로그인",
+  "Connections": "연결",
+  "Connect with a terminal": "터미널로 연결하기"
 }

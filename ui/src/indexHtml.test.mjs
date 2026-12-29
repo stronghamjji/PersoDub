@@ -1087,16 +1087,16 @@ test("a Perso key is asked for with its workspace, and a missing workspace is as
 
 // Settings in the mockup's shape (user 2026-09-29): five tabs over one panel each,
 // and every control the long sheet had is still there under the same id.
-test("Settings is five tabs, each with its panel, and keeps every control it had", () => {
+test("Settings is seven tabs, each with its panel, and keeps every control it had", () => {
   const html = readPage();
   const from = html.indexOf('<div class="modal-overlay" id="settingsOverlay">');
   const sheet = html.slice(from, html.indexOf('id="settingsSaveBtn"', from) + 200);
   assert.match(sheet, /<div class="set-tabs" id="settingsTabs" role="tablist"/);
-  const names = ["keys", "models", "storage", "privacy", "shortcuts", "about"];
+  const names = ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"];
   const tabs = [...sheet.matchAll(/id="settingsTab-(\w+)"[^>]*role="tab"[^>]*aria-controls="settingsPanel-(\w+)"[^>]*>([^<]+)</g)];
   assert.deepEqual(tabs.map((m) => m[1]), names);
   assert.deepEqual(tabs.map((m) => m[2]), names);
-  assert.deepEqual(tabs.map((m) => m[3]), ["API keys", "Models", "Storage", "Privacy", "Shortcuts", "About"]);
+  assert.deepEqual(tabs.map((m) => m[3]), ["API keys", "Connections", "Models", "Storage", "Privacy", "Shortcuts", "About"]);
   assert.equal((sheet.match(/aria-selected="true"/g) || []).length, 1, "one tab is selected in the markup");
   // Each control sits in the panel of its own tab.
   const panel = (name) => {
@@ -1108,7 +1108,9 @@ test("Settings is five tabs, each with its panel, and keeps every control it had
   const home = {
     models: ["modelsFold", "modelsSummary", "modelsList", "modelsError"],
     keys: ["persoKeyInput", "persoKeyHint", "persoSignupLink", "persoSpaceSelect", "persoSpaceWarning", "geminiKeyInput",
-           "geminiKeyHint", "chatgptState", "chatgptSignInBtn", "chatgptHint", "showKeysToggle"],
+           "geminiKeyHint", "showKeysToggle"],
+    connections: ["chatgptState", "chatgptSignInBtn", "chatgptHint", "outsideConnectCodeBtn", "outsideConnectCodeCmdBlock",
+                  "outsideConnectDesktopBtn", "outsideChatToggle"],
     storage: ["revealOutputBtn", "storageHint"],
     privacy: ["improveToggle", "improveHint"],
     about: ["brandBtn", "aboutVersion", "ackToggle", "ackList"],
@@ -1132,7 +1134,7 @@ test("Settings is five tabs, each with its panel, and keeps every control it had
   assert.match(html, /\.set-panel input\[type="password"\], \.set-panel input\[type="text"\], \.set-panel select \{ height: 22px; \}/);
   // The ways in that know what they came for say which tab.
   assert.match(html, /onOpenSettings: \(\) => settings\.openSettings\("models"\)/);
-  assert.match(html, /onOpenSettings: \(\) => settings\.openSettings\("keys"\)/);
+  assert.match(html, /onOpenSettings: \(type\) => settings\.openSettings\(type === "chatgpt_signed_out" \? "connections" : "keys"\)/);
 });
 
 // Settings > Models: each group is a band the eye finds among the rows. A
@@ -1230,12 +1232,15 @@ test("each API key and the ChatGPT sign-in say which step uses them", () => {
   const html = readPage();
   const keys = html.slice(html.indexOf('id="settingsPanel-keys"'), html.indexOf('id="settingsPanel-storage"'));
   assert.match(keys, /id="persoKeyInput"[^>]*>\s*<!--[^]*?-->\s*<div data-i18n class="settings-hint" id="persoKeyHint">For any step set to Perso API\. Uses Perso credits\.<\/div>/);
-  // Three groups under their names, Show keys under the keys it shows (owner, 2026-12-29).
-  assert.deepEqual([...keys.matchAll(/class="set-grp">([^<]+)</g)].map((m) => m[1]), ["Keys for dubbing", "Sign-in", "Use from Claude"]);
-  assert.ok(keys.indexOf('id="geminiKeyInput"') < keys.indexOf('id="showKeysToggle"') && keys.indexOf('id="showKeysToggle"') < keys.indexOf('id="chatgptState"'));
+  // The keys tab holds keys only; ChatGPT and Claude have their own tab, a group each (owner, 2026-12-29).
+  const conn = keys.slice(keys.indexOf('id="settingsPanel-connections"'));
+  assert.ok(keys.indexOf('id="settingsPanel-connections"') > keys.indexOf('id="showKeysToggle"'));
+  assert.deepEqual([...conn.matchAll(/class="set-grp">([^<]+)</g)].map((m) => m[1]), ["ChatGPT", "Claude"]);
+  // The terminal line is folded away until asked for.
+  assert.match(conn, /id="outsideConnectCodeCmdBlock" hidden>\s*<details class="raw-log">\s*<summary[^>]*>[^]*?Connect with a terminal<\/span><\/summary>[^]*?id="outsideConnectCodeCopyBtn"[^]*?<\/details>/);
   assert.match(keys, /id="geminiKeyInput"[^>]*>\s*<div data-i18n class="settings-hint" id="geminiKeyHint">Used only when Translation is set to Gemini API\. Uses your own Google API quota\.<\/div>/);
   // ChatGPT's state and button stay on one line, and its line goes under them.
-  assert.match(keys, /<span>ChatGPT<\/span>\s*<div class="set-ctl">\s*<div class="set-ctl set-inline">\s*<span class="settings-hint" id="chatgptState"[^]*?id="chatgptSignInBtn"[^]*?<\/button>\s*<\/div>\s*<div data-i18n class="settings-hint" id="chatgptHint">Used when Translation is ChatGPT \(the default on a new install\)\. The Dub Agent's Codex uses this sign-in too\.<\/div>\s*<\/div>/);
+  assert.match(keys, /<span data-i18n>Sign-in<\/span>\s*<div class="set-ctl">\s*<div class="set-ctl set-inline">\s*<span class="settings-hint" id="chatgptState"[^]*?id="chatgptSignInBtn"[^]*?<\/button>\s*<\/div>\s*<div data-i18n class="settings-hint" id="chatgptHint">Used when Translation is ChatGPT, and by the Dub Agent's Codex\.<\/div>\s*<\/div>/);
   assert.match(html, /get hunyuan\(\) \{ return \[t\("Runs on this computer, free and fastest\."\), t\("For accuracy, use the Gemini API\."\)\]; \}/);
   assert.match(html, /get gemma\(\) \{ return \[t\("Runs on this computer, free\."\), t\("For accuracy, use the Gemini API\."\)\]; \}/);
   assert.match(html, /get gemini\(\) \{ return \[t\("Most accurate\."\), t\("Needs a Google \(Gemini\) key in Settings > API keys\."\)\]; \}/);
@@ -2574,9 +2579,9 @@ test("dialogs wear Perso's dress", () => {
 // buttons, the 34x20 switch with a 16 knob, and Cancel and Save at the right.
 test("Settings wears Perso's settings page", () => {
   const html = readPage();
-  assert.match(html, /#settingsOverlay \.modal \{ width: min\(640px, 92vw\); height: min\(680px, 90vh\); \}/);
-  assert.match(html, /\.set-tabs \{ height: 41px; gap: 32px; border-radius: 0; border-bottom: 1px solid var\(--secondary\); background: none; \}/);
-  assert.match(html, /\.set-tab \{ flex: none; position: relative; height: 40px; padding: 0 4px; border-radius: 0; font-size: 14px; font-weight: 600; \}/);
+  assert.match(html, /#settingsOverlay \.modal \{ width: min\(640px, 92vw\); height: min\(760px, 94vh\); \}/);
+  assert.match(html, /\.set-tabs \{ height: 41px; justify-content: space-between; gap: 8px; border-radius: 0; border-bottom: 1px solid var\(--secondary\); background: none; \}/);
+  assert.match(html, /\.set-tab \{ flex: none; position: relative; height: 40px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; \}/);
   assert.match(html, /\.set-tab\[aria-selected="true"\]::after \{ content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var\(--primary\); \}/);
   assert.match(html, /\.set-row > label, \.set-row > span:first-child \{ font-size: 12px; line-height: 15\.6px; font-weight: 600; color: var\(--icon\); \}/);
   assert.match(html, /\.set-panel input\[type="password"\], \.set-panel input\[type="text"\], \.set-panel select \{ width: 100%; height: 40px; padding: 0 12px;\n    border: 1px solid var\(--divider\); border-radius: 4px; background-color: var\(--background\); font-size: 14px; font-weight: 600; color: var\(--icon\); \}/);

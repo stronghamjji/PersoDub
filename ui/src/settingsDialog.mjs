@@ -47,7 +47,7 @@ import { paintMarkupWords } from "./markupWords.mjs";
 
 // The tabs, in the order they stand. Each is #settingsTab-<name> and shows
 // #settingsPanel-<name>.
-export const SETTINGS_TABS = ["keys", "models", "storage", "privacy", "shortcuts", "about"];
+export const SETTINGS_TABS = ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"];
 
 export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = () => window.location.reload(),
                                  shell = null, outsideConnect = null, record = recordEvent }) {
@@ -359,7 +359,7 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
   }
 
   // `tab` is for a way in that knows what it came for ("keys" from the
-  // out-of-credits popup, "models" from the download chip). The gear passes
+  // out-of-credits popup, "connections" from the ChatGPT sign-in one, "models" from the download chip). The gear passes
   // its click event, which is no tab: then a model that needs attention
   // opens Models, and otherwise the tab last chosen.
   async function openSettings(tab) {

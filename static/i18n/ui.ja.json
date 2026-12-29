@@ -724,7 +724,7 @@
   "Use default": "標準を使う",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "翻訳をGemini APIにしたときだけ使います。お持ちのGoogle APIの利用枠を使います。",
   "For any step set to Perso API. Uses Perso credits.": "Perso API を選んだ手順で使います。Perso のクレジットを使います。",
-  "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "翻訳がChatGPTのとき（新規インストールの標準）に使います。ダブエージェントのCodexも、このサインインを使います。",
+  "Used when Translation is ChatGPT, and by the Dub Agent's Codex.": "翻訳を ChatGPT にしたときと、ダブエージェントの Codex で使います。",
   "User guide": "ユーザーガイド",
   "Uses 1 credit.": "1クレジットを使います。",
   "Uses Perso credits.": "Persoのクレジットを使います。",
@@ -1012,7 +1012,6 @@
   "This may spend Perso credits.": "Persoのクレジットを使う場合があります。",
   "Approve": "承認",
   "Decline": "拒否",
-  "Use from Claude": "Claudeから使う",
   "With {app} open, Claude can dub videos and fix scripts for you.": "{app} を開いていれば、Claude が吹き替えと台本の修正をしてくれます。",
   "Approve in the Claude chat": "Claudeのチャットでの承認を許可",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "オンにすると、クレジットを使う作業とモデルのダウンロードは、Claudeのチャットでの「はい」だけで始まります。クレジットの上限はありません。",
@@ -1126,6 +1125,7 @@
   "Paste a link and the video is saved": "リンクを貼り付けるだけで動画を保存します",
   "In progress": "進行中",
   "Upload right away": "すぐにアップロード",
-  "Keys for dubbing": "吹き替えに使うキー",
-  "Sign-in": "サインイン"
+  "Sign-in": "サインイン",
+  "Connections": "接続",
+  "Connect with a terminal": "ターミナルで接続"
 }

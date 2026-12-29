@@ -706,7 +706,7 @@
   "Use default": "Usar o padrão",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Usado só quando a Tradução está no Gemini API. Usa a sua própria cota da API do Google.",
   "For any step set to Perso API. Uses Perso credits.": "Para cada etapa com Perso API. Usa créditos da Perso.",
-  "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Usado quando a Tradução é o ChatGPT (o padrão em uma instalação nova). O Codex do Dub Agent também usa este login.",
+  "Used when Translation is ChatGPT, and by the Dub Agent's Codex.": "Usado ao traduzir com ChatGPT e pelo Codex do Dub Agent.",
   "User guide": "Guia do usuário",
   "Uses 1 credit.": "Usa 1 crédito.",
   "Uses Perso credits.": "Usa créditos da Perso.",
@@ -1039,7 +1039,6 @@
   "This may spend Perso credits.": "Isso pode gastar créditos da Perso.",
   "Approve": "Aprovar",
   "Decline": "Recusar",
-  "Use from Claude": "Usar no Claude",
   "With {app} open, Claude can dub videos and fix scripts for you.": "Com o {app} aberto, o Claude pode dublar vídeos e corrigir roteiros.",
   "Approve in the Claude chat": "Aprovar no chat do Claude",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "Quando ativado, o trabalho que gasta créditos e os downloads de modelos começam com o seu “sim” no chat do Claude. Não há limite de créditos.",
@@ -1126,6 +1125,7 @@
   "Press \"Put on a video\" and the voice goes onto your video right away.": "Pressione \"Colocar em um vídeo\" e a voz vai para o seu vídeo na hora.",
   "Free voices are made on this computer and never use credits.": "As vozes gratuitas são feitas neste computador e nunca usam créditos.",
   "A paid voice shows its credits on the button before you press.": "Uma voz paga mostra os créditos no botão antes de você pressionar.",
-  "Keys for dubbing": "Chaves para dublagem",
-  "Sign-in": "Login"
+  "Sign-in": "Login",
+  "Connections": "Conexões",
+  "Connect with a terminal": "Conectar pelo terminal"
 }

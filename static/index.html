@@ -1448,6 +1448,7 @@
            one to open on. -->
       <div class="set-tabs" id="settingsTabs" role="tablist" aria-label="Settings" data-i18n-aria-label="Settings">
         <button class="set-tab" id="settingsTab-keys" type="button" role="tab" aria-selected="true" aria-controls="settingsPanel-keys" data-i18n>API keys</button>
+        <button class="set-tab" id="settingsTab-connections" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-connections" tabindex="-1" data-i18n>Connections</button>
         <button class="set-tab" id="settingsTab-models" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-models" tabindex="-1" data-i18n>Models</button>
         <button class="set-tab" id="settingsTab-storage" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-storage" tabindex="-1" data-i18n>Storage</button>
         <button class="set-tab" id="settingsTab-privacy" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel-privacy" tabindex="-1" data-i18n>Privacy</button>
@@ -1472,8 +1473,6 @@
              empty -- user decision 2026-08-06), but masked by default with a
              Show toggle: screen shares and screenshots were putting the keys
              on other people's screens (review 2026-08-07). -->
-        <!-- Three groups, each under its name (owner, 2026-12-29: the tab read as one jumble). -->
-        <div data-i18n class="set-grp">Keys for dubbing</div>
         <div class="set-row" id="persoKeyRow">
           <label data-i18n for="persoKeyInput">Perso API key</label>
           <div class="set-ctl">
@@ -1517,24 +1516,32 @@
             <input type="checkbox" class="switch" id="showKeysToggle">
           </div>
         </div>
-        <div data-i18n class="set-grp">Sign-in</div>
+        <div class="settings-alert" id="settingsSaveError" style="display:none">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+          <span data-i18n id="settingsSaveErrorText">Saving the key(s) failed. Is {app} running?</span>
+        </div>
+      </div>
+
+      <!-- What is not a key: the ChatGPT sign-in and Claude's links (owner, 2026-12-29). -->
+      <div class="set-panel" id="settingsPanel-connections" role="tabpanel" aria-labelledby="settingsTab-connections" hidden>
+        <div class="set-grp">ChatGPT</div>
         <!-- The ChatGPT translator signs in with the user's own ChatGPT account
              (free plan included) through OpenAI's own sign-in flow; no key is
              typed here. ui/src/settingsDialog.mjs paints the state and starts
              the sign-in (POST /api/agent/login). -->
         <div class="set-row">
-          <span>ChatGPT</span>
+          <span data-i18n>Sign-in</span>
           <div class="set-ctl">
             <div class="set-ctl set-inline">
               <span class="settings-hint" id="chatgptState" aria-live="polite"></span>
               <button data-i18n class="btn btn-outline btn-sm" id="chatgptSignInBtn" type="button">Sign in with ChatGPT</button>
             </div>
-            <div data-i18n class="settings-hint" id="chatgptHint">Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.</div>
+            <div data-i18n class="settings-hint" id="chatgptHint">Used when Translation is ChatGPT, and by the Dub Agent's Codex.</div>
           </div>
         </div>
         <!-- The user's own Claude Code and Claude desktop app are told where this
              app's tool server is (ui/src/outsideConnect.mjs, POST /api/outside/connect). -->
-        <div data-i18n class="set-grp">Use from Claude</div>
+        <div class="set-grp">Claude</div>
         <div data-i18n class="settings-hint">With {app} open, Claude can dub videos and fix scripts for you.</div>
         <div class="set-row">
           <span>Claude Code</span>
@@ -1545,12 +1552,15 @@
             </div>
             <div class="settings-hint" id="outsideConnectCodeNote" aria-live="polite"></div>
             <div id="outsideConnectCodeCmdBlock" hidden>
+              <details class="raw-log">
+              <summary data-press="outside_terminal"><svg class="icon icon-sm chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg> <span data-i18n>Connect with a terminal</span></summary>
               <div data-i18n class="settings-hint">Or paste this line into a terminal:</div>
               <code class="log-box" id="outsideConnectCodeCmd" style="display:block;overflow-wrap:anywhere"></code>
               <div class="set-ctl set-inline">
                 <span class="settings-hint" id="outsideConnectCodeCopyNote" aria-live="polite"></span>
                 <button data-i18n class="btn btn-outline btn-sm" id="outsideConnectCodeCopyBtn" data-press="outside_copy_command" type="button">Copy</button>
               </div>
+              </details>
             </div>
           </div>
         </div>
@@ -1573,10 +1583,6 @@
             <input type="checkbox" class="switch" id="outsideChatToggle">
             <div data-i18n class="settings-hint">When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.</div>
           </div>
-        </div>
-        <div class="settings-alert" id="settingsSaveError" style="display:none">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-          <span data-i18n id="settingsSaveErrorText">Saving the key(s) failed. Is {app} running?</span>
         </div>
       </div>
 

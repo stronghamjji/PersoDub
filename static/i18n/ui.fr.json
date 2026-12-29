@@ -724,7 +724,7 @@
   "Use default": "Utiliser la valeur par défaut",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Utilisée uniquement lorsque la Traduction est réglée sur l'API Gemini. Utilise votre propre quota Google API.",
   "For any step set to Perso API. Uses Perso credits.": "Pour chaque étape réglée sur Perso API. Utilise des crédits Perso.",
-  "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Utilisée lorsque la Traduction est ChatGPT (le réglage par défaut d'une nouvelle installation). Le Codex de Dub Agent utilise aussi cette connexion.",
+  "Used when Translation is ChatGPT, and by the Dub Agent's Codex.": "Pour la traduction avec ChatGPT et pour Codex dans le Dub Agent.",
   "User guide": "Guide d'utilisation",
   "Uses 1 credit.": "Utilise 1 crédit.",
   "Uses Perso credits.": "Utilise des crédits Perso.",
@@ -1012,7 +1012,6 @@
   "This may spend Perso credits.": "Cela peut consommer des crédits Perso.",
   "Approve": "Approuver",
   "Decline": "Refuser",
-  "Use from Claude": "Utiliser depuis Claude",
   "With {app} open, Claude can dub videos and fix scripts for you.": "Quand {app} est ouvert, Claude peut doubler des vidéos et corriger des scripts.",
   "Approve in the Claude chat": "Approuver dans le chat Claude",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "Si activé, les tâches qui consomment des crédits et les téléchargements de modèles démarrent dès votre « oui » dans le chat Claude. Il n'y a aucune limite de crédits.",
@@ -1126,6 +1125,7 @@
   "Paste a link and the video is saved": "Collez un lien et la vidéo est enregistrée",
   "In progress": "En cours",
   "Upload right away": "Importer tout de suite",
-  "Keys for dubbing": "Clés pour le doublage",
-  "Sign-in": "Connexion"
+  "Sign-in": "Connexion",
+  "Connections": "Connexions",
+  "Connect with a terminal": "Connecter avec un terminal"
 }

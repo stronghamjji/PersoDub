@@ -724,7 +724,7 @@
   "Use default": "Use default",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Used only when Translation is set to Gemini API. Uses your own Google API quota.",
   "For any step set to Perso API. Uses Perso credits.": "For any step set to Perso API. Uses Perso credits.",
-  "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.",
+  "Used when Translation is ChatGPT, and by the Dub Agent's Codex.": "Used when Translation is ChatGPT, and by the Dub Agent's Codex.",
   "User guide": "User guide",
   "Uses 1 credit.": "Uses 1 credit.",
   "Uses Perso credits.": "Uses Perso credits.",
@@ -1039,7 +1039,6 @@
   "This may spend Perso credits.": "This may spend Perso credits.",
   "Approve": "Approve",
   "Decline": "Decline",
-  "Use from Claude": "Use from Claude",
   "With {app} open, Claude can dub videos and fix scripts for you.": "With {app} open, Claude can dub videos and fix scripts for you.",
   "Approve in the Claude chat": "Approve in the Claude chat",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.",
@@ -1126,6 +1125,7 @@
   "Press \"Put on a video\" and the voice goes onto your video right away.": "Press \"Put on a video\" and the voice goes onto your video right away.",
   "Free voices are made on this computer and never use credits.": "Free voices are made on this computer and never use credits.",
   "A paid voice shows its credits on the button before you press.": "A paid voice shows its credits on the button before you press.",
-  "Keys for dubbing": "Keys for dubbing",
-  "Sign-in": "Sign-in"
+  "Sign-in": "Sign-in",
+  "Connections": "Connections",
+  "Connect with a terminal": "Connect with a terminal"
 }

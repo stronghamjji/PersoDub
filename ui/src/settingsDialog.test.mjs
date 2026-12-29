@@ -542,7 +542,7 @@ const showing = (h) => SETTINGS_TABS.filter((t) => h.$(`settingsPanel-${t}`).hid
 const tick = () => new Promise((r) => setImmediate(r));
 
 test("the tabs are API keys, Models, Storage, Privacy, Shortcuts and About", () => {
-  assert.deepEqual(SETTINGS_TABS, ["keys", "models", "storage", "privacy", "shortcuts", "about"]);
+  assert.deepEqual(SETTINGS_TABS, ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"]);
 });
 
 test("the gear opens on API keys the first time, one tab selected and one panel showing", async (t) => {
@@ -577,9 +577,9 @@ test("the arrow keys move along the tabs and wrap, Home and End go to the ends",
   const press = (from, key) => h.$(`settingsTab-${from}`).fire("keydown", { key, preventDefault() {} });
 
   await press("keys", "ArrowRight");
-  assert.deepEqual(selected(h), ["models"]);
-  assert.equal(h.$("settingsTab-models").focused, true);
-  await press("models", "ArrowLeft");
+  assert.deepEqual(selected(h), ["connections"]);
+  assert.equal(h.$("settingsTab-connections").focused, true);
+  await press("connections", "ArrowLeft");
   await press("keys", "ArrowLeft");
   assert.deepEqual(selected(h), ["about"]);
   await press("about", "ArrowRight");

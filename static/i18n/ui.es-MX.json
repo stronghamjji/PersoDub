@@ -706,7 +706,7 @@
   "Use default": "Usar el predeterminado",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Se usa solo cuando Traducción está en la API de Gemini. Usa tu propia cuota de Google API.",
   "For any step set to Perso API. Uses Perso credits.": "Para cada paso con Perso API. Usa créditos de Perso.",
-  "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Se usa cuando Traducción es ChatGPT (el valor predeterminado en una instalación nueva). El Codex del Dub Agent también usa este inicio de sesión.",
+  "Used when Translation is ChatGPT, and by the Dub Agent's Codex.": "Se usa al traducir con ChatGPT y en Codex del Dub Agent.",
   "User guide": "Guía de uso",
   "Uses 1 credit.": "Usa 1 crédito.",
   "Uses Perso credits.": "Usa créditos de Perso.",
@@ -1039,7 +1039,6 @@
   "This may spend Perso credits.": "Esto puede gastar créditos de Perso.",
   "Approve": "Aprobar",
   "Decline": "Rechazar",
-  "Use from Claude": "Usar desde Claude",
   "With {app} open, Claude can dub videos and fix scripts for you.": "Con {app} abierto, Claude puede doblar videos y corregir guiones.",
   "Approve in the Claude chat": "Aprobar en el chat de Claude",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "Si lo activas, el trabajo que gasta créditos y las descargas de modelos empiezan con tu «sí» en el chat de Claude. No hay límite de créditos.",
@@ -1126,6 +1125,7 @@
   "Press \"Put on a video\" and the voice goes onto your video right away.": "Presiona \"Poner en un video\" y la voz pasa a tu video al instante.",
   "Free voices are made on this computer and never use credits.": "Las voces gratuitas se crean en esta computadora y nunca usan créditos.",
   "A paid voice shows its credits on the button before you press.": "Una voz de pago muestra sus créditos en el botón antes de presionar.",
-  "Keys for dubbing": "Claves para doblar",
-  "Sign-in": "Inicio de sesión"
+  "Sign-in": "Inicio de sesión",
+  "Connections": "Conexiones",
+  "Connect with a terminal": "Conectar con una terminal"
 }

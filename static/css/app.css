@@ -3043,7 +3043,7 @@
      labels are, then its size, what it is doing, and its one button. */
   .set-summary { display: block; min-height: 0; padding: 12px 0; font-size: 11px; color: var(--muted-foreground); }
   /* API keys: a group's name, in the look of the menu's group names (.home-grp). */
-  .set-grp { margin-top: 12px; padding: 16px 0 4px; border-top: 1px solid var(--border); color: var(--muted-foreground);
+  .set-grp { margin-top: 4px; padding: 12px 0 4px; border-top: 1px solid var(--border); color: var(--muted-foreground);
     font-size: 12px; font-weight: 700; }
   .set-grp:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
   .set-panel .model-row { grid-template-columns: 130px 52px minmax(0, 1fr) auto; row-gap: 2px; margin: 0;
@@ -4089,14 +4089,14 @@
      as words on a line, the chosen one in the accent over a 2px rule; a small bold
      label over each control; 40-high lined fields with a 4 corner; 32-high
      buttons; its 34x20 switch; Cancel and Save ranged right. ---- */
-  #settingsOverlay .modal { width: min(640px, 92vw); height: min(680px, 90vh); }
+  #settingsOverlay .modal { width: min(640px, 92vw); height: min(760px, 94vh); }
   #settingsOverlay .modal-body { gap: 20px; font-size: 14px; }
-  .set-tabs { height: 41px; gap: 32px; border-radius: 0; border-bottom: 1px solid var(--secondary); background: none; }
-  .set-tab { flex: none; position: relative; height: 40px; padding: 0 4px; border-radius: 0; font-size: 14px; font-weight: 600; }
+  .set-tabs { height: 41px; justify-content: space-between; gap: 8px; border-radius: 0; border-bottom: 1px solid var(--secondary); background: none; }
+  .set-tab { flex: none; position: relative; height: 40px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; }
   .set-tab[aria-selected="true"] { background: none; color: var(--primary); }
   .set-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--primary); }
   .set-panel, .set-panel:first-child { padding: 0; border-radius: 0; background: none; }
-  .set-row { grid-template-columns: minmax(0, 1fr); row-gap: 4px; min-height: 0; padding: 12px 0; font-size: 14px; }
+  .set-row { grid-template-columns: minmax(0, 1fr); row-gap: 4px; min-height: 0; padding: 8px 0; font-size: 14px; }
   .set-row + .set-row { border-top: 0; }
   .set-row > label, .set-row > span:first-child { font-size: 12px; line-height: 15.6px; font-weight: 600; color: var(--icon); }
   .set-ctl { gap: 6px; }
@@ -4106,9 +4106,6 @@
   .set-panel input:focus, .set-panel select:focus { border-color: var(--primary); }
   .set-panel .settings-hint, .set-panel .job-notice, .set-panel .settings-link, .set-panel .about-brand .settings-link { font-size: 12px; line-height: 16px; }
   .set-panel .btn { height: 32px; padding: 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
-  /* Six tabs with Perso's 32 between them run past the sheet in the languages
-     with longer words (650 in a 576 row in Spanish, measured 2026-11-30). */
-  :root:is(:lang(de), :lang(es), :lang(fr), :lang(ja), :lang(pt)) .set-tabs { gap: 16px; }
   /* Settings > Shortcuts: what a key does at the left, the key at the right. */
   .key-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px;
     border-top: 1px solid var(--secondary); font-size: 14px; color: var(--foreground); }

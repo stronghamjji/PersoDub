@@ -455,7 +455,7 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
   $("creditRechargeBtn").addEventListener("click", (e) => {
     // Link-type button: the link opens in a new tab and the popup closes.
     // Action-type button ("Open Settings"): stay in the app and open Settings.
-    if (modalAction === "settings") { e.preventDefault(); onOpenSettings(); }
+    if (modalAction === "settings") { e.preventDefault(); onOpenSettings(modalType); }
     else if (modalType === "perso_credit_exhausted") record("recharge_opened", { from: "popup" });
     hideCreditModal();
   });

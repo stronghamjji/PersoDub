@@ -1601,7 +1601,7 @@ const runningScreen = initRunningScreenUi({
   },
   // The question, asked in the app's own dialog rather than the browser's.
   askCancel: () => confirmDialogs.askCancelDub(),
-  onOpenSettings: () => settings.openSettings("keys"),
+  onOpenSettings: (type) => settings.openSettings(type === "chatgpt_signed_out" ? "connections" : "keys"),
   // The popup's Recharge button is an anchor with target="_blank"; arming its
   // href is all the opening it needs. Handed in so the desktop shell could one
   // day open it its own way, and so a test can see the link offered.

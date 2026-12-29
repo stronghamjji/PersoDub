@@ -73,7 +73,7 @@ function harness({ jobId = "j1", status = "running", confirmAnswer = true,
     getJobStatus: () => status,
     onCancel: onCancel || (async (id) => { log.cancelled.push(id); }),
     askCancel: async () => { log.asked += 1; return confirmAnswer; },
-    onOpenSettings: () => { log.settings += 1; },
+    onOpenSettings: (type) => { log.settings += 1; log.settingsFor = type; },
     openExternal: (a, url) => { log.opened.push(url); a.href = url; },
     jobNote: (job) => job.note || "",
     translatorChoices: async (job) => { log.choicesFor.push(job.id); return choices; },
@@ -533,6 +533,9 @@ test("signed out of ChatGPT keeps Open Settings beside the translators", async (
   assert.equal(h.$("creditMessage").textContent, "Sign in from Settings, then Resume, or pick another translator.");
   assert.equal(h.$("creditRechargeBtn").textContent, "Open Settings");
   assert.match(h.$("creditChoices").innerHTML, /data-translator="hunyuan">Continue with Hunyuan</);
+  // Settings is told which popup sent it, so it opens on the ChatGPT sign-in's tab.
+  await h.$("creditRechargeBtn").fire("click", { preventDefault() {} });
+  assert.equal(h.log.settingsFor, "chatgpt_signed_out");
 });
 
 test("Translate again's ChatGPT popup hands the pick back instead of resuming", async (t) => {
