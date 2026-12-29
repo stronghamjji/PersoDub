@@ -4,20 +4,39 @@
 
 <h1 align="center">PersoDub</h1>
 
-<p align="center"><strong>Now you can speak 646 languages in your own voice.</strong></p>
+<p align="center"><strong>Agentic Dubbing Is All You Need</strong></p>
 
 <p align="center">PersoDub is a free, open-source and local-first alternative to ElevenLabs, HeyGen and Rask AI for Mac and Windows.</p>
 
 <p align="center">
   <a href="https://github.com/stronghamjji/PersoDub/releases/latest"><strong>Download</strong></a> ·
-  <a href="#hear-the-difference">Hear it</a> ·
   <a href="docs/usage.md">Guide</a> ·
   <a href="docs/faq.md">FAQ</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/dark-tour.gif" width="100%" alt="A tour of PersoDub: video dubbing, subtitle removal, subtitles and text to speech" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" alt="License" /></a>
+  <a href="docs/requirements.md"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg" alt="Platform" /></a>
+  <a href="docs/languages.md"><img src="https://img.shields.io/badge/languages-646-orange.svg" alt="Languages" /></a>
+  <a href="https://github.com/stronghamjji/PersoDub/releases"><img src="https://img.shields.io/github/v/release/stronghamjji/PersoDub?color=green" alt="Version" /></a>
+  <a href="docs/privacy.md"><img src="https://img.shields.io/badge/privacy-footage%20can%20stay%20local-brightgreen.svg" alt="Privacy" /></a>
+  <a href="https://discord.com/invite/6YHkFxJwNn"><img src="https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the PersoDub Discord" /></a>
 </p>
+
+<p align="center">
+  <a href="https://github.com/stronghamjji/PersoDub/releases/latest/download/PersoDub-1.3.0-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20(.dmg)-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" /></a>
+  <a href="https://github.com/stronghamjji/PersoDub/releases/latest/download/PersoDub-Setup-1.3.0.exe"><img src="https://img.shields.io/badge/Download-Windows%20(.exe)-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows" /></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/dark-tour.gif" width="100%" alt="A tour of PersoDub: the Dub Agent, video dubbing, subtitle removal, subtitles and text to speech" />
+</p>
+
+## Agentic dubbing
+
+- **Just ask**: Tell the Dub Agent what you want in plain words. There is no tool to learn.
+- **Dub a folder**: Ask it to dub every video in a folder.
+- **Use it from Claude**: Connect PersoDub to Claude over MCP and ask from Claude. [How to connect](docs/usage.md#settings)
 
 ## What you can do
 
@@ -44,40 +63,6 @@
 - **Line editing**: Rewrite a single line and dub only that line again.
 - **More languages**: Add another language to a video you have already dubbed.
 - **Local models**: Choose a model for each step and run it on your own computer.
-
-## Hear the difference
-
-<table>
-<tr>
-<td width="33%" align="center"><b>Original (English)</b></td>
-<td width="33%" align="center"><b>PersoDub (Korean)</b></td>
-<td width="33%" align="center"><b>Other tools (Korean)</b></td>
-</tr>
-<tr>
-<td width="33%">
-
-https://github.com/user-attachments/assets/39589651-83fe-4673-91b4-fa078f0e523e
-
-</td>
-<td width="33%">
-
-https://github.com/user-attachments/assets/c5b3e0a6-de2a-4026-bdcd-9b3c0f8d179a
-
-</td>
-<td width="33%">
-
-https://github.com/user-attachments/assets/d6da4598-1f27-4eeb-8f23-5988a6582daa
-
-</td>
-</tr>
-</table>
-
-<sub>Other tools, in order: <a href="https://github.com/Huanshere/VideoLingo">VideoLingo</a>, <a href="https://github.com/krillinai/KrillinAI">KrillinAI</a>, <a href="https://github.com/abus-aikorea/voice-pro">Voice-Pro</a>, <a href="https://github.com/debpalash/VoiceStudio">VoiceStudio</a>.</sub>
-
-## Privacy
-
-PersoDub dubs videos on your computer by default, with no account or API key.
-Your work goes online only when you choose ChatGPT, Gemini or the Perso API. [See what is sent and when](docs/privacy.md)
 
 ## Get started
 
@@ -137,12 +122,12 @@ Finish the setup, not just a plan. Tell me any step you could not do.
 
 ## Go deeper
 
-[Settings and keys](docs/configuration.md) · [Comparison](docs/comparison.md) · [Roadmap](docs/roadmap.md) · [Build from source](INSTALL.md) · [Contribute](docs/contributing.md) · [Report a problem](https://github.com/stronghamjji/PersoDub/issues)
+[Privacy](docs/privacy.md) · [Settings and keys](docs/configuration.md) · [Comparison](docs/comparison.md) · [Roadmap](docs/roadmap.md) · [Build from source](INSTALL.md) · [Contribute](docs/contributing.md) · [Report a problem](https://github.com/stronghamjji/PersoDub/issues)
 
-## License
+## License & responsible use
 
-[AGPL-3.0](LICENSE). Some models have their own terms: OmniVoice is for personal, non-commercial use. Dub only voices you have the right to use. [Responsible use](docs/responsible-use.md) · [Acknowledgements](docs/acknowledgments.md)
+[AGPL-3.0](LICENSE) covers the app, including commercial use under its terms. Models have their own licences ([list](NOTICE)), and some, such as OmniVoice, are for personal, non-commercial use only. Clone a voice only with its owner's permission. Details: [Responsible use](docs/responsible-use.md).
 
 ## Disclaimer
 
-Do not use PersoDub to clone a voice without permission, to impersonate anyone, to deceive or defraud people, or for anything else that is illegal or unethical. You are responsible for following the laws and regulations where you are, and for holding the rights to the voices and videos you use. What you make with PersoDub, and how it is used, is your responsibility: the developers are not liable for misuse, and the software comes with no warranty, as its license says. We support the responsible development and use of AI.
+Do not use PersoDub for unauthorized voice cloning, impersonation, fraud or any other illegal or unethical activity. You are responsible for following the laws and regulations where you are. The developers are not liable for misuse of PersoDub, and support the responsible development and use of AI.
