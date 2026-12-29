@@ -17,3 +17,9 @@ export function persoResultLink(projectSeq, utm) {
     ? `https://perso.ai/en/workspace/vt/detail/${projectSeq}` : "https://perso.ai/workspace/vt";
   return persoLink(page, "result", utm);
 }
+
+/** The menu's Perso Dubbing button: Perso's public price page (owner,
+    2026-12-29), pressed as utm_content "sidebar_pricing". */
+export function persoPricingLink(utm) {
+  return persoLink("https://perso.ai/pricing", "sidebar_pricing", utm);
+}

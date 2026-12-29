@@ -40,7 +40,7 @@ import { initHomeScreen } from "./homeScreen.mjs";
 import { initHomeSidebar, homeAgentHidden, openHomeAgent } from "./homeSidebar.mjs";
 import { initFeedbackSheet } from "./feedbackSheet.mjs";
 import { initHelpSheet } from "./helpSheet.mjs";
-import { persoLink, persoResultLink } from "./persoLinks.mjs";
+import { persoLink, persoPricingLink, persoResultLink } from "./persoLinks.mjs";
 import { countedOnce } from "./reportedOnce.mjs";
 import { initRunningScreenUi, stoppedMark, outOfCredits } from "./runningScreen.mjs";
 import { translatorChoices } from "./translatorChoice.mjs";
@@ -1784,7 +1784,7 @@ initHomeSidebar({
   $, body: document.body, repoUrl: REPO_URL, onFeedback: openFeedback,
   // The UTM-tagged link from the start-up's GET /api/settings; the plain page
   // until that has answered.
-  persoUrl: () => savedSettings()?.perso_workspace_link || "https://perso.ai/workspace/vt",
+  persoUrl: () => persoPricingLink(savedSettings()?.perso_utm),
   openUrl: (url) => window.open(url, "_blank", "noopener"),
   // The menu stands beside a job too: its pages are Home's, so Home first.
   showHomePage: (name) => {

@@ -972,7 +972,7 @@
   .home-side .home-perso { display: flex; align-items: center; justify-content: center; padding: 0; border: none;
     border-radius: 6px; background: linear-gradient(90deg, #dfe8ff, #bfe3ff); }
   .home-perso img { display: block; height: 17.5px; width: auto; }
-  .home-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 17px; font-weight: 700; }
+  .home-side .home-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; border: none; background: none; font-size: 17px; font-weight: 700; }
   .home-brand img { width: 28px; height: 28px; border-radius: 7px; }
   .home-grp { color: var(--muted-foreground); font-size: 11px; font-weight: 700; padding: 12px 12px 6px; }
   .home-grow { flex: 1; min-height: 12px; }

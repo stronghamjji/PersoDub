@@ -33,9 +33,6 @@ const ALLOWED = {
     "https://perso.ai/en/workspace/space-settings?tab=Subscription": "default href of the Recharge links before the settings are read; perso_recharge_link replaces it",
     "https://developers.perso.ai/api-keys": "default href of the key links; the settings' perso_signup_link replaces it",
   },
-  "ui/src/app.mjs": {
-    "https://perso.ai/workspace/vt": "fallback of the Perso button before the settings load; the settings' perso_workspace_link is tagged",
-  },
   "ui/src/feedbackSheet.mjs": {
     "https://info.perso.ai/policy-perso-saas/policy/privacy-policy/docs/260619.html": "privacy policy (ko), " + HELPER + " (app.mjs, utm_content privacy_policy)",
     "https://info.perso.ai/policy-perso-saas/policy/privacy-policy-en/docs/260619.html": "privacy policy (en), " + HELPER + " (app.mjs, utm_content privacy_policy)",
@@ -46,6 +43,7 @@ const ALLOWED = {
   "ui/src/persoLinks.mjs": {
     "https://perso.ai/en/workspace/vt/detail/": "result page, " + HELPER + " (persoResultLink)",
     "https://perso.ai/workspace/vt": "result page fallback, " + HELPER + " (persoResultLink)",
+    "https://perso.ai/pricing": "the Perso Dubbing button's price page, " + HELPER + " (persoPricingLink)",
   },
   "app/perso_client.py": {
     "https://api.perso.ai": "Perso's API host, " + API,

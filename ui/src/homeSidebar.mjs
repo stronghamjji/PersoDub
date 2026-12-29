@@ -45,7 +45,7 @@ export function whatsNewTitle(version) {
  * @param {(id: string) => any} deps.$
  * @param {object} deps.body            document.body
  * @param {string} deps.repoUrl         the project's GitHub page
- * @param {() => string} deps.persoUrl  Perso's workspace, UTM-tagged once the settings have loaded
+ * @param {() => string} deps.persoUrl  Perso's price page, UTM-tagged once the settings have loaded
  * @param {(url: string) => void} deps.openUrl   opens in the system browser
  * @param {(name: "home"|"dub"|"erase"|"cap"|"save") => void} deps.showHomePage  a page of Home (ui/src/homePages.mjs, which lights its item)
  * @param {() => void} deps.onTour        the feature tour
@@ -101,6 +101,7 @@ export function initHomeSidebar({ $, body, repoUrl, persoUrl, openUrl, showHomeP
     $("sideFold").setAttribute("aria-expanded", String(open));
   });
 
+  on("homeBrand", () => openUrl(repoUrl));
   on("homeGhName", () => openUrl(repoUrl));
   // Send feedback is an inquiry form, so a person without a GitHub
   // account can write too (owner, 2026-11-03); a build with no address to

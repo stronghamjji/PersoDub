@@ -1988,7 +1988,7 @@ test("Home's sidebar runs in Perso's order: its pages (Voice maker after Dubbing
   // No account is shown: the app is used with no sign-in. The project's own
   // link (#homeGhName) has its place wherever the menu puts it.
   assert.deepEqual([...side.matchAll(/id="(home\w+|theme\w+)"/g)].map((m) => m[1]).filter((id) => id !== "homeGhName"), [
-    "homePerso",
+    "homeBrand", "homePerso",
     "homeNavHome", "homeNavDub", "homeNavVoice", "homeNavErase", "homeNavCaptions", "homeNavSave",
     "homeNavAgent", "homeTour", "homeHelp", "homeFeedback", "homeFeedbackLabel", "homeNavSettings",
     "homeWhatsNew", "homeWhatsNewTitle"]);
