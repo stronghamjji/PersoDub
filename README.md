@@ -48,8 +48,6 @@ Start from a file or a link. Change one line, and only that line is voiced again
 
 ## Hear it
 
-We fit the words to the moment. We don't rush the voice.
-
 <table>
 <tr>
 <td width="33%" align="center"><b>Original (English)</b></td>
