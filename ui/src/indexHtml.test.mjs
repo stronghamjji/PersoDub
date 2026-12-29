@@ -2708,6 +2708,8 @@ test("the menu is an icon rail under the back arrow, on Home under the app's mar
   assert.match(html, /body\[data-screen="home"\]:not\(\.side-open\) \.home-side \{ width: 80px; padding: 0 0 16px; align-items: center; \}/);
   assert.match(html, /body\[data-screen="home"\]:not\(\.side-open\) \.home-gh \{ order: -1; padding: 8px 0; \}/);
   assert.ok(!html.includes('body[data-screen="home"] .side-fold { display: none; }'), "Home has the fold button too");
+  // The fold button and the folded mark have no word in them: their spoken name is their tip.
+  assert.match(html, /\.home-side \.side-fold::after, body:not\(\.side-open\) \.home-side \.home-brand::after \{ content: attr\(aria-label\); \}/);
   // No page of Home is up beside a job, so none is lit there.
   assert.match(html, /body:not\(\[data-screen="home"\]\) \.home-side \.home-nav\.on \{ color: inherit; \}/);
   assert.match(html, /showHomePage: \(name\) => \{\n    if \(document\.body\.dataset\.screen !== "home"\) \$\("homeBtn"\)\.click\(\);\n    homePages\.show\(name\);\n  \},/);
