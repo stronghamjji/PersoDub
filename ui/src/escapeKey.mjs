@@ -39,7 +39,8 @@ export const WAYS_OUT = {
   chatgptSignInOverlay: ["csCancel"],
   keyOverlay: ["keyCancel"],
   modelsNeededOverlay: ["mnHide", "mnCancel"],
-  settingsOverlay: ["settingsCancelBtn"],
+  // Save alone in its foot (owner, 2026-12-29): told, and it asks about what was changed.
+  settingsOverlay: [],
   settingsDiscardOverlay: ["settingsDiscardKeep"],
   creditOverlay: ["creditCloseBtn"],
   cancelDubOverlay: ["cancelDubKeepBtn"],

@@ -300,7 +300,7 @@ test("Cancel with nothing changed closes at once; closing from code leaves witho
   h.$("outsideChatToggle").checked = true;
 
   h.$("settingsOverlay").classList.add("open");
-  await h.$("settingsCancelBtn").fire("click");
+  await h.$("settingsOverlay").fire("dismiss");
   await settle();
   assert.equal(h.$("settingsOverlay").classList.has("open"), false);
   assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), false, "nothing to ask about");
@@ -322,7 +322,7 @@ test("Cancel with something typed asks once: Keep editing stays, Discard leaves 
 
   h.$("geminiKeyInput").value = "typed-then-cancelled";
   h.$("settingsOverlay").classList.add("open");
-  await h.$("settingsCancelBtn").fire("click");
+  await h.$("settingsOverlay").fire("dismiss");
   assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), true);
   assert.equal(h.$("settingsOverlay").classList.has("open"), true, "still there under the question");
 
@@ -331,7 +331,7 @@ test("Cancel with something typed asks once: Keep editing stays, Discard leaves 
   assert.equal(h.$("settingsOverlay").classList.has("open"), true);
   assert.equal(h.$("geminiKeyInput").value, "typed-then-cancelled", "what was typed is kept");
 
-  await h.$("settingsCancelBtn").fire("click");
+  await h.$("settingsOverlay").fire("dismiss");
   await h.$("settingsDiscardYes").fire("click");
   await settle();
   assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), false);
@@ -497,7 +497,7 @@ test("with no workspace saved, the one workspace the picker chose by itself is n
   assert.equal(h.$("settingsChanges").textContent, "");
   assert.equal(h.$("settingsSaveBtn").disabled, true);
 
-  await h.$("settingsCancelBtn").fire("click");
+  await h.$("settingsOverlay").fire("dismiss");
   await settle();
   assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), false, "nothing to ask about");
   assert.equal(h.$("settingsOverlay").classList.has("open"), false);

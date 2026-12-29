@@ -244,7 +244,7 @@ export const steps = [
         await app.click("#settingsTab-about");
         await app.waitFor("the About tab", 5000, () => !document.querySelector("#settingsPanel-about").hidden);
         await app.click("#brandBtn");
-        await app.click("#settingsCancelBtn");
+        await app.click("#settingsCloseBtn");
         await app.waitFor("Settings to close", 5000, isClosed, "#settingsOverlay");
       });
       const back = await app.js(`String(window.open).includes("e2eUrls") ? "still stood in for" : "restored"`);
@@ -700,7 +700,7 @@ export const steps = [
         const other = await app.inPage(() => [...document.querySelector("#uiLanguageSelect").options].map((o) => o.value)
           .find((v) => v !== document.querySelector("#uiLanguageSelect").value));
         await app.choose("#uiLanguageSelect", other);
-        await app.click("#settingsCancelBtn");
+        await app.click("#settingsCloseBtn");
         await app.waitFor("the discard question", 5000, isOpen, "#settingsDiscardOverlay");
         const q = await app.inPage(textOf, "#settingsDiscardTitle");
         await app.shot("home2-discard-question");
@@ -709,7 +709,7 @@ export const steps = [
           && document.querySelector("#settingsOverlay").classList.contains("open"));
         const kept = await app.inPage(() => document.querySelector("#uiLanguageSelect").value);
         if (kept !== other) throw new Error(`${app.tr("Keep editing")} left the language on ${kept}, not ${other}`);
-        await app.click("#settingsCancelBtn");
+        await app.click("#settingsCloseBtn");
         await app.waitFor("the discard question again", 5000, isOpen, "#settingsDiscardOverlay");
         await app.click("#settingsDiscardYes");
         await app.waitFor("Settings to close", 5000, () => !document.querySelector("#settingsOverlay").classList.contains("open")
@@ -721,7 +721,7 @@ export const steps = [
       } finally {
         if (await app.inPage(isOpen, "#settingsDiscardOverlay")) await app.click("#settingsDiscardYes");
         if (await app.inPage(isOpen, "#settingsOverlay")) {
-          await app.click("#settingsCancelBtn");
+          await app.click("#settingsCloseBtn");
           if (await app.inPage(isOpen, "#settingsDiscardOverlay")) await app.click("#settingsDiscardYes");
         }
       }

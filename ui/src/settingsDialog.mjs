@@ -1,7 +1,7 @@
 // The Settings sheet: what opens behind the topbar's gear. It reads
 // GET /api/settings into its fields and saves them back when Save is pressed
 // (Mac tester, 2026-09-28: saving the moment a field was left gave nobody a
-// way to tell whether it had saved). Cancel, the X, Escape and the backdrop
+// way to tell whether it had saved). The X, Escape and the backdrop
 // leave without saving; the next open reads the saved values again. It also owns the Perso workspace picker
 // (including the preview of a key that has only been pasted), the
 // Show-in-Finder button, the share-usage switch, the language picker and the
@@ -385,7 +385,7 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
     $("settingsDiscardOverlay").classList.remove("open");
     $("settingsOverlay").classList.remove("open");
   }
-  // Cancel, Escape and the backdrop: with something changed and not saved,
+  // The X, Escape and the backdrop: with something changed and not saved,
   // the way out asks once ("Discard changes?") before it throws it away.
   function leaveSettings() {
     if (changeCount()) $("settingsDiscardOverlay").classList.add("open");
@@ -453,7 +453,8 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
     $("settingsChanges").textContent = t("Could not save. Is {app} running?");
   }
   $("settingsSaveBtn").addEventListener("click", saveSettings);
-  $("settingsCancelBtn").addEventListener("click", leaveSettings);
+  // The page's one answer to the X, Escape and the backdrop (ui/src/escapeKey.mjs) tells the sheet.
+  $("settingsOverlay").addEventListener("dismiss", leaveSettings);
   $("settingsDiscardKeep").addEventListener("click", () => $("settingsDiscardOverlay").classList.remove("open"));
   $("settingsDiscardYes").addEventListener("click", closeSettings);
 

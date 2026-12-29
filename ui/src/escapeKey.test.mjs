@@ -241,8 +241,12 @@ test("every warning shows Perso's corner X, and each way out is still a button i
 // its own press. A menu Escape closes says so the same way.
 test("Escape and a press outside are each one press named by how the dialog was left; a menu's Escape too", async () => {
   const esc = page({ open: ["settingsOverlay"], hiddenIds: ESC_POPUPS });
+  // Settings has no button for its way out (Save alone in its foot): it is told.
+  const told = [];
+  esc.el("settingsOverlay").dispatchEvent = (ev) => { told.push(ev.type); };
   esc.press();
   assert.deepEqual(esc.said, ["settings_close_esc"]);
+  assert.deepEqual(told, ["dismiss"]);
   const out = page({ open: ["deleteOverlay"], hiddenIds: ESC_POPUPS });
   const dim = out.backdrop("deleteOverlay");
   out.down(dim);

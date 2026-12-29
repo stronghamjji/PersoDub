@@ -249,9 +249,9 @@ test("a recharge or key link pressed is its own step beside the press", async ()
 
 test("a click() the page's own code gives is not a press, and a label's echo on its field is not a second one", async () => {
   const page = shellPage();
-  // The corner X: the person's press, then the dialog's Cancel pressed by the code (G39).
+  // The corner X is the person's press; a dialog's Cancel pressed by the code is not one (G39).
   page.on("click", { isTrusted: true, target: el({ id: "settingsCloseBtn" }) });
-  page.on("click", { isTrusted: false, target: el({ id: "settingsCancelBtn" }) });
+  page.on("click", { isTrusted: false, target: el({ id: "keyCancel" }) });
   // A press on a link field's frame: the label's, then the browser's own click on its field.
   const field = el({ tag: "input" });
   const frame = el({ tag: "label", press: "home_erase_link_field" });

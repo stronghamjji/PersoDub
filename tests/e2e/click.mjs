@@ -158,7 +158,7 @@ async function settingsStep(snap) {
     && document.querySelectorAll("#modelsList .model-row").length);
   const groups = await js(`document.querySelectorAll("#modelsList .model-group-head").length`);
   await snap();
-  await click("#settingsCancelBtn");
+  await click("#settingsCloseBtn");
   await waitFor("the Settings dialog to close", 5000, isClosed, "#settingsOverlay");
   return { note: `${rows} model rows in ${groups} groups` };
 }

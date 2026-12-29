@@ -80,7 +80,7 @@ async function showTab(app, name) {
 
 // Cancel, and Discard if it asks: nothing a run changed by accident is kept.
 async function closeSettings(app) {
-  await app.click("#settingsCancelBtn");
+  await app.click("#settingsCloseBtn");
   if (await app.inPage(isOpen, "#settingsDiscardOverlay")) await app.click("#settingsDiscardYes");
   await app.waitFor("the Settings dialog to close", 5000, isClosed, "#settingsOverlay");
 }
@@ -429,7 +429,7 @@ export const steps = [
     async run(app) {
       await openSettings(app);
       const saveOff = await app.inPage(() => document.querySelector("#settingsSaveBtn").disabled);
-      await app.click("#settingsCancelBtn");
+      await app.click("#settingsCloseBtn");
       await app.waitFor("Cancel to close Settings", 5000, isClosed, "#settingsOverlay");
       if (await app.inPage(isOpen, "#settingsDiscardOverlay")) throw new Error("Cancel with nothing changed asked to discard");
       await app.click("#homeNavSettings");

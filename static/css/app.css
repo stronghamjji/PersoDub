@@ -3097,8 +3097,6 @@
   #settingsOverlay #settingsChanges:not(:empty) { min-height: 24px; }
   #settingsOverlay .modal-foot .btn { min-width: 0; height: 28px; border: 0; border-radius: 6px;
     font-size: 11.5px; font-weight: 500; }
-  #settingsOverlay #settingsCancelBtn { background: var(--set-button); }
-  #settingsOverlay #settingsCancelBtn:hover { background: var(--divider); }
 
   /* ---------------- New project dialog ---------------- */
   /* Narrower than Settings: one short list of decisions, not a whole panel. */
@@ -4061,8 +4059,8 @@
   .modal-foot, #settingsOverlay .modal-foot { height: auto; padding: 24px 32px 32px; border-top: 0; }
   .modal-foot .btn, #settingsOverlay .modal-foot .btn, .modal-alert .modal-foot .btn { min-width: 0; height: 40px; padding: 8px 12px;
     border-radius: 8px; font-size: 14px; font-weight: 600; }
-  .modal-foot :is(.btn-secondary, .btn-outline), #settingsOverlay #settingsCancelBtn { border: 1px solid var(--divider); background: var(--background); }
-  .modal-foot :is(.btn-secondary, .btn-outline):hover:not(:disabled), #settingsOverlay #settingsCancelBtn:hover { background: var(--secondary); }
+  .modal-foot :is(.btn-secondary, .btn-outline) { border: 1px solid var(--divider); background: var(--background); }
+  .modal-foot :is(.btn-secondary, .btn-outline):hover:not(:disabled) { background: var(--secondary); }
   #settingsOverlay .modal-body { padding: 0 32px; }
   /* The small confirms: no sign, the question as the title at the left, at
      most one line under it, and the two answers at the right (Perso's dialogs

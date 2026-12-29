@@ -25,7 +25,7 @@ async function setSwitch(app, on) {
     await app.click("#improveToggle");
     await app.click("#settingsSaveBtn");
   } else {
-    await app.click("#settingsCancelBtn");
+    await app.click("#settingsCloseBtn");
   }
   await app.waitFor("the Settings dialog to close", 10000, isClosed, "#settingsOverlay");
   if ((await app.api("/api/settings")).share_usage !== on) throw new Error(`share_usage did not become ${on}`);
@@ -37,7 +37,7 @@ async function pressTwo(app) {
   await app.click("#homeNavSettings");
   await app.waitFor("the Settings dialog", 10000, isOpen, "#settingsOverlay");
   await app.click("#settingsTab-about");
-  await app.click("#settingsCancelBtn");
+  await app.click("#settingsCloseBtn");
   await app.waitFor("the Settings dialog to close", 10000, isClosed, "#settingsOverlay");
 }
 

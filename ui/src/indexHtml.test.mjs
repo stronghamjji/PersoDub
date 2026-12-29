@@ -1122,13 +1122,14 @@ test("Settings is seven tabs, each with its panel, and keeps every control it ha
   for (const [name, ids] of Object.entries(home)) {
     for (const id of ids) assert.ok(panel(name).includes(`id="${id}"`), `${id} is in the ${name} tab`);
   }
-  for (const id of ["settingsCloseBtn", "settingsChanges", "settingsCancelBtn", "settingsSaveBtn"]) {
+  for (const id of ["settingsCloseBtn", "settingsChanges", "settingsSaveBtn"]) {
     assert.equal(sheet.split(`id="${id}"`).length, 2, `${id} is there once`);
   }
-  // The buttons are outside the scrolling panels, Cancel before Save, Save resting.
+  // Save is outside the scrolling panels, alone and resting: the X is the way out (owner, 2026-12-29).
   const foot = sheet.slice(sheet.indexOf('<div class="modal-foot">'));
-  assert.ok(foot.indexOf('id="settingsChanges"') < foot.indexOf('id="settingsCancelBtn"')
-    && foot.indexOf('id="settingsCancelBtn"') < foot.indexOf('id="settingsSaveBtn"'));
+  assert.ok(foot.indexOf('id="settingsChanges"') < foot.indexOf('id="settingsSaveBtn"'));
+  assert.equal(foot.split("<button").length, 2, "one button in the foot");
+  assert.ok(!html.includes("settingsCancelBtn"));
   assert.match(foot, /id="settingsSaveBtn" type="button" disabled>Save</);
   // The window keeps one size whichever tab shows, and only a panel scrolls.
   assert.match(html, /#settingsOverlay \.modal \{ width: min\(512px, 92vw\); height: min\(594px, 90vh\);/);
@@ -2579,7 +2580,7 @@ test("dialogs wear Perso's dress", () => {
   assert.match(html, /\.modal-alert \.modal-foot \.btn \{ flex: none; \}/);
   assert.match(html, /\.modal-head h2 \{ font-size: 20px; line-height: 24px; font-weight: 600; \}/);
   assert.match(html, /\.modal-foot \.btn, #settingsOverlay \.modal-foot \.btn, \.modal-alert \.modal-foot \.btn \{ min-width: 0; height: 40px; padding: 8px 12px;\n    border-radius: 8px; font-size: 14px; font-weight: 600; \}/);
-  assert.match(html, /\.modal-foot :is\(\.btn-secondary, \.btn-outline\), #settingsOverlay #settingsCancelBtn \{ border: 1px solid var\(--divider\); background: var\(--background\); \}/);
+  assert.match(html, /\.modal-foot :is\(\.btn-secondary, \.btn-outline\) \{ border: 1px solid var\(--divider\); background: var\(--background\); \}/);
 });
 
 // Settings as Perso's settings page reads (perso.ai, 2026-11-26; owner: "the
