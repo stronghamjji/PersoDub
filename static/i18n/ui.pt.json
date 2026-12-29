@@ -705,7 +705,7 @@
   "Use the All-in-one dubbing model": "Usar o Modelo de dublagem tudo em um",
   "Use default": "Usar o padrão",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Usado só quando a Tradução está no Gemini API. Usa a sua própria cota da API do Google.",
-  "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.": "Usado quando Escolher um modelo está em Modelo de dublagem tudo em um, ou quando Separação do fundo ou Fala em texto está em Perso API. Usa créditos da Perso.",
+  "For any step set to Perso API. Uses Perso credits.": "Para cada etapa com Perso API. Usa créditos da Perso.",
   "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Usado quando a Tradução é o ChatGPT (o padrão em uma instalação nova). O Codex do Dub Agent também usa este login.",
   "User guide": "Guia do usuário",
   "Uses 1 credit.": "Usa 1 crédito.",
@@ -1040,7 +1040,7 @@
   "Approve": "Aprovar",
   "Decline": "Recusar",
   "Use from Claude": "Usar no Claude",
-  "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.": "Com o {app} aberto, você pode pedir ao Claude para dublar vídeos e corrigir roteiros. Para o trabalho que gasta créditos, o Claude informa o custo e começa quando você diz sim no chat. Para aprovar nesta janela, desative a opção abaixo.",
+  "With {app} open, Claude can dub videos and fix scripts for you.": "Com o {app} aberto, o Claude pode dublar vídeos e corrigir roteiros.",
   "Approve in the Claude chat": "Aprovar no chat do Claude",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "Quando ativado, o trabalho que gasta créditos e os downloads de modelos começam com o seu “sim” no chat do Claude. Não há limite de créditos.",
   "Claude desktop app": "App Claude para computador",
@@ -1125,5 +1125,7 @@
   "Press \"Make all\", then save it as MP3 or WAV": "Pressione \"Criar tudo\" e salve em MP3 ou WAV",
   "Press \"Put on a video\" and the voice goes onto your video right away.": "Pressione \"Colocar em um vídeo\" e a voz vai para o seu vídeo na hora.",
   "Free voices are made on this computer and never use credits.": "As vozes gratuitas são feitas neste computador e nunca usam créditos.",
-  "A paid voice shows its credits on the button before you press.": "Uma voz paga mostra os créditos no botão antes de você pressionar."
+  "A paid voice shows its credits on the button before you press.": "Uma voz paga mostra os créditos no botão antes de você pressionar.",
+  "Keys for dubbing": "Chaves para dublagem",
+  "Sign-in": "Login"
 }

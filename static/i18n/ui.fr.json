@@ -723,7 +723,7 @@
   "Use the All-in-one dubbing model": "Utiliser le Modèle de doublage tout-en-un",
   "Use default": "Utiliser la valeur par défaut",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Utilisée uniquement lorsque la Traduction est réglée sur l'API Gemini. Utilise votre propre quota Google API.",
-  "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.": "Utilisée lorsque Choisir un modèle est réglé sur Modèle de doublage tout-en-un, ou que la Séparation de l'arrière-plan ou la Reconnaissance vocale est réglée sur l'API Perso. Utilise des crédits Perso.",
+  "For any step set to Perso API. Uses Perso credits.": "Pour chaque étape réglée sur Perso API. Utilise des crédits Perso.",
   "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Utilisée lorsque la Traduction est ChatGPT (le réglage par défaut d'une nouvelle installation). Le Codex de Dub Agent utilise aussi cette connexion.",
   "User guide": "Guide d'utilisation",
   "Uses 1 credit.": "Utilise 1 crédit.",
@@ -1013,7 +1013,7 @@
   "Approve": "Approuver",
   "Decline": "Refuser",
   "Use from Claude": "Utiliser depuis Claude",
-  "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.": "Avec {app} ouvert, vous pouvez demander à Claude de doubler des vidéos et de corriger des scripts. Pour les tâches qui consomment des crédits, Claude vous indique le coût et commence quand vous dites oui dans le chat. Pour approuver dans cette fenêtre, désactivez l'interrupteur ci-dessous.",
+  "With {app} open, Claude can dub videos and fix scripts for you.": "Quand {app} est ouvert, Claude peut doubler des vidéos et corriger des scripts.",
   "Approve in the Claude chat": "Approuver dans le chat Claude",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "Si activé, les tâches qui consomment des crédits et les téléchargements de modèles démarrent dès votre « oui » dans le chat Claude. Il n'y a aucune limite de crédits.",
   "Claude desktop app": "Application de bureau Claude",
@@ -1125,5 +1125,7 @@
   "Download video": "Télécharger une vidéo",
   "Paste a link and the video is saved": "Collez un lien et la vidéo est enregistrée",
   "In progress": "En cours",
-  "Upload right away": "Importer tout de suite"
+  "Upload right away": "Importer tout de suite",
+  "Keys for dubbing": "Clés pour le doublage",
+  "Sign-in": "Connexion"
 }

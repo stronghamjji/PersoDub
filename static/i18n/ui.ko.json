@@ -723,7 +723,7 @@
   "Use the All-in-one dubbing model": "더빙 올인원 모델 사용",
   "Use default": "기본으로",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "번역을 Gemini API로 고를 때만 써요. 내 Google API 한도를 써요.",
-  "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.": "모델 선택을 더빙 올인원 모델로, 또는 배경음 분리·받아쓰기를 Perso API로 고를 때 써요. Perso 크레딧이 들어요.",
+  "For any step set to Perso API. Uses Perso credits.": "Perso API로 고른 단계에 써요. Perso 크레딧이 들어요.",
   "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "번역이 ChatGPT일 때 써요(새로 설치하면 기본값). 덥 에이전트의 Codex도 이 로그인을 써요.",
   "User guide": "사용 설명서",
   "Uses 1 credit.": "크레딧 1개를 써요.",
@@ -1040,7 +1040,7 @@
   "Approve": "승인",
   "Decline": "거절",
   "Use from Claude": "Claude에서 쓰기",
-  "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.": "{app}을 켜 둔 채 Claude에게 더빙과 대본 고치기를 시킬 수 있어요. 크레딧이 드는 일은 Claude가 금액을 말하고, 대화에서 \"네\"라고 하면 시작해요. 이 창에서 승인하려면 아래 스위치를 끄세요.",
+  "With {app} open, Claude can dub videos and fix scripts for you.": "{app}을 켜 두면 Claude가 더빙과 대본 고치기를 해 줘요.",
   "Approve in the Claude chat": "Claude 대화에서 승인 허용",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "켜면 크레딧이 드는 일과 모델 다운로드가 Claude 대화의 \"네\"만으로 시작돼요. 크레딧 한도는 없어요.",
   "Claude desktop app": "Claude 데스크톱 앱",
@@ -1125,5 +1125,7 @@
   "Press \"Make all\", then save it as MP3 or WAV": "'전체 만들기'를 누른 뒤 MP3나 WAV로 저장해요",
   "Press \"Put on a video\" and the voice goes onto your video right away.": "'영상에 붙이기'를 누르면 만든 목소리를 바로 영상에 붙일 수 있어요.",
   "Free voices are made on this computer and never use credits.": "무료 목소리는 이 컴퓨터에서 만들어져 크레딧을 쓰지 않아요.",
-  "A paid voice shows its credits on the button before you press.": "유료 목소리는 누르기 전에 단추에 크레딧이 보여요."
+  "A paid voice shows its credits on the button before you press.": "유료 목소리는 누르기 전에 단추에 크레딧이 보여요.",
+  "Keys for dubbing": "더빙에 쓰는 키",
+  "Sign-in": "로그인"
 }

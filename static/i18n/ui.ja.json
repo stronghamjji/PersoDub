@@ -723,7 +723,7 @@
   "Use the All-in-one dubbing model": "吹き替えオールインワンモデルを使う",
   "Use default": "標準を使う",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "翻訳をGemini APIにしたときだけ使います。お持ちのGoogle APIの利用枠を使います。",
-  "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.": "「モデルを選択」を吹き替えオールインワンモデルにしたとき、または背景の分離や文字起こしをPerso APIにしたときに使います。Persoのクレジットを使います。",
+  "For any step set to Perso API. Uses Perso credits.": "Perso API を選んだ手順で使います。Perso のクレジットを使います。",
   "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "翻訳がChatGPTのとき（新規インストールの標準）に使います。ダブエージェントのCodexも、このサインインを使います。",
   "User guide": "ユーザーガイド",
   "Uses 1 credit.": "1クレジットを使います。",
@@ -1013,7 +1013,7 @@
   "Approve": "承認",
   "Decline": "拒否",
   "Use from Claude": "Claudeから使う",
-  "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.": "{app}を開いたまま、Claudeに動画のダビングやスクリプトの修正を頼めます。クレジットを使う作業は、Claudeが金額を伝え、チャットで「はい」と答えると始まります。このウィンドウで承認するには、下のスイッチをオフにしてください。",
+  "With {app} open, Claude can dub videos and fix scripts for you.": "{app} を開いていれば、Claude が吹き替えと台本の修正をしてくれます。",
   "Approve in the Claude chat": "Claudeのチャットでの承認を許可",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "オンにすると、クレジットを使う作業とモデルのダウンロードは、Claudeのチャットでの「はい」だけで始まります。クレジットの上限はありません。",
   "Claude desktop app": "Claudeデスクトップアプリ",
@@ -1125,5 +1125,7 @@
   "Download video": "動画をダウンロード",
   "Paste a link and the video is saved": "リンクを貼り付けるだけで動画を保存します",
   "In progress": "進行中",
-  "Upload right away": "すぐにアップロード"
+  "Upload right away": "すぐにアップロード",
+  "Keys for dubbing": "吹き替えに使うキー",
+  "Sign-in": "サインイン"
 }

@@ -723,7 +723,7 @@
   "Use the All-in-one dubbing model": "Use the All-in-one dubbing model",
   "Use default": "Use default",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Used only when Translation is set to Gemini API. Uses your own Google API quota.",
-  "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.": "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.",
+  "For any step set to Perso API. Uses Perso credits.": "For any step set to Perso API. Uses Perso credits.",
   "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.",
   "User guide": "User guide",
   "Uses 1 credit.": "Uses 1 credit.",
@@ -1040,7 +1040,7 @@
   "Approve": "Approve",
   "Decline": "Decline",
   "Use from Claude": "Use from Claude",
-  "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.": "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.",
+  "With {app} open, Claude can dub videos and fix scripts for you.": "With {app} open, Claude can dub videos and fix scripts for you.",
   "Approve in the Claude chat": "Approve in the Claude chat",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.",
   "Claude desktop app": "Claude desktop app",
@@ -1125,5 +1125,7 @@
   "Press \"Make all\", then save it as MP3 or WAV": "Press \"Make all\", then save it as MP3 or WAV",
   "Press \"Put on a video\" and the voice goes onto your video right away.": "Press \"Put on a video\" and the voice goes onto your video right away.",
   "Free voices are made on this computer and never use credits.": "Free voices are made on this computer and never use credits.",
-  "A paid voice shows its credits on the button before you press.": "A paid voice shows its credits on the button before you press."
+  "A paid voice shows its credits on the button before you press.": "A paid voice shows its credits on the button before you press.",
+  "Keys for dubbing": "Keys for dubbing",
+  "Sign-in": "Sign-in"
 }

@@ -1472,12 +1472,14 @@
              empty -- user decision 2026-08-06), but masked by default with a
              Show toggle: screen shares and screenshots were putting the keys
              on other people's screens (review 2026-08-07). -->
+        <!-- Three groups, each under its name (owner, 2026-12-29: the tab read as one jumble). -->
+        <div data-i18n class="set-grp">Keys for dubbing</div>
         <div class="set-row" id="persoKeyRow">
           <label data-i18n for="persoKeyInput">Perso API key</label>
           <div class="set-ctl">
             <input type="password" id="persoKeyInput" placeholder="Not set" data-i18n-placeholder="Not set" spellcheck="false">
             <!-- Which steps each key and sign-in is for (owner, 2026-10-21). -->
-            <div data-i18n class="settings-hint" id="persoKeyHint">Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.</div>
+            <div data-i18n class="settings-hint" id="persoKeyHint">For any step set to Perso API. Uses Perso credits.</div>
             <!-- The only path from this app to a Perso account. href is replaced with the
                  UTM-tagged link from /api/settings on open; this plain URL is the fallback
                  so the link still works if that request fails. -->
@@ -1506,6 +1508,16 @@
             <div data-i18n class="settings-hint" id="geminiKeyHint">Used only when Translation is set to Gemini API. Uses your own Google API quota.</div>
           </div>
         </div>
+        <!-- Keys save with the sheet's Save button (ui/src/settingsDialog.mjs
+             saveSettings), with no restart: the engines read these values out
+             of kit.env when a dub starts. -->
+        <div class="set-row">
+          <label data-i18n for="showKeysToggle">Show keys</label>
+          <div class="set-ctl">
+            <input type="checkbox" class="switch" id="showKeysToggle">
+          </div>
+        </div>
+        <div data-i18n class="set-grp">Sign-in</div>
         <!-- The ChatGPT translator signs in with the user's own ChatGPT account
              (free plan included) through OpenAI's own sign-in flow; no key is
              typed here. ui/src/settingsDialog.mjs paints the state and starts
@@ -1522,12 +1534,8 @@
         </div>
         <!-- The user's own Claude Code and Claude desktop app are told where this
              app's tool server is (ui/src/outsideConnect.mjs, POST /api/outside/connect). -->
-        <div class="set-row">
-          <span data-i18n>Use from Claude</span>
-          <div class="set-ctl">
-            <div data-i18n class="settings-hint">With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.</div>
-          </div>
-        </div>
+        <div data-i18n class="set-grp">Use from Claude</div>
+        <div data-i18n class="settings-hint">With {app} open, Claude can dub videos and fix scripts for you.</div>
         <div class="set-row">
           <span>Claude Code</span>
           <div class="set-ctl">
@@ -1564,15 +1572,6 @@
           <div class="set-ctl">
             <input type="checkbox" class="switch" id="outsideChatToggle">
             <div data-i18n class="settings-hint">When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.</div>
-          </div>
-        </div>
-        <!-- Keys save with the sheet's Save button (ui/src/settingsDialog.mjs
-             saveSettings), with no restart: the engines read these values out
-             of kit.env when a dub starts. -->
-        <div class="set-row">
-          <label data-i18n for="showKeysToggle">Show keys</label>
-          <div class="set-ctl">
-            <input type="checkbox" class="switch" id="showKeysToggle">
           </div>
         </div>
         <div class="settings-alert" id="settingsSaveError" style="display:none">

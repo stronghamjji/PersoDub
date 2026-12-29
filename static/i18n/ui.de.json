@@ -723,7 +723,7 @@
   "Use the All-in-one dubbing model": "All-in-one-Synchronmodell nutzen",
   "Use default": "Standard verwenden",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "Wird nur genutzt, wenn Übersetzung auf Gemini-API steht. Nutzt dein eigenes Google-API-Kontingent.",
-  "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.": "Wird genutzt, wenn Modell wählen auf All-in-one-Synchronmodell steht oder Hintergrundtrennung oder Sprache zu Text auf Perso-API. Verbraucht Perso-Credits.",
+  "For any step set to Perso API. Uses Perso credits.": "Für jeden Schritt mit Perso API. Verbraucht Perso-Credits.",
   "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "Wird genutzt, wenn die Übersetzung ChatGPT ist (Standard bei einer Neuinstallation). Das Codex des Dub Agent nutzt diese Anmeldung ebenfalls.",
   "User guide": "Benutzerhandbuch",
   "Uses 1 credit.": "Verbraucht 1 Credit.",
@@ -1013,7 +1013,7 @@
   "Approve": "Genehmigen",
   "Decline": "Ablehnen",
   "Use from Claude": "In Claude verwenden",
-  "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.": "Solange {app} geöffnet ist, kannst du Claude bitten, Videos zu synchronisieren und Skripte zu korrigieren. Bei Arbeiten, die Credits verbrauchen, nennt Claude die Kosten und startet, sobald du im Chat Ja sagst. Um stattdessen in diesem Fenster zu genehmigen, schalte den Schalter unten aus.",
+  "With {app} open, Claude can dub videos and fix scripts for you.": "Solange {app} geöffnet ist, kann Claude Videos synchronisieren und Skripte korrigieren.",
   "Approve in the Claude chat": "Im Claude-Chat genehmigen",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "Wenn aktiviert, starten Arbeiten, die Credits verbrauchen, und Modell-Downloads mit deinem „Ja“ im Claude-Chat. Es gibt keine Credit-Grenze.",
   "Claude desktop app": "Claude-Desktop-App",
@@ -1125,5 +1125,7 @@
   "Download video": "Video herunterladen",
   "Paste a link and the video is saved": "Link einfügen, und das Video wird gespeichert",
   "In progress": "In Arbeit",
-  "Upload right away": "Gleich hochladen"
+  "Upload right away": "Gleich hochladen",
+  "Keys for dubbing": "Schlüssel fürs Synchronisieren",
+  "Sign-in": "Anmeldung"
 }

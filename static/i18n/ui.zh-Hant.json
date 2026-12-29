@@ -723,7 +723,7 @@
   "Use the All-in-one dubbing model": "使用「配音一體化模型」",
   "Use default": "使用預設值",
   "Used only when Translation is set to Gemini API. Uses your own Google API quota.": "只有在「翻譯」設為 Gemini API 時才會使用。會用掉你自己的 Google API 額度。",
-  "Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.": "當「選擇模型」設為「配音一體化模型」，或「背景音分離」、「語音轉文字」設為 Perso API 時使用。會使用 Perso 點數。",
+  "For any step set to Perso API. Uses Perso credits.": "用於設為 Perso API 的步驟。會使用 Perso 點數。",
   "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too.": "當「翻譯」設為 ChatGPT（新安裝的預設值）時使用。Dub Agent 的 Codex 也會用這個登入。",
   "User guide": "使用指南",
   "Uses 1 credit.": "使用 1 點數。",
@@ -1013,7 +1013,7 @@
   "Approve": "核准",
   "Decline": "拒絕",
   "Use from Claude": "從 Claude 使用",
-  "With {app} open, you can ask Claude to dub videos and fix scripts. For work that spends credits, Claude tells you the cost and starts when you say yes in the chat. To approve in this window instead, turn off the switch below.": "開啟 {app} 時，你可以請 Claude 為影片配音並修改腳本。會使用點數的工作，Claude 會先告訴你費用，你在對話中回答「好」後才開始。若要改在這個視窗中核准，請關閉下方的開關。",
+  "With {app} open, Claude can dub videos and fix scripts for you.": "開著 {app} 時，Claude 可以幫你配音和修改腳本。",
   "Approve in the Claude chat": "允許在 Claude 對話中核准",
   "When on, model downloads and work that spends credits start on your yes in the Claude chat. There is no credit limit.": "開啟後，會使用點數的工作和模型下載只要你在 Claude 對話中說「好」就會開始。點數沒有上限。",
   "Claude desktop app": "Claude 桌面應用程式",
@@ -1125,5 +1125,7 @@
   "Download video": "下載影片",
   "Paste a link and the video is saved": "貼上連結就能儲存影片",
   "In progress": "進行中",
-  "Upload right away": "立即上傳"
+  "Upload right away": "立即上傳",
+  "Keys for dubbing": "配音用的金鑰",
+  "Sign-in": "登入"
 }
