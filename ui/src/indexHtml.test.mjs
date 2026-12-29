@@ -142,14 +142,18 @@ test("Send feedback's form asks the kind, a subject, the details, a reply-to add
      "문의 처리를 위한 개인정보 수집·이용에 동의해요", "접수됐어요. 접수 번호 {id}"]);
 });
 
-// The sidebar's logo is Perso's wordmark on a pale chip of its own in both
-// themes, and under it the way to the project's own page.
-test("the sidebar's logo is the wordmark on its pale chip, over the project's link", () => {
+// Perso Dubbing is the menu's last row (owner, 2026-12-29): Perso's mark, its
+// name and an arrow out, pinned to the bottom in the menu's own colour, its
+// name the folded rail's tip; the app's own mark stays first, to its GitHub page.
+test("Perso Dubbing is the menu's last row, pinned to its bottom, under the app's own mark", () => {
   const html = readPage();
-  assert.match(html, /<button class="home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img src="\/perso-dubbing\.svg" alt="Perso Dubbing"><\/button>/);
-  assert.ok(!/\.home-perso\.big/.test(html));
-  // The link opens the repository (ui/src/homeSidebar.mjs).
-  assert.match(html, /<div class="home-gh">[^]*?<button class="home-brand" id="homeBrand" type="button"[^]*?id="homePerso"/);
+  assert.match(html, /<button class="home-nav home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img class="icon" src="\/perso-dubbing\.svg" alt=""><span translate="no">Perso Dubbing<\/span><svg class="icon home-out"/);
+  assert.match(html, /id="homeWhatsNew"[^]*?id="homePerso"[^]*?<\/aside>/, "after everything else in the menu");
+  assert.doesNotMatch(html, /<div class="home-gh">[^]*?id="homePerso"[^]*?<\/div>\s*<button class="home-nav" id="homeNavHome"/);
+  assert.match(html, /\.home-side \.home-perso \{ flex: none; position: sticky; bottom: 0; margin-top: auto; border: 1px solid var\(--border\); background: var\(--background\); \}/);
+  assert.doesNotMatch(html, /#dfe8ff/, "no pale blue chip");
+  assert.match(html, /@media \(max-height: 720px\) \{ body:not\(\.side-open\) \.home-side \.home-nav \{ height: 40px; \} \}/);
+  assert.match(html, /<div class="home-gh">[^]*?<button class="home-brand" id="homeBrand" type="button"/);
   assert.doesNotMatch(html, /homeGhName/, "the brand is the one way to the project's GitHub page (owner, 2026-12-29)");
   assert.match(html, /repoUrl: REPO_URL,/);
 });
@@ -1996,10 +2000,10 @@ test("Home's sidebar runs in Perso's order: its pages (Voice maker after Dubbing
   const side = html.slice(html.indexOf('<aside class="home-side"'), html.indexOf("</aside>"));
   // No account is shown: the app is used with no sign-in.
   assert.deepEqual([...side.matchAll(/id="(home\w+|theme\w+)"/g)].map((m) => m[1]), [
-    "homeBrand", "homePerso",
+    "homeBrand",
     "homeNavHome", "homeNavDub", "homeNavVoice", "homeNavErase", "homeNavCaptions", "homeNavSave",
     "homeNavAgent", "homeTour", "homeHelp", "homeFeedback", "homeFeedbackLabel", "homeNavSettings",
-    "homeWhatsNew", "homeWhatsNewTitle"]);
+    "homeWhatsNew", "homeWhatsNewTitle", "homePerso"]);
   assert.deepEqual([...side.matchAll(/<div data-i18n class="home-grp">([^<]+)</g)].map((m) => m[1]), ["Helper", "Support"]);
   const head = html.slice(html.indexOf('<header class="home-head">'), html.indexOf("</header>"));
   assert.deepEqual([...head.matchAll(/id="(\w+)"/g)].map((m) => m[1]), ["homePageTitle", "homeAgentBtn", "homeLangBtn", "homeLangCode", "homeLangMenu", "themeLight", "themeDark"]);
@@ -2690,7 +2694,7 @@ test("the menu is an icon rail under the back arrow, on Home under the app's mar
   // Open, the fold button stays where it was, under the back arrow (20 in).
   assert.match(html, /body\.side-open:not\(\[data-screen="home"\]\) \.side-fold \{ margin-left: 8px; \}/);
   // Folded, on any screen: the words, the groups and the links go, the icons stay.
-  assert.match(html, /body:not\(\.side-open\) \.home-side :is\(\.home-grp, \.home-promo, \.home-perso, \.home-brand span, \.home-nav span \+ span\) \{ display: none; \}/);
+  assert.match(html, /body:not\(\.side-open\) \.home-side :is\(\.home-grp, \.home-promo, \.home-out, \.home-brand span, \.home-nav span \+ span\) \{ display: none; \}/);
   // Folded, each icon's own word is its name on hover or focus, to its right
   // (owner, 2026-11-26), so it speaks whatever language the page does.
   assert.match(html, /body:not\(\.side-open\) \.home-side \{ overflow: visible; z-index: 2; \}/);

@@ -963,10 +963,12 @@
     padding: 16px 12px; border-right: 1px solid var(--border); background: var(--background); overflow-y: auto; font-size: 14px; }
   .home-side button { font: inherit; color: var(--foreground); text-align: left; cursor: pointer; }
   .home-gh { padding: 4px 8px 14px; display: flex; flex-direction: column; gap: 10px; }
-  /* A fixed pale blue under the wordmark in both themes: its letters are dark. */
-  .home-side .home-perso { display: flex; align-items: center; justify-content: center; padding: 0; border: none;
-    border-radius: 6px; background: linear-gradient(90deg, #dfe8ff, #bfe3ff); }
-  .home-perso img { display: block; height: 17.5px; width: auto; }
+  /* Perso Dubbing, the menu's last row: pinned to the bottom, so a short window
+     scrolls the menu under it; the menu's own colour with a thin edge. The mark
+     is the wordmark file's left end, its letters cropped off. */
+  .home-side .home-perso { flex: none; position: sticky; bottom: 0; margin-top: auto; border: 1px solid var(--border); background: var(--background); }
+  .home-perso img.icon { object-fit: cover; object-position: left; }
+  .home-out { margin-left: auto; color: var(--muted-foreground); }
   .home-side .home-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; border: none; background: none; font-size: 17px; font-weight: 700; }
   .home-brand img { width: 28px; height: 28px; border-radius: 7px; }
   .home-grp { color: var(--muted-foreground); font-size: 11px; font-weight: 700; padding: 12px 12px 6px; }
@@ -979,7 +981,7 @@
   .home-side .icon { width: 16px; height: 16px; flex: none; stroke-width: 1.7; }
   .home-badge { margin-left: auto; font-size: 10px; font-weight: 700; border-radius: 99px; padding: 1px 7px;
     background: var(--primary-soft); color: var(--primary-ink); }
-  .home-side .home-promo { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: none;
+  .home-side .home-promo { margin-bottom: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: none;
     font-size: 12px; color: var(--muted-foreground); }
   .home-promo b { display: block; font-size: 13px; color: var(--foreground); }
   .home-promo:hover { background: var(--secondary); }
@@ -1088,7 +1090,6 @@
   .home-head h1 { font-size: 20px; font-weight: 600; }
   .home-side { padding: 0 12px 16px; gap: 0; }
   .home-gh { padding: 14px 0 10px; gap: 10px; }
-  .home-side .home-perso { align-self: flex-start; margin-left: 8px; padding: 3px 6px; }
   .home-side .home-nav { height: 44px; padding: 0 12px; gap: 12px; border-radius: 4px; }
   .home-side .home-nav .icon { width: 20px; height: 20px; }
   /* Beside a job the menu is a rail of its icons, 80 wide from the window's
@@ -1105,7 +1106,7 @@
   body.side-open:not([data-screen="home"]) .side-fold { margin-left: 8px; }
   body:not([data-screen="home"]) .home-side > * { flex: none; }
   body:not([data-screen="home"]) .home-side .home-nav.on { color: inherit; }
-  body:not(.side-open) .home-side :is(.home-grp, .home-promo, .home-perso, .home-brand span, .home-nav span + span) { display: none; }
+  body:not(.side-open) .home-side :is(.home-grp, .home-promo, .home-out, .home-brand span, .home-nav span + span) { display: none; }
   body:not(.side-open) .home-side .home-nav { width: 40px; padding: 0; justify-content: center; position: relative; }
   /* Folded, each icon's own word is its name on hover or focus, to its right,
      in the timeline tools' dark tip; so it speaks the page's language. */
@@ -1115,6 +1116,9 @@
     font-size: 11px; font-weight: 500; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); opacity: 0; pointer-events: none; }
   body:not(.side-open) .home-side :is(.home-nav:hover, .home-nav:focus-visible) > span:first-of-type { opacity: 1; transition: opacity 0.1s ease 0.15s; }
   body:not([data-screen="home"]) .home-gh { display: none; }
+  /* Folded, the rail cannot scroll (its names show beside it), so a short window
+     takes 4 off each row to keep Perso Dubbing, its last, inside the window. */
+  @media (max-height: 720px) { body:not(.side-open) .home-side .home-nav { height: 40px; } }
   /* Home's rail: the mark alone, 44 high over the fold button, and the page that is up in the accent's pale fill.
      Open, the fold button stands at the name's own row, at its far end. */
   body[data-screen="home"]:not(.side-open) .home-side { width: 80px; padding: 0 0 16px; align-items: center; }
