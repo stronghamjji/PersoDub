@@ -295,7 +295,7 @@ interrupted.
 
 ## Settings
 
-The gear in the top bar, or **Settings** in the Home screen's sidebar. Five tabs;
+The gear in the top bar, or **Settings** in the Home screen's sidebar. Seven tabs;
 nothing is saved until you press **Save**:
 
 **Models** lists the packs and models: Python + PyTorch, Ollama, the subtitle eraser,
@@ -310,8 +310,15 @@ next dub, no restart needed.
   use Perso credits. With a key saved, **Perso workspace** picks which workspace the
   jobs run in.
 - **Google (Gemini) key** enables the paid translation path.
+
+**Connections** holds the sign-ins, not keys.
+
 - **ChatGPT**: **Sign in with ChatGPT** signs the ChatGPT translator in with your own
-  account.
+  account. The Dub Agent's Codex uses the same sign-in.
+- **Claude**: **Connect** lets Claude Code or the Claude desktop app dub videos and
+  fix scripts while PersoDub is open. **Connect with a terminal** shows the same line
+  to paste yourself. **Approve in the Claude chat** makes model downloads and work that
+  spends credits wait for your yes in the Claude chat.
 
 **Storage** opens the folder your finished videos are saved in (**Show in Finder**, or
 **Show in Explorer** on Windows).
@@ -319,6 +326,8 @@ next dub, no restart needed.
 **Privacy** has one switch, *Help improve PersoDub*, on to begin with. It covers anonymous
 usage counts, which screens and buttons were used, and job records and failure reports.
 Keys and folder names are removed from a job's logs before they leave.
+
+**Shortcuts** lists the timeline's keys.
 
 **About** has the version (press it to see what is new) and, under
 **Acknowledgements**, the licences of the open-source components. The full text

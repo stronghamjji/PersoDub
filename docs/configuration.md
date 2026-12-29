@@ -6,7 +6,7 @@ saved), and translation runs on ChatGPT through your own free sign-in, or on loc
 Hunyuan via Ollama on a computer that already has the Hunyuan model.
 
 Want better quality, or Perso API dubbing (**Choose a model > All-in-one dubbing model**)?
-Add an API key in the app's **Settings** screen ([guide](usage.md#settings)):
+Add an API key in the app's **Settings > API keys** ([guide](usage.md#settings)):
 
 | Add this key | Improves | Get it from |
 |---|---|---|
