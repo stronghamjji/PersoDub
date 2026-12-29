@@ -1240,6 +1240,9 @@ test("each API key and the ChatGPT sign-in say which step uses them", () => {
   const conn = keys.slice(keys.indexOf('id="settingsPanel-connections"'));
   assert.ok(keys.indexOf('id="settingsPanel-connections"') > keys.indexOf('id="showKeysToggle"'));
   assert.deepEqual([...conn.matchAll(/class="set-grp">([^<]+)</g)].map((m) => m[1]), ["ChatGPT", "Claude"]);
+  // A group's name is in the text's own colour, a size over the labels under it, as a Models group's is (owner, 2026-12-29).
+  assert.match(html, /\.set-grp \{[^}]*color: var\(--foreground\);\s*font-size: 14px; font-weight: 600; line-height: 20px; \}/);
+  assert.match(html, /\.set-panel \.model-group-head \{ margin: 16px 0 0;[^}]*font-size: 14px; line-height: 20px; \}/);
   // The terminal line is folded away until asked for.
   assert.match(conn, /id="outsideConnectCodeCmdBlock" hidden>\s*<details class="raw-log">\s*<summary[^>]*>[^]*?Connect with a terminal<\/span><\/summary>[^]*?id="outsideConnectCodeCopyBtn"[^]*?<\/details>/);
   assert.match(keys, /id="geminiKeyInput"[^>]*>\s*<div data-i18n class="settings-hint" id="geminiKeyHint">Used only when Translation is set to Gemini API\. Uses your own Google API quota\.<\/div>/);
