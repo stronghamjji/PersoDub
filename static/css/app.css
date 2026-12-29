@@ -3528,6 +3528,15 @@
     background: none; padding: 0; font: inherit; font-size: 12px; color: var(--foreground); }
   .import-link input::placeholder { color: var(--muted-foreground); opacity: 1; }
   .import-link input:focus, .import-link input:focus-visible { outline: none; box-shadow: none; }
+  /* Dubbing's first screen: the drop box takes most of its panel, its words a
+     size up (owner, 2026-12-29). A short panel keeps the box as tall as its words. */
+  #dubbingImport { container-type: size; }
+  #dubbingZone { min-height: 58cqh; justify-content: center; gap: 10px; }
+  #dubbingZone .import-head { font-size: 16px; }
+  #dubbingZone .import-plus { width: 22px; height: 22px; }
+  #dubbingZone .import-sub { font-size: 13px; }
+  #dubbingZone .import-link { height: 36px; }
+  #dubbingZone .import-link input { font-size: 13px; }
   /* Perso's upload well (measured 2026-11-24): grey, a dashed edge, the
      the accent only on the plus and while a file is dragged over. */
   .import-blue { border: 1.5px dashed var(--dropzone-line); color: var(--foreground); background: var(--secondary); }
