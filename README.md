@@ -24,21 +24,17 @@
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/images/dark-dub-setup.jpg" alt="Dubbing: choose the models and a language, then start" />
 <p><strong>Video dubbing</strong><br>Translate and dub a video in the speaker's own voice.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/dark-erase-subtitles.jpg" alt="Erase subtitles: the video with its old subtitles gone" />
 <p><strong>Subtitle removal</strong><br>Remove the subtitles that are already in the original video.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/images/dark-burn-in.jpg" alt="Burn in subtitles: twelve looks to pick from" />
 <p><strong>Subtitles</strong><br>Choose one of 12 subtitle styles and add subtitles to your video.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/dark-text-to-speech.jpg" alt="Text to Speech: a script and a voice" />
 <p><strong>Text to speech</strong><br>Turn a script into speech in the voice you choose, and add audio tags to shape the delivery.</p>
 </td>
 </tr>
