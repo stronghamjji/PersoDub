@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/dark-finished-dub.jpg" width="100%" alt="A finished dub: the script line by line, the dubbed video and its timeline" />
+  <img src="docs/images/dark-tour.gif" width="100%" alt="A tour of PersoDub: video dubbing, subtitle removal, subtitles and text to speech" />
 </p>
 
 ## What you can do
