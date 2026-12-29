@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/finished-screen.png" width="100%" alt="A finished dub: the script line by line, the dubbed video and its timeline" />
+  <img src="docs/images/dark-finished-dub.jpg" width="100%" alt="A finished dub: the script line by line, the dubbed video and its timeline" />
 </p>
 
 ## A dubbing studio in one window
@@ -24,27 +24,32 @@
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/images/new-project.png" alt="Dubbing: pick a language and start" />
+<img src="docs/images/dark-dub-setup.jpg" alt="Dubbing: choose the models and a language, then start" />
 <p><strong>Dub.</strong> New language, same voice. Music and effects stay.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/erase-screen.png" alt="Erase subtitles: a box over the old subtitles" />
+<img src="docs/images/dark-erase-subtitles.jpg" alt="Erase subtitles: the video with its old subtitles gone" />
 <p><strong>Erase.</strong> Draw a box. The old subtitles are gone.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/images/burn-in-screen.png" alt="Burn in subtitles: twelve looks to pick from" />
+<img src="docs/images/dark-burn-in.jpg" alt="Burn in subtitles: twelve looks to pick from" />
 <p><strong>Subtitle.</strong> Twelve looks, burned right in.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/text-to-speech.png" alt="Text to Speech: a script and a voice" />
+<img src="docs/images/dark-text-to-speech.jpg" alt="Text to Speech: a script and a voice" />
 <p><strong>Speak.</strong> Paste a script. Pick a voice.</p>
 </td>
 </tr>
 </table>
 
-Start from a file or a link. Change one line, and only that line is voiced again.
+| | |
+|---|---|
+| **Download video** | Paste a link. The video is saved, ready to dub. |
+| **Fix one line** | Change a line's words or its voice. Only that line is made again. |
+| **Add a language** | Dub a finished video into one more language. The script stays. |
+| **Choose models** | A model for each step, on this computer or online. |
 
 ## Hear it
 
@@ -139,7 +144,7 @@ Finish the setup, not just a plan. Tell me any step you could not do.
 
 ## Go deeper
 
-[Settings and keys](docs/configuration.md) · [How it works](docs/architecture.md) · [Comparison](docs/comparison.md) · [Roadmap](docs/roadmap.md) · [Build from source](INSTALL.md) · [Contribute](docs/contributing.md) · [Report a problem](https://github.com/stronghamjji/PersoDub/issues)
+[Settings and keys](docs/configuration.md) · [Comparison](docs/comparison.md) · [Roadmap](docs/roadmap.md) · [Build from source](INSTALL.md) · [Contribute](docs/contributing.md) · [Report a problem](https://github.com/stronghamjji/PersoDub/issues)
 
 ## License
 
