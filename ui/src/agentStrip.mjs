@@ -461,6 +461,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     });
     wire("picker", () => {
       modelLabel.textContent = labelFor(chosen, agentList, servedModel);
+      modelBtn.title = modelLabel.textContent;   // shortened to "…" in a narrow column (static/css/agent.css)
       // With nothing signed in there is nothing to pick, and the 109px it
       // takes is 109px the sentence in the box needs (user, 2026-09-10). The
       // wrap, not the button: the menu hangs off the wrap, and a menu left

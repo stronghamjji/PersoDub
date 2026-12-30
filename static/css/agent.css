@@ -62,6 +62,13 @@
     padding: 0; outline: none; font: inherit; font-size: var(--font-ui);
     color: var(--agent-fg); max-height: 120px; }
   .assistant-input::placeholder { color: var(--agent-muted); }
+  /* The hint on one line, with room for the longest (ko, 123px at 12px): a long model name beside it shrinks to "…"
+     instead, said in full on hover. It hid the hint's end (Windows at 150%, 2026-12-30). */
+  .assistant-input { min-width: 11em; }
+  .assistant-input:placeholder-shown { white-space: nowrap; overflow: hidden; }
+  .assistant-foot > .assistant-modelwrap { flex-shrink: 1; min-width: 0; }
+  .assistant-modelbtn { max-width: 100%; }
+  #assistantModelLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* No scrollbar in the box: with "always show scroll bars" on, macOS drew a
      white bar beside one empty line. A long message still scrolls (wheel,
      keys, drag-select); it just has no bar. */
