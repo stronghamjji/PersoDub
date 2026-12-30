@@ -1270,7 +1270,7 @@ test("an eraser that cannot be imported fails the step and leaves no stamp", asy
     },
   });
   const step = byId(ctx)["venv-eraser"];
-  await assert.rejects(step.run(() => {}), /could not be loaded/);
+  await assert.rejects(step.run(() => {}), /Installed, but it could not start/);
   assert.equal(existsSync(join(ctx.kitDir, ".install", "venv-eraser.ok")), false);
   assert.equal(await step.isDone(), false, "the step stays open, so the next attempt runs it again");
 });

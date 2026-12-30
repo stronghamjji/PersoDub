@@ -323,6 +323,7 @@ test("a failed pack shows the line that names the error, not the tool's whole tr
   assert.equal(lastReason("unpacking into /Users/x/error_logs/kit\nexit 1"), "exit 1");
   // Nothing a person can act on: a plain sentence instead.
   assert.equal(lastReason(""), "The install could not finish.");
+  assert.equal(lastReason('step "venv-eraser" ran but did not complete its artifacts'), "The install could not finish.");
   assert.equal(lastReason(undefined), "The install could not finish.");
   assert.equal(lastReason('Traceback (most recent call last):\n  File "x.py", line 1'), "The install could not finish.");
   assert.equal(lastReason("x".repeat(500)).length, 200);

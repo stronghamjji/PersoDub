@@ -921,7 +921,7 @@ export function buildSteps(ctx) {
       // The tool's own last line, not the whole traceback: that is the
       // sentence naming the file and the reason.
       const why = recent[recent.length - 1] || errorText(err);
-      throw new Error(`The subtitle eraser installed but could not be loaded: ${why.slice(0, 200)}`);
+      throw new Error(t("Installed, but it could not start: {why}", { why: why.slice(0, 200) }));
     }
   };
 
