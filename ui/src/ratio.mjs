@@ -325,6 +325,7 @@ export function initRatioUi({ video, wrap, canvas, preview, ratioBtn, ratioMenu,
   function paint() {
     const project = getProject();
     ratioBtn.textContent = ratioLabel(state);
+    ratioBtn.title = t("Ratio");   // the tip, where a narrow pane shows the button as its mark alone
     // Sound alone has no picture to put in a canvas: off, as with no project.
     ratioBtn.disabled = previewBtn.disabled = !project || isAudio(project);
     ratioBtn.classList.toggle("on", state.ratio !== "original");

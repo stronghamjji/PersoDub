@@ -3837,6 +3837,11 @@
   @container videopane (max-width: 400px) {
     .video-under { padding: 0 8px; gap: 2px; }
     .video-under :is(.video-play, .video-fs, .preview-btn) { width: 32px; }
+    /* Ratio's own name is the longest of the five (Proporción): here the button is its mark alone, 32 square
+       like its neighbours; the name stays its accessible name and its tip. A picked ratio (9:16) is short. */
+    .ratio-btn:not(.on) { width: 32px; min-width: 0; padding: 0; font-size: 0; display: grid; place-items: center; }
+    .ratio-btn:not(.on)::before { content: ""; width: 16px; height: 16px; background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5'%3E%3Crect width='12' height='20' x='6' y='2' rx='2'/%3E%3Crect width='20' height='12' x='2' y='6' rx='2'/%3E%3C/svg%3E") center / contain no-repeat; }
   }
   /* Stacked (a narrow work area), the video shares the height as it did, with
      more of it now that the switch and the foot take 150 of the band. */
