@@ -312,6 +312,8 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
   document.addEventListener("mouseup", () => { revertPressedLine = null; });
   // The More menu (the pane head's two app-only buttons) shuts on a press anywhere else.
   document.addEventListener("click", (e) => { if (!e.target.closest("#scriptActs")) $("scriptActs").open = false; });
+  // and on Escape, as the page's other menus do; a press on its items keeps it, since each asks to be pressed twice.
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("scriptActs").open = false; });
 
   // A press on a line's time, its words, its length or an empty part of its
   // row marks the line and puts the video at its start, still (owner,

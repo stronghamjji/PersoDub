@@ -99,7 +99,7 @@ function harness({ responses = {}, perso = false, duration = 30, job = null,
     createElement: (tag) => bindClassList(makeEl(tag)),
     addEventListener(ev, fn) { (docListeners[ev] ||= []).push(fn); },
   };
-  log.fireDoc = (ev) => { for (const fn of docListeners[ev] || []) fn(); };
+  log.fireDoc = (ev, e) => { for (const fn of docListeners[ev] || []) fn(e); };
   globalThis.fetch = async (url, init) => {
     log.calls.push(`${(init && init.method) || "GET"} ${url}` +
                    (init && init.body ? ` ${init.body}` : ""));
@@ -966,6 +966,11 @@ test("Translate again sends the chosen lines, changes words only and says how ma
   await h.api.renderScript("j1");
   // Shown for a script that can be edited, beside the pane's name.
   assert.equal(h.$("scriptActs").hidden, false);
+  h.$("scriptActs").open = true;   // its More menu shuts on Escape, as the page's other menus do
+  h.log.fireDoc("keydown", { key: "Enter" });
+  assert.equal(h.$("scriptActs").open, true);
+  h.log.fireDoc("keydown", { key: "Escape" });
+  assert.equal(h.$("scriptActs").open, false);
 
   await h.api.retranslate("j1", [2, 3]);
   assert.ok(h.log.calls.includes('POST /api/dub/jobs/j1/retranslate {"lines":[2,3]}'));
