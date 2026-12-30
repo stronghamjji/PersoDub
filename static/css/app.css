@@ -1340,7 +1340,7 @@
   .voice-cols:has(#voiceText:not([hidden])) #voiceLangBox .model-pick { width: 112px; }
   .voice-cols:has(#voiceText:not([hidden])) #voiceModelBox .model-pick { order: 6; align-self: center; width: auto; margin: 8px 0 8px 12px; }
   /* The language and the model in that row: the voice's button beside them, in its size and line. */
-  .voice-cols:has(#voiceText:not([hidden])) .voice-side .model-pick-btn { height: 32px; padding: 0 10px; border-radius: var(--radius-sm); background: none; font-size: 13px; }
+  .voice-cols:has(#voiceText:not([hidden])) .voice-side .model-pick-btn { background: none; }   /* as the voice button beside it */
   .voice-cols:has(#voiceText:not([hidden])) .voice-foot { order: 8; flex: 1 1 auto; justify-content: flex-end; border-top: none; }
   .voice-cols:has(#voiceText:not([hidden])) .voice-error { order: 9; }
   .voice-cols:has(#voiceText:not([hidden])) .voice-saved { order: 10; }
@@ -1349,7 +1349,10 @@
   /* The voice in that row: a button that says it, its list opening over it. Once made the list is the side's own. */
   .voice-pickbtn { display: none; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--divider);
     border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; anchor-name: --voice-pick; }
-  .voice-pickbtn::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+  /* The pick fields' own arrow, the same space from the words (.model-pick-btn::after). */
+  .voice-pickbtn { gap: 8px; }
+  .voice-pickbtn::after { content: ""; flex: none; width: 5px; height: 5px; margin: -3px 2px 0 auto; opacity: 0.7;
+    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
   /* Under the button, or from its right edge, where over it or from its left would leave the window: its search box was
      above the window once the page was scrolled, and its right side past a window 960 wide (checklist K52, K59, 2026-12-19). */
   .voice-pop[popover] { position-anchor: --voice-pick; inset: auto; bottom: anchor(top); left: anchor(left); margin: 42px 0 6px; width: 260px; padding: 8px;   /* 42: over the button it stays under the top bar (36), which takes the clicks of whatever lies on it */
@@ -4233,3 +4236,42 @@ body.agent-open .notice-toast { bottom: 80px; }
 #noticeOpenBtn { height: 32px; flex: none; }
 .notice-close { flex: none; width: 20px; height: 20px; padding: 0; border: none; background: none; cursor: pointer; color: var(--muted-foreground); }
 .notice-close .icon { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; fill: none; }
+
+  /* ---- One set of shapes (2026-12-30): what Settings uses, for every screen. A button is one of three heights,
+     a field one; all have the same corner, and words come in Settings' steps (16 a group, 14 a name or a value,
+     12 the small print). Set here once, after every screen's own rule, so no screen keeps a size of its own. */
+  :root { --ctl-radius: 4px; --btn-lg: 40px; --btn-md: 32px; --btn-sm: 26px; --field-h: 40px;
+          --ctl-font: 14px; --ctl-font-sm: 12px; --font-label: 12px; --font-title: 12px; }
+  /* The middle one: every button that is not a screen's or a dialog's own deed. */
+  .btn, .btn-sm, .set-panel .btn, :is(.run-body, .done-fail, .erase-tab, .credit-choices) .btn, #assistantNewChat, #dubbingCaptionsBtn,
+  .proj-filters + .home-sbtn {
+    height: var(--btn-md); padding: 0 12px; border-radius: var(--ctl-radius); font-size: var(--ctl-font-sm); font-weight: 600; }
+  /* The big one: the deed of a screen or a dialog, and the way back beside it. */
+  .modal-foot .btn, #settingsOverlay .modal-foot .btn, .modal-alert .modal-foot .btn, .home-foot .btn.home-next, .home-save-row .btn.home-next,
+  .video-apply .btn, .tour-start, :is(.draft-foot, .erase-row) .btn, #eraseBody:not([hidden]) ~ .erase-row .btn, #voiceMake {
+    height: var(--btn-lg); padding: 0 16px; border-radius: var(--ctl-radius); font-size: var(--ctl-font); font-weight: 600; }
+  /* The small one: in a row of tools, where a bigger one has no room. */
+  .home-sbtn, .video-bring-row .btn, .ratio-btn, .cap-btn, .storage-open {
+    height: var(--btn-sm); padding: 0 10px; border-radius: var(--ctl-radius); font-size: var(--ctl-font-sm); font-weight: 600; }
+  /* A field, typed in or picked from. */
+  :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > :is(select, input), :is(#homeOptionsSlot, #draftOptionsSlot) .model-pick-btn,
+  .opt-row > :is(select, input), :is(.set-panel, #feedbackOverlay, #keyOverlay, .voice-side) .model-pick-btn,
+  .voice-cols:has(#voiceText:not([hidden])) .voice-side .model-pick-btn, .voice-pickbtn,
+  .import-link, #dubbingZone .import-link, .home-page-side .link-field, .home-save .link-field, .home-banner-linkin.link-field,
+  .voice-find, .projects-search-box {
+    height: var(--field-h); padding: 0 12px; border-radius: var(--ctl-radius); font-size: var(--ctl-font); }
+  :is(.import-link, #dubbingZone .import-link, .projects-search-box) input { font-size: var(--ctl-font); }
+  /* Words: Settings' steps. */
+  .basic-summary, :is(#homeOptionsSlot, #draftOptionsSlot) .basic-summary { font-size: var(--ctl-font-sm); }
+  .stage-toggle, :is(#homeOptionsSlot, #draftOptionsSlot) .stage-toggle { font-size: var(--ctl-font); font-weight: 600; }
+  .upd-left h3 { font-size: 16px; font-weight: 600; }
+  .tour-title { font-size: 20px; line-height: 24px; font-weight: 600; }
+  /* A round chip: one height, its words a name's size at the top of Home, the small print's in a list of them. */
+  .home-agent-btn, .head-lang-btn, .proj-filters button, .agent-chips .home-chip { height: var(--btn-md); border-radius: 999px; }
+  .proj-filters button, .agent-chips .home-chip { font-size: var(--ctl-font-sm); }
+  /* What is typed in a field reads as Settings' values do: not bold. */
+  #feedbackOverlay :is(input:not([type="checkbox"]), textarea), #keyInput { font-weight: 400; }
+  .home-card > span:last-child, .voice-put-lead, .home-quick > span { font-size: var(--ctl-font-sm); }
+  .import-head, #dubbingZone .import-sub, .voice-bar > b, .cap-srt-zone b { font-size: var(--ctl-font); }   /* Dubbing's drop box a size up (owner, 2026-12-29) */
+  .agent-hello b, .tl-clock { font-size: 16px; }
+  /* ---- end of one set of shapes ---- */
