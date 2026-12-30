@@ -42,7 +42,7 @@ function page({ routes = {}, notices = [], installPack, onPackProgress, onFetche
   const asks = createOutsideAsks({
     $, t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     langName: (c) => ({ ko: "Korean", en: "English" })[c] || c,
-    notices: { show: (n) => notices.push(n) }, record: (name, props) => records.push([name, props]), fetch,
+    notices: { show: (n) => notices.push(n), drop: (what, id) => notices.push({ dropped: `${what}:${id}` }) }, record: (name, props) => records.push([name, props]), fetch,
     now: () => clock.at, installPack, onPackProgress, onFetched,
   });
   const open = () => $("outsideAskOverlay").classList.contains("open");
@@ -94,6 +94,18 @@ test("Decline, the backdrop and Escape all answer no", async (t) => {
     assert.equal(p.open(), false, `way ${i}`);
   }
   assert.ok(!p.calls.some((c) => c.includes('"approve":true')), "no way out but Approve says yes");
+});
+
+test("an ask answered, or gone, takes its waiting notice back", async (t) => {
+  const p = page();
+  t.after(p.restore);
+  await p.poll([ASK]);
+  p.$("outsideAskDeclineBtn").click();
+  await p.settle();
+  assert.deepEqual(p.notices.at(-1), { dropped: "outside_ask:a1" });
+  await p.poll([{ ...ASK, id: "a2" }]);
+  await p.poll([]);   // answered elsewhere, or expired
+  assert.deepEqual(p.notices.at(-1), { dropped: "outside_ask:a2" });
 });
 
 test("a press inside the card, not on the backdrop, does not answer", async (t) => {

@@ -15,7 +15,7 @@
  * @param {(id: string) => any} deps.$   the page's getElementById helper
  * @param {(key: string, vars?: object) => string} deps.t
  * @param {(code: string) => string|null} deps.langName
- * @param {{show: (n: object) => void}} deps.notices  a banner, or the system's notification away from the window
+ * @param {{show: (n: object) => void, drop: (what: string, id: string) => void}} deps.notices  a banner, or the system's notification away from the window
  * @param {(name: string, props?: object) => void} deps.record
  * @param {typeof fetch} [deps.fetch]
  * @param {() => number} [deps.now]   the clock in ms, for the first-moments guard
@@ -97,6 +97,7 @@ export function createOutsideAsks({ $, t, langName, notices, record, fetch = (..
 
   function close() {
     answered.add(current.id);
+    notices.drop("outside_ask", current.id);   // "waiting for your answer" is over
     current = null;
     pressed = null;
     setBusy(false);

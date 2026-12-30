@@ -51,6 +51,22 @@ test("the banner goes by itself, and the close button closes it", () => {
   assert.equal(h.$("noticeToast").hidden, true);
 });
 
+test("a banner taken back by what it is about goes; a newer one about something else stays, and nothing is said on the way back", () => {
+  const h = harness();
+  h.notices.show({ what: "outside_ask", outcome: "asked", id: "a1", title: "Claude가 답을 기다리고 있어요" });
+  h.notices.drop("outside_ask", "a1");
+  assert.equal(h.$("noticeToast").hidden, true);
+  h.notices.show({ what: "dub", outcome: "done", id: "j1", title: "더빙이 끝났어요" });
+  h.notices.drop("outside_ask", "a1");
+  assert.equal(h.$("noticeToast").hidden, false, "the dub's banner is not the ask's");
+  h.setFocus(false);
+  h.notices.show({ what: "outside_ask", outcome: "asked", id: "a2", title: "Claude가 답을 기다리고 있어요" });
+  h.notices.drop("outside_ask", "a2");
+  h.$("noticeTitle").textContent = "";
+  h.comeBack();
+  assert.equal(h.$("noticeTitle").textContent, "", "the ask is over: not said again");
+});
+
 test("in another window: the system's notification, and its click opens the project it named", () => {
   const h = harness({ focused: false });
   let opened = "";

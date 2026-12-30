@@ -14,6 +14,7 @@ export function createNotices({ $, hasFocus = () => document.hasFocus(), shell =
   // shortcut: only the newest one is kept for the way back; several ends while away say the last, the rest are on Home's list.
   let missed = null;
   let shownAt = 0;
+  let onShow = "";   // "what:id" of the banner on the app
   const hide = () => { $("noticeToast").hidden = true; };
   $("noticeCloseBtn").onclick = hide;
   shell?.onNoticeClicked?.(({ what, id } = {}) => {
@@ -46,7 +47,8 @@ export function createNotices({ $, hasFocus = () => document.hasFocus(), shell =
     banner(n);
   }
 
-  function banner({ what, outcome, title, body = "", action = "", onOpen = null }) {
+  function banner({ what, outcome, id = "", title, body = "", action = "", onOpen = null }) {
+    onShow = `${what}:${id}`;
     $("noticeTitle").textContent = title;
     const [head, why = ""] = body.split("\n");   // the name, cut short if need be; the reason under it, whole
     $("noticeBody").textContent = head;
@@ -62,16 +64,28 @@ export function createNotices({ $, hasFocus = () => document.hasFocus(), shell =
     const mine = ++shownAt;
     later(() => { if (mine === shownAt) hide(); }, ms);
   }
-  return { show };
+  // What it is about is over (an ask answered or gone): its banner goes, and it is not said again on the way back.
+  function drop(what, id) {
+    if (missed && missed.what === what && missed.id === id) missed = null;
+    if (onShow === `${what}:${id}`) hide();
+  }
+  return { show, drop };
 }
 
-// On a low window the timeline's tools are down where the card goes: the card then stands just above it
-// (960x640, 2026-12-31). shortcut: placed once as it shows; a timeline resized in its 8 seconds is not followed.
+// Where it goes it may lie on something to press: the timeline's tools on a low window (960x640), Apply changes
+// over them (1100, 2026-12-31). It then goes up, a step at a time, to the first place over nothing to press, or
+// stays where it was when there is none. shortcut: placed once as it shows; a window resized in its 8 seconds is not followed.
 function clearTools(toast) {
   if (!toast.style) return;   // the tests' stand-in page
   toast.style.bottom = "";
   const c = toast.getBoundingClientRect();
-  const tool = [...document.querySelectorAll("#timeline .tl-head :is(button, input)")].map((e) => e.getBoundingClientRect())
-    .find((r) => r.width && c.top < r.bottom && c.bottom > r.top && c.left < r.right && c.right > r.left);
-  if (tool) toast.style.bottom = `${innerHeight - document.querySelector("#timeline .tl-head").getBoundingClientRect().top + 8}px`;
+  const press = [...document.querySelectorAll("button, input, select, textarea, a[href], [role=button], [role=slider]")]
+    .filter((e) => !toast.contains(e) && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+    .map((e) => e.getBoundingClientRect()).filter((r) => r.width && c.left < r.right && c.right > r.left);
+  const top = document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0;
+  for (let up = 0; c.top - up >= top; up += 8) {
+    if (press.some((r) => c.top - up < r.bottom && c.bottom - up > r.top)) continue;
+    if (up) toast.style.bottom = `${innerHeight - c.bottom + up}px`;
+    return;
+  }
 }
