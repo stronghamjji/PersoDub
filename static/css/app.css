@@ -261,7 +261,8 @@
   .about-brand { display: inline-flex; align-items: center; gap: 8px; }
   .about-logo { width: 22px; height: 22px; border-radius: 6px; display: block; }
   /* The logo opens the project's page, the job the rail's logo tile had. */
-  .about-logo-btn { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 6px; }
+  /* 3px round the logo for the pointer's background to show in, taken back by the margin so nothing moves. */
+  .about-logo-btn { border: 0; padding: 3px; margin: -3px; background: none; cursor: pointer; border-radius: 8px; }
 
   /* The width is a variable rather than a number so the handle beside it can
      set one without an inline style: an inline width would outrank the
@@ -4395,7 +4396,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   :is(.btn-secondary, .btn-outline, .btn-cancel, .left-tab, .vtab, .mode-seg button, .cap-seg button, .export-seg [data-fmt], .proj-filters button, .lang-chip, .home-chip,
       .help-tab, .set-tab, .modal-close, .tour-close, .tour-item, .tl-tool, .tl-zbtn, .tl-eye, .tl-fold, .home-nav, .side-fold,
       .proj-more, .menu-item, .sc-menu-item, .model-opt, .keys-link, .ratio-btn, .preview-btn, .video-fs, .video-play,
-      .assistant-modelbtn, .head-lang-btn, .head-lang-menu button, .home-agent-btn, .theme-switch button, .home-brand):not(:disabled):not([aria-disabled="true"]):not(.on):not([aria-selected="true"]):not([aria-pressed="true"]):not([aria-checked="true"]):hover {
+      .assistant-modelbtn, .head-lang-btn, .head-lang-menu button, .home-agent-btn, .theme-switch button, .home-brand, .about-logo-btn):not(:disabled):not([aria-disabled="true"]):not(.on):not([aria-selected="true"]):not([aria-pressed="true"]):not([aria-checked="true"]):hover {
     background-color: var(--hover-bg) !important; opacity: 1; }
   .home-chip:hover { border-color: var(--divider); color: var(--foreground); }
   :is(.upload-zone, .import-block):hover { border-color: var(--primary); }   /* a drop box is a card: its edge, as Home's cards */
