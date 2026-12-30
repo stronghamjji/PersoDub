@@ -3016,7 +3016,8 @@
   /* The consent box and its policy link, on one line under the fields. */
   /* One run of words: the box, the sentence and the policy link after it. In a row that wrapped, the box stood on a
      line of its own and the link on another (2026-12-31). */
-  #feedbackOverlay .feedback-consent { margin-top: 12px; font-size: var(--font-label); }
+  /* Its second line under the words, not under the box: 13px box + 6px gap. */
+  #feedbackOverlay .feedback-consent { margin-top: 12px; font-size: var(--font-label); padding-left: 19px; text-indent: -19px; }
   /* An inquiry that did not go (ui/src/feedbackSheet.mjs): as large as the form's labels, in the warning's ink. */
   #feedbackOverlay .feedback-failed { color: var(--warning-ink); font-size: var(--font-label); }
   #feedbackOverlay .feedback-consent input { margin: 0 6px 0 0; vertical-align: -2px; accent-color: var(--primary); }
