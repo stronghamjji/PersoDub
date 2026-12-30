@@ -834,3 +834,14 @@ test("an unsaved OFF that was discarded is not saved after a reopen whose load f
   assert.ok(h.state.bodies.length > 0 && h.state.bodies.every((b) => !("outside_chat_approval" in b.body)));
   assert.deepEqual(h.records.filter(([name]) => name === "outside_chat_approval"), []);
 });
+
+test("a shut dialog keeps no key in the page: typed or saved, the fields are empty until it opens again", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok(SAVED), "/api/perso/spaces": ok(SPACES) } });
+  t.after(h.state.restore);
+  await h.api.loadSavedSetup();
+  assert.equal(h.$("persoKeyInput").value, SAVED.perso_api_key);
+  h.$("geminiKeyInput").value = "typed-but-not-saved";
+  h.api.closeSettings();
+  assert.equal(h.$("persoKeyInput").value, "");
+  assert.equal(h.$("geminiKeyInput").value, "");
+});
