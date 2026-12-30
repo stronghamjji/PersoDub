@@ -4366,7 +4366,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   .btn-primary:not(:disabled):hover { box-shadow: none; background: color-mix(in srgb, var(--primary) 88%, #000); }
   :is(.btn-danger, #deleteConfirmBtn, #settingsDiscardYes, #cancelDubConfirmBtn, #mediaReplaceConfirmBtn):not(:disabled):hover {
     background: color-mix(in srgb, var(--danger-fill) 88%, #000); }
-  :is(.model-pick-btn, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):not(:disabled):not(:focus):hover,
+  :is(.model-pick-btn, .voice-pickbtn, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):not(:disabled):not(:focus):hover,
   :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot):not(:focus-within):hover {
     border-color: var(--hover-line) !important; }
   /* What has a colour of its own (a line's play button, the big Play, a switch, the zoom slider) takes the same step
@@ -4382,7 +4382,15 @@ body.agent-open .notice-toast { bottom: 80px; }
      bar's tools and the tour's steps already wore. A half of a two-way switch keeps its raised half (a kind apart). */
   .help-tab[aria-selected="true"], .proj-filters button[aria-pressed="true"] {
     border-color: transparent; background: var(--primary-soft); color: var(--primary-ink); }
-  .lang-chip.on { background: var(--primary-soft); color: var(--primary-ink); }
+  /* Selected, one look a kind (the review round 3, 2026-12-31). A chip or option box: the accent's edge, its pale fill, its ink. */
+  :is(.lang-chip.on, .lang-chip[aria-pressed="true"], .voice-seg button.on, .voice-voice.on, .sc-voice-speeds button.on, .voice-put-sound label:has(input:checked)) {
+    border-color: var(--primary); background: var(--primary-soft); color: var(--primary-ink); }
+  /* A two-way switch: the half on is raised out of its grey track. */
+  :is(.cap-seg, .export-seg) { background: var(--secondary); }
+  :is(.cap-seg button, .export-seg [data-fmt]).on { background: var(--background); color: var(--foreground); }
+  :root[data-theme="dark"] :is(.cap-seg button, .export-seg [data-fmt]).on { background: #43464e; }
+  /* A row of a list or menu: the accent at 22%, as the model lists have it. */
+  :is(.ratio-menu button.on, .head-lang-menu button.on, .tl-spd-menu button[aria-checked="true"]) { background: color-mix(in srgb, var(--primary) 22%, transparent); }
   /* Words read at 4.5:1 too: the total time beside the elapsed, and the tour's orange tag on light. */
   .video-time { background-image: linear-gradient(90deg, var(--foreground) 6.15em, var(--muted-foreground) 6.15em); }
   :root:not([data-theme="dark"]) .tv-r2 .tv-tag { color: #b04f2a; }
