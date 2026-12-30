@@ -3,7 +3,7 @@
 <style>
   /* Light or dark, as the page last picked (src/theme.js, ?theme=). The accent
      and the text on it are set once, on :root, for both. */
-  :root { --s-bg: #ffffff; --s-fg: #0f131d; --s-muted: #8a8d94; --s-fg2: #464b56; --s-well: #f3f3f4;
+  :root { --s-bg: #ffffff; --s-fg: #0f131d; --s-muted: #666a72; --s-fg2: #464b56; --s-well: #f3f3f4;
           --s-line: #ececed; --s-line2: #e2e2e4; --s-accent: #1a73e8; --s-on-accent: #ffffff; }
   :root[data-theme="dark"] { --s-accent: #3c9ffc; --s-on-accent: #06162b; --s-bg: #16191f; --s-fg: #ededf0; --s-muted: rgba(255, 255, 255, .6);
           --s-fg2: rgba(255, 255, 255, .82); --s-well: #2d3038; --s-line: rgba(255, 255, 255, .07);
@@ -17,7 +17,8 @@
          padding: 60px 20px; background: var(--s-bg); color: var(--s-fg); }
   li { margin: 6px 0; color: var(--s-muted); }
   li.active { color: var(--s-fg); font-weight: 600; }
-  li.done { color: #3fbf5f; }
+  li.done { color: #18803a; }   /* 4.5:1 on white (it was 2.38); the bright green stays on dark */
+  :root[data-theme="dark"] li.done { color: #3fbf5f; }
   li.done::after { content: " ✓"; }
   #bar { width: 100%; height: 8px; background: var(--s-well); border-radius: 4px; overflow: hidden; margin: 18px 0 6px; }
   #fill { height: 100%; width: 0%; background: var(--s-accent); transition: width .3s; }
