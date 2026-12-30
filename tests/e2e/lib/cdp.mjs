@@ -160,21 +160,32 @@ export async function connect({ port = 9333, out = "." } = {}) {
       }
     }
     await waitFor(`${sel} to be pressable`, ms, pressable, sel);
-    const { result } = await send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(sel)})`, objectGroup: "e2e" });
-    await send("DOM.scrollIntoViewIfNeeded", { objectId: result.objectId });
+    let result;
     const place = async () => {
       const b = (await send("DOM.getBoxModel", { objectId: result.objectId })).model.border;
       const px = (b[0] + b[2] + b[4] + b[6]) / 4, py = (b[1] + b[3] + b[5] + b[7]) / 4;
       return [px, py, (await send("Runtime.callFunctionOn", { objectId: result.objectId, functionDeclaration: HIT,
                                                               arguments: [{ value: px }, { value: py }], returnByValue: true })).result.value];
     };
-    let [x, y, over] = await place();
-    // Scrolled in only to the edge, a row can sit under its list's sticky head (the script
-    // table, #scriptBox .sc-row.head): brought to the middle of its list and looked at again.
-    if (over) {
-      await send("Runtime.callFunctionOn", { objectId: result.objectId, functionDeclaration: "function () { this.scrollIntoView({ block: 'center' }); }" });
-      await sleep(200);
-      [x, y, over] = await place();
+    // A list drawn again between finding its row and measuring it (the assistant menu, as the
+    // sign-in answers land) leaves the found row out of the page: looked up again, nothing pressed yet.
+    let x, y, over;
+    for (let left = 2; ; left--) {
+      ({ result } = await send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(sel)})`, objectGroup: "e2e" }));
+      try {
+        await send("DOM.scrollIntoViewIfNeeded", { objectId: result.objectId });
+        [x, y, over] = await place();
+        // Scrolled in only to the edge, a row can sit under its list's sticky head (the script
+        // table, #scriptBox .sc-row.head): brought to the middle of its list and looked at again.
+        if (over) {
+          await send("Runtime.callFunctionOn", { objectId: result.objectId, functionDeclaration: "function () { this.scrollIntoView({ block: 'center' }); }" });
+          await sleep(200);
+          [x, y, over] = await place();
+        }
+        break;
+      } catch (e) {
+        if (!left || !/box model|detached/i.test(e.message)) throw e;
+      }
     }
     if (over) throw new Error(`${sel} is covered by ${over}`);
     // Only while the page is on show: a window covered whole or minimised is
