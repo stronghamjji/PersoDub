@@ -617,6 +617,9 @@ function fitTools() {
   if (lit) lit.scrollIntoView({ block: "nearest", inline: "center" });
 }
 window.addEventListener("resize", fitTools);
+// And when the bar's buttons change without the steps being painted again (an empty Burn in or Download screen
+// shows its tools after them): the name squeezed to one letter is what says so (es at 960, 2026-12-30).
+new ResizeObserver(fitTools).observe($("topbarTitle"));
 // A mouse wheel has no sideways turn: over the steps it moves them along.
 $("topbarSteps").addEventListener("wheel", (e) => { $("topbarSteps").scrollLeft += e.deltaY; }, { passive: true });
 $("topbarSteps").addEventListener("click", (e) => {
