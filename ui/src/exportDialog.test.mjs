@@ -389,6 +389,7 @@ test("Export saves a draft's ticked rows in turn and says where they went", asyn
   assert.deepEqual(asked, [{ ratio: "9:16" }]);
   assert.equal(h.$("exportWhere").textContent, "Downloading 1 of 2…");
   assert.equal(h.$("exportGoBtn").disabled, true);
+  assert.equal(h.$("exportCloseX").disabled, true, "the X is off while it works");
   // A second press, a tick or a way out while it works changes nothing.
   h.go();
   h.tick("video");
@@ -406,6 +407,7 @@ test("Export saves a draft's ticked rows in turn and says where they went", asyn
   assert.deepEqual(h.saved(), ["video", "audio"]);
   assert.deepEqual(h.ticked(), ["video", "audio"]);
   assert.equal(h.$("exportGoBtn").disabled, false);
+  assert.equal(h.$("exportCloseX").disabled, false);
 });
 
 test("one file is named on the line; an erased video saves the same way, Windows path and all", async () => {

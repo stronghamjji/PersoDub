@@ -4081,6 +4081,7 @@
   .modal { position: relative; }
   .modal-close { position: absolute; top: 16px; right: 16px; width: 20px; height: 20px; padding: 0; border-radius: 0; color: var(--foreground); }
   .modal-close:hover { background: none; opacity: .6; }
+  .modal-close:disabled { opacity: .3; cursor: default; }
   .modal-close .icon { width: 18px; height: 18px; stroke-width: 3; }
   .modal-alert .modal-head { display: block; height: 0; padding: 0; }
   .modal-alert .modal-body { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 32px 32px 0; }

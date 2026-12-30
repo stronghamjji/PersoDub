@@ -357,6 +357,7 @@ export function initExportDialog({ $, getContext, storage = null, shell = null,
     list.innerHTML = rowsHtml(rows(), fmt, ticked, saved);
     if (at >= 0) stops()[at]?.focus();
     go.disabled = saving || !ticked.length;
+    $("exportCloseX").disabled = saving;   // it would not close now, so it does not look as if it would
     // Change, and Use default once a folder is picked; not while files go out.
     $("exportFolder").hidden = saving || !folder;
     $("exportFolderResetWrap").hidden = !(folder && folder.chosen);
