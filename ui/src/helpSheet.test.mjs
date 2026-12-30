@@ -41,10 +41,10 @@ const APPROVED = {
   },
   advanced: {
     name: ["Advanced", "고급 옵션"],
-    say: ["Not sure? Leave it closed. It dubs at the Fast quality.", "잘 모르겠으면 접어 두세요. 목소리 품질 Fast로 더빙해요."],
+    say: ["Not sure? Leave it closed. It dubs at the Fast quality.", "잘 모르겠으면 접어 두세요. 목소리 품질 빠름으로 더빙해요."],
     steps: [['Open "Advanced" under the dubbing language', "더빙 언어 아래 '고급 옵션'을 펼쳐요"],
             ["Set the voice quality, the number of speakers and the original language", "목소리 품질, 화자 수, 원본 언어를 정해요"],
-            ["Close it again to go back to Fast with the speakers found automatically", "다시 접으면 Fast 품질과 화자 자동 감지로 돌아가요"]],
+            ["Close it again to go back to Fast with the speakers found automatically", "다시 접으면 빠름 품질과 화자 자동 감지로 돌아가요"]],
     tips: [["Set 1 for a single-speaker video.", "한 명만 말하는 영상이면 1로 두세요."],
            ["Advanced shows only with Step models.", "고급 옵션은 단계별 모델에서만 보여요."]],
   },
