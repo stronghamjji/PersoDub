@@ -4309,4 +4309,13 @@ body.agent-open .notice-toast { bottom: 80px; }
      its words the darker ink; a hint in an empty field the muted grey, not the browser's own #757575. */
   .job-notice, .job-notice a { color: var(--warning-ink); }
   ::placeholder { color: var(--muted-foreground); opacity: 1; }
+  /* One keyboard ring for everything that takes the keys (the audit's Tab test, 2026-12-30): a 2px outline in --primary
+     (4.5:1 on light, 7:1 on dark), shown for keys only, never for a press. It replaces the faint 3px shadows some wore
+     and the none others did; the earlier rules that said "outline: none" yield to it. A box that holds its own field
+     wears the ring itself, and its field none; rows in a list or menu draw it inside, where their list would cut it. */
+  :root { --focus-ring: 0 0 transparent; }
+  :focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 2px; }
+  :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot):has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+  :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot) :is(input, textarea):focus-visible { outline: none !important; }
+  :is(.model-opt, [role="menuitem"], [role="menuitemradio"], [role="option"], .sc-row *):focus-visible { outline-offset: -2px; }
   /* ---- end of one set of shapes ---- */
