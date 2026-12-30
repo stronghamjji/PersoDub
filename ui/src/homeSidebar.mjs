@@ -67,13 +67,19 @@ export function initHomeSidebar({ $, body, repoUrl, persoUrl, openUrl, showHomeP
     body.classList.toggle("side-open", open);
     $("sideFold").setAttribute("aria-expanded", String(open));
   };
-  on("sideFold", () => setOpen(!body.classList.contains("side-open")));
+  on("sideFold", () => { setOpen(!body.classList.contains("side-open")); drawer = floats(); });
   // Lying over the job (the stylesheet's --side-floats), it is a drawer: a press beside it, a row chosen in it or
   // Escape folds it, and the keys go back to its fold button. Ahead of the rows' own handlers, which may change the
   // screen, and with it whether the menu floats (the review, 2026-12-31).
   const floats = () => body.classList.contains("side-open")
     && globalThis.getComputedStyle?.($("sideFold")).getPropertyValue("--side-floats").trim() === "1";
   const fold = () => { setOpen(false); $("sideFold").focus(); };
+  // Opened to push the job aside, it folds the moment it would lie over it instead (a job opened from Home, the agent
+  // opened, the window narrowed): the drawer and its veil come from a press on the fold button alone (Windows, 2026-12-31).
+  let drawer = false;
+  const settle = () => { if (floats() && !drawer) setOpen(false); drawer = floats(); };
+  if (globalThis.MutationObserver) new MutationObserver(settle).observe(body, { attributes: true, attributeFilter: ["class", "data-screen"] });
+  globalThis.addEventListener?.("resize", settle);
   on("sideScrim", fold);
   for (const id of ["homeBrand", "homeNavHome", "homeNavDub", "homeNavVoice", "homeNavErase", "homeNavCaptions", "homeNavSave",
     "homeNavAgent", "homeTour", "homeHelp", "homeFeedback", "homeNavSettings", "homeWhatsNew", "homePerso"]) {

@@ -302,3 +302,21 @@ test("lying over the job, the open menu folds on a press beside it, a row chosen
   open(); h.$("homeNavDub").click(); for (const fn of keys) fn({ key: "Escape" });
   assert.ok(h.body.classList.contains("side-open"));
 });
+
+test("opened to push the job aside, the menu folds when it would lie over it; a drawer the fold button opened stays", (t) => {
+  let floats = "";
+  let changed = () => {};
+  const real = { gcs: globalThis.getComputedStyle, doc: globalThis.document, mo: globalThis.MutationObserver };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (k) => (k === "--side-floats" ? floats : "") });
+  globalThis.document = { addEventListener() {} };
+  globalThis.MutationObserver = class { constructor(fn) { changed = fn; } observe() {} };
+  t.after(() => { globalThis.getComputedStyle = real.gcs; globalThis.document = real.doc; globalThis.MutationObserver = real.mo; });
+  const h = harness({ screen: "home" });
+  h.$("sideFold").click();                       // open on Home, beside the open agent
+  floats = "1"; changed();                       // a card opens a job: the menu would now lie over it
+  assert.equal(h.body.classList.contains("side-open"), false, "no drawer and no veil came up by themselves");
+  h.$("sideFold").click(); changed();            // the fold button opens it over the job
+  assert.ok(h.body.classList.contains("side-open"), "a drawer asked for stays");
+  floats = ""; changed(); floats = "1"; changed();   // the window widened, then narrowed again
+  assert.equal(h.body.classList.contains("side-open"), false);
+});

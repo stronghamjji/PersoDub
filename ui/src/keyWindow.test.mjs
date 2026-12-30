@@ -49,3 +49,16 @@ test("Save in the key window is a step with the kind of key and whether it was s
   assert.deepEqual(refused.steps, [["key_window_shown", { kind: "gemini", space_only: false }], ["key_saved", { ok: false, kind: "gemini" }]]);
   assert.ok(!JSON.stringify([ok.steps, refused.steps]).includes("secret"));
 });
+
+test("the key typed is gone from the page once the window closes, saved or not", async (t) => {
+  const h = harness();
+  t.after(h.restore);
+  h.win.askKey("gemini", null, null);
+  h.$("keyInput").value = "AIza-secret-key";
+  await h.$("keyOverlay").fire("dismiss");      // Escape, the X and a press outside
+  assert.equal(h.$("keyInput").value, "");
+  h.win.askKey("gemini", null, null);
+  h.$("keyInput").value = "AIza-secret-key";
+  await h.$("keySave").fire("click");
+  assert.equal(h.$("keyInput").value, "");
+});

@@ -4421,4 +4421,12 @@ body.agent-open .notice-toast { bottom: 80px; }
   /* A number field is a field like the others: no up and down arrows (Windows drew them in Number of speakers). */
   input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
   input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  /* A dialog taller than the window scrolls its middle, and its button row stands under it, never over it, as in
+     Settings: pinned over the scrolling dialog, Send hid the consent line at 1280x720 (the audit, 2026-12-31). */
+  .modal:where(:has(> .modal-body):has(> .modal-foot)) { display: flex; flex-direction: column; overflow: hidden; }
+  .modal:where(:has(> .modal-body):has(> .modal-foot)) > .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .modal:where(:has(> .modal-body):has(> .modal-foot)) > :is(.modal-head, .modal-foot) { flex: none; position: static; }
+  /* Open beside a job, the menu's fold button gives no tip: under the button it lay over Home, and the open
+     menu's own words already say what it is (the audit, 2026-12-31). */
+  body.side-open:not([data-screen="home"]) .home-side .side-fold::after { display: none; }
   /* ---- end of one set of shapes ---- */
