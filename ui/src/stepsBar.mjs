@@ -8,10 +8,11 @@ import { projectKey, languageLabel } from "./languageRow.mjs";
 import { KIND_WORD, cardKind, cardSteps } from "./homeScreen.mjs";
 
 /** `jobs` newest first, as GET /api/dub/jobs lists them; "" when there is nothing to show. */
-/** True when the bar's tools must give up their words: the open step does not fit in the room the steps have.
+/** True when the bar's tools must give up their words: the open step does not fit in the room the steps have,
+ *  or the project's name does not fit in its own (Spanish at 960 wide: the name cut to one letter, 2026-12-30).
  *  A long language's tool names took all of it (Portuguese at 1030 wide: steps 0 wide; Windows, 2026-12-17).
  *  Widths in px, measured with the tools' words showing. Other steps are a wheel away, so they do not count. */
-export const toolsCrowd = ({ stepsRoom, openStep }) => openStep > 0 && stepsRoom < openStep;
+export const toolsCrowd = ({ stepsRoom, openStep, nameRoom = 0, name = 0 }) => (openStep > 0 && stepsRoom < openStep) || nameRoom < name;
 
 export function stepsHtml(openId, jobs, langName) {
   const open = (jobs || []).find((j) => j.id === openId);

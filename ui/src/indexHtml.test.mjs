@@ -1907,7 +1907,7 @@ test("Dubbing, Erase, Burn in subtitles and Save video with no video draw one em
   }
   assert.match(readFileSync(DRAFT_IMPORT, "utf8"), /outerHTML = emptyTabHtml\("save", /);
   // Centred both ways, and the tab's small top-left name gives way to it.
-  assert.match(html, /\.tab-empty \{[^}]*align-items: center; justify-content: center;/);
+  assert.match(html, /\.tab-empty \{[^}]*align-items: center; justify-content: safe center;/);
   assert.match(html, /\.erase-content:has\(> \.tab-empty:not\(\[hidden\]\)\) > :is\(\.erase-label, \.erase-desc\) \{ display: none; \}/);
 });
 

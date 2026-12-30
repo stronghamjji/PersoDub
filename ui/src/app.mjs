@@ -606,7 +606,9 @@ function paintSteps() {
 function fitTools() {
   const bar = $("topbar"), lit = $("topbarSteps").querySelector(".on");
   bar.classList.remove("tight");
-  const tight = toolsCrowd({ stepsRoom: $("topbarSteps").clientWidth, openStep: lit ? lit.offsetWidth : 0 });
+  const name = $("topbarTitle");
+  const tight = toolsCrowd({ stepsRoom: $("topbarSteps").clientWidth, openStep: lit ? lit.offsetWidth : 0,
+                             nameRoom: name.clientWidth, name: name.scrollWidth });
   bar.classList.toggle("tight", tight);
   // Words at no size (static/css/app.css .topbar.tight) are said on hover.
   for (const b of bar.querySelectorAll(".left-tab")) b.title = getComputedStyle(b).fontSize === "0px" ? b.textContent.trim() : "";

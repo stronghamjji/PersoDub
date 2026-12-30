@@ -9,6 +9,8 @@ test("the tools give up their words when the open step cannot be seen, and not b
   assert.equal(toolsCrowd({ stepsRoom: 44, openStep: 70 }), true, "the open step is cut");
   assert.equal(toolsCrowd({ stepsRoom: 184, openStep: 70 }), false, "other steps are a wheel away");
   assert.equal(toolsCrowd({ stepsRoom: 0, openStep: 0 }), false, "a project of one step has no steps to show");
+  assert.equal(toolsCrowd({ stepsRoom: 0, openStep: 0, nameRoom: 22, name: 124 }), true, "the project's name is cut (Spanish at 960)");
+  assert.equal(toolsCrowd({ stepsRoom: 0, openStep: 0, nameRoom: 124, name: 124 }), false, "the name fits");
 });
 
 const langName = (code) => (code ? ({ en: "English" })[code] || code.toUpperCase() : null);
