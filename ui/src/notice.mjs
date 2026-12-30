@@ -56,10 +56,22 @@ export function createNotices({ $, hasFocus = () => document.hasFocus(), shell =
     btn.textContent = action;
     btn.onclick = () => { hide(); record("notice_opened", { what, where: "app" }); onOpen(); };
     $("noticeToast").hidden = false;
+    clearTools($("noticeToast"));
     record("notice_shown", { what, outcome, where: "app" });
     // A newer banner keeps its own time: an older one's clock does not take it away.
     const mine = ++shownAt;
     later(() => { if (mine === shownAt) hide(); }, ms);
   }
   return { show };
+}
+
+// On a low window the timeline's tools are down where the card goes: the card then stands just above it
+// (960x640, 2026-12-31). shortcut: placed once as it shows; a timeline resized in its 8 seconds is not followed.
+function clearTools(toast) {
+  if (!toast.style) return;   // the tests' stand-in page
+  toast.style.bottom = "";
+  const c = toast.getBoundingClientRect();
+  const tool = [...document.querySelectorAll("#timeline .tl-head :is(button, input)")].map((e) => e.getBoundingClientRect())
+    .find((r) => r.width && c.top < r.bottom && c.bottom > r.top && c.left < r.right && c.right > r.left);
+  if (tool) toast.style.bottom = `${innerHeight - document.querySelector("#timeline .tl-head").getBoundingClientRect().top + 8}px`;
 }
