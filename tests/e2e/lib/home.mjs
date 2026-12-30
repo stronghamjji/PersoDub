@@ -3,6 +3,7 @@
 // screen, empty, on the tool's own tab (ui/src/app.mjs openBench, 2026-12-22),
 // and the video goes into that tab's Import block. Shared by the runs in
 // tests/e2e/ so each does not repeat the path.
+import { readFileSync } from "node:fs";
 import { shown, sleep, onHome } from "./cdp.mjs";
 
 // The menu button, the tab it opens, that tab's Import block and link field, and the tool's name (an English key).
@@ -110,4 +111,50 @@ export async function closeHomeAgent(app, wasOpen) {
   await app.click("#topbarBackHome");
   await app.waitFor("Home", 10000, onHome);
   await app.waitFor("the panel to close", 5000, () => !document.querySelector("#agentStrip").getClientRects().length);
+}
+
+/** A finished dub of ctx.video into Korean that this run made itself, on this computer: its job's id. The steps that
+ *  change a finished project (its name, its lines) work on this one, never on one found on Home, whatever its name.
+ *  Made once for each `tag` and passed on; its card is on Home when this returns. dropOwnDubs deletes them. */
+export async function ownDub(app, ctx, tag) {
+  const own = (ctx.state.ownDubs ||= {});
+  const made = !own[tag];
+  if (made) {
+    const project = `e2e-own-${tag}-${ctx.stamp}`;
+    const form = new FormData();
+    form.set("video", new Blob([readFileSync(ctx.video)], { type: "video/mp4" }), `${project}.mp4`);
+    // Separation and speech-to-text named: left blank they are the saved ones, which may be Perso's.
+    for (const [k, v] of Object.entries({ project, language: "Korean", language_code: "ko", source_language_code: "en", n_takes: "1",
+      dub_mode: "local", sep_engine: "local", stt_engine: "local", ...(process.env.E2E_BLOCK_PAID === "1" ? { translate_engine: "hunyuan" } : {}) })) form.set(k, v);
+    own[tag] = (await app.api("/api/dub/start", { method: "POST", body: form, signal: AbortSignal.timeout(60000) })).job_id;
+  }
+  const id = own[tag];
+  for (const end = Date.now() + 900000; ; await sleep(1000)) {
+    const j = await app.api(`/api/dub/jobs/${id}`);
+    if (j.status === "done") break;
+    if (!["queued", "running"].includes(j.status)) throw new Error(`this run's own dub ${id} ended ${j.status}: ${j.error || ""}`);
+    if (Date.now() > end) throw new Error(`this run's own dub ${id} is still ${j.status} after 900 s`);
+  }
+  // Home draws its cards when it is come to: a tool opened and left, if the card is not there yet.
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
+  await app.waitFor("the Home screen", 10000, onHome);
+  // And once more within 2.5 s of a dub's end (ui/src/projects.mjs renderQueueCard): a card renamed while that list
+  // is on its way took its old name back (seen 2026-12-31).
+  if (made) await sleep(4000);
+  const there = (jid) => document.querySelector(`#projectsGrid .proj-card[data-job="${jid}"]`)?.querySelector(".proj-chip-run") === null;
+  if (!(await app.inPage(there, id))) {
+    await openTool(app, "dub");
+    await app.click("#topbarBackHome");
+    await app.waitFor("this run's own dub on Home", 20000, there, id);
+  }
+  return id;
+}
+
+/** The dubs ownDub made, deleted with the languages a step added to them: how many went (none with E2E_NO_DELETE, as in lib/cdp.mjs click). */
+export async function dropOwnDubs(app, ctx) {
+  const ids = process.env.E2E_NO_DELETE === "1" ? [] : Object.values(ctx.state.ownDubs || {});
+  const { jobs } = ids.length ? await app.api("/api/dub/jobs") : { jobs: [] };
+  const mine = jobs.filter((j) => ids.includes(j.project_id || j.id));
+  for (const j of mine) await app.api(`/api/dub/jobs/${j.id}/workspace`, { method: "DELETE" });
+  return mine.length;
 }

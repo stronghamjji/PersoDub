@@ -1,5 +1,5 @@
-// The sweep's Dub Agent chat: the conversation itself, on the newest finished
-// e2e- dub, once with Claude and once with Codex (AGENTS.md: every agent
+// The sweep's Dub Agent chat: the conversation itself, on a finished dub
+// this run made (lib/home.mjs ownDub), once with Claude and once with Codex (AGENTS.md: every agent
 // feature runs on both). Each pass picks its assistant in the model menu, asks
 // a question that needs no tool, has line 2 rewritten through the chat and put
 // back, stops a long turn, asks for a model download, reads the log for
@@ -10,7 +10,7 @@
 // Download button is counted, never pressed; a sign-in is never started.
 // Notes never carry an account address or a home folder's name.
 import { onHome, shown, sleep, Skip } from "../lib/cdp.mjs";
-import { signedIn } from "../lib/home.mjs";
+import { signedIn, ownDub } from "../lib/home.mjs";
 
 export const area = "agent";
 
@@ -302,7 +302,7 @@ function pass(who) {
 }
 
 export const steps = [
-  { name: "open the newest finished e2e- dub and the conversation", looks: ["#projectsGrid", "#agentStrip"], stopsArea: true,
+  { name: "open this run's own dub and the conversation", looks: ["#projectsGrid", "#agentStrip"], stopsArea: true,
     async run(app, ctx) {
       const st = ctx.state.agent = {};
       st.pick = await app.js(`localStorage.getItem(${JSON.stringify(PICK_KEY)})`);
@@ -311,16 +311,10 @@ export const steps = [
       if (dialog) throw new Error(`#${dialog} is open; the area starts with no dialog in the way`);
       if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
-      const { jobs } = await app.api("/api/dub/jobs");
-      // Only a dub Home has a card for: a dub that finished after Home last drew its grid has none yet.
-      const cards = await app.inPage(() => [...document.querySelectorAll("#projectsGrid .proj-card[data-job]")].map((c) => c.dataset.job));
-      const done = jobs.filter((j) => String(j.title || j.project || "").startsWith("e2e-") && j.kind === "dub"
-        && j.status === "done" && j.dub_mode === "local" && cards.includes(j.id));
-      let job = null;
-      for (const j of done) {
-        if ((await script(app, j.id)).length === 3) { job = j; break; }
-      }
-      if (!job) throw new Error(`no finished local e2e- dub of 3 lines among ${done.length}`);
+      // This run's own dub: the assistant is asked to change its line 2.
+      const job = await app.api(`/api/dub/jobs/${await ownDub(app, ctx, "b")}`);
+      const n = (await script(app, job.id)).length;
+      if (n !== 3) throw new Error(`this run's own dub ${job.id} has ${n} line(s), not 3`);
       st.jobId = job.id;
       await app.click(`#projectsGrid .proj-card[data-job="${job.id}"]`, 20000);
       await app.waitFor("the finished dub and its table", 20000, (jid) => document.body.dataset.screen === "done"

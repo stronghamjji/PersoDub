@@ -1,5 +1,5 @@
-// The finished-dub screen's remaining controls, on the newest local e2e- dub
-// (picked as 30-dub.mjs picks it): the engine line, reverting an edited line,
+// The finished-dub screen's remaining controls, on a local dub
+// this run made (lib/home.mjs ownDub): the engine line, reverting an edited line,
 // Retranslate unfit lines with nothing ticked, a line's block on the timeline, the
 // timeline's fit, fold and height, a subtitle block's end, the video pane's
 // width, a 9:16 download, the social media preview, renaming by the title,
@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync, 
 import { dirname, join } from "node:path";
 import { sleep, shown, pressable, isOpen, isClosed, onHome, textOf } from "../lib/cdp.mjs";
 import { downloadsDir } from "../lib/downloads.mjs";
+import { ownDub } from "../lib/home.mjs";
 import { translatorLabel } from "../../../ui/src/dubApi.mjs";
 
 export const area = "dub2";
@@ -174,24 +175,14 @@ export const steps = [
       if (dialog) throw new Error(`#${dialog} is open; the area starts with no dialog in the way`);
       if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
-      // Projects as Home groups them, newest first, as 30-dub.mjs picks: one language, 3 lines.
-      const { jobs } = await app.api("/api/dub/jobs");
-      const groups = new Map();
-      for (const j of jobs) {
-        const k = j.project_id || j.id;
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(j);
-      }
-      const named = [...groups.values()].filter((m) => String(m[0].title || m[0].project || "").startsWith("e2e-"));
-      const done = named.filter((m) => m.length === 1 && m[0].kind === "dub" && m[0].status === "done" && m[0].dub_mode === "local");
-      let job = null, lines = [];
-      for (const [j] of done) {
-        lines = await script(app, j.id);
-        if (lines.length === 3) { job = j; break; }
-      }
-      if (!job) throw new Error(`no finished local e2e- dub of 3 lines in one language among ${named.length} e2e- projects`);
+      // This run's own dub, not the one 30-dub.mjs added a language to: its name, lines and looks are changed below.
+      const job = await app.api(`/api/dub/jobs/${await ownDub(app, ctx, "b")}`);
+      const lines = await script(app, job.id);
+      if (lines.length !== 3) throw new Error(`this run's own dub ${job.id} has ${lines.length} line(s), not 3`);
       // Another finished dub, opened at the end so the page reads the put-back subtitle style afresh.
-      const other = done.map(([j]) => j).find((j) => j.id !== job.id);
+      const cards = await app.inPage(() => [...document.querySelectorAll("#projectsGrid .proj-card[data-job]")].map((c) => c.dataset.job));
+      const other = (await app.api("/api/dub/jobs")).jobs.find((j) => j.id !== job.id && cards.includes(j.id) && j.kind === "dub" && j.status === "done"
+        && String(j.title || j.project || "").startsWith("e2e-"));
       Object.assign(s, { jobId: job.id, job, other: other ? other.id : "", lines,
                          style: await style(app, job.id), view: await view(app, job.id) });
       await app.click(`#projectsGrid .proj-card[data-job="${job.id}"]`, 20000);
@@ -199,7 +190,7 @@ export const steps = [
         && document.body.dataset.jobId === jid && document.querySelectorAll("#scriptBox .sc-row:not(.head)").length, job.id);
       if (n !== 3) throw new Error(`the table has ${n} rows, not 3`);
       return `card "${job.title || job.project}" (job ${job.id}, ${job.language_code}, local, ${job.translator}) opened: ${n} rows; `
-        + `newest of ${done.length} one-language local e2e- dubs`;
+        + "made by this run";
     } },
 
   { name: "D14 what made it", looks: ["#scriptBox", "#scriptJobNote"],

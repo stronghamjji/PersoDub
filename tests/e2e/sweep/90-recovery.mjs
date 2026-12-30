@@ -195,12 +195,12 @@ async function pressStart(app) {
   }, before);
   if (started.startsWith("refused: ")) return { refused: started.slice(9) };
   // The download dialog (seen on Windows when Start came while the engine was
-  // starting again): pictured, its words kept, closed with Cancel. Download is never pressed.
+  // starting again): pictured, its words kept, closed with the X. Download is never pressed.
   if (started === "#modelsNeededOverlay opened") {
     const said = await app.js(`[document.querySelector("#mnTitle").textContent, document.querySelector("#mnLine").textContent].join(" / ").replace(/\\s+/g, " ").trim()`);
     const shot = await app.shot("recovery-download-dialog");
-    await app.click("#mnCancel");
-    throw new Error(`FINDING: Start opened the download dialog ("${said}", ${shot}), closed with ${app.tr("Cancel")}; engine up: ${(await engine(app, kitOf(app))).up}`);
+    await app.click("#mnCloseX");
+    throw new Error(`FINDING: Start opened the download dialog ("${said}", ${shot}), closed with the X; engine up: ${(await engine(app, kitOf(app))).up}`);
   }
   if (!started.startsWith("job:")) throw new Error(`Start was ${started}`);
   const id = started.slice(4);

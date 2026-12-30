@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { connect, Skip } from "./lib/cdp.mjs";
 import { downloadsDir, savesThere } from "./lib/downloads.mjs";
+import { dropOwnDubs } from "./lib/home.mjs";
 
 const { values: opt } = parseArgs({ options: {
   video: { type: "string" }, srt: { type: "string" }, out: { type: "string" }, port: { type: "string", default: "9333" },
@@ -97,6 +98,8 @@ for (const m of modules) {
     }
   }
 }
+await dropOwnDubs(app, ctx).then((gone) => gone && console.log(`deleted ${gone} dub(s) this run made to work on`),
+  (e) => console.log(`could not delete this run's own dubs (${Object.values(ctx.state.ownDubs).join(", ")}): ${e.message}`));
 if (keptWas) await app.inPage((ks, vs) => { ks.forEach((k, i) => (vs[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, vs[i]))); return true; }, KEPT_KEYS, keptWas).catch(() => {});
 const blocked = process.env.E2E_BLOCK_PAID === "1" ? await app.inPage(() => window.__e2eBlocked || []).catch(() => []) : null;
 app.close();

@@ -11,7 +11,7 @@
 import { copyFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { shown, pressable, isOpen, isClosed, onHome, textOf, sleep, Skip } from "../lib/cdp.mjs";
-import { dubFromHome, eraseFromHome, openTool, refuseNotALink, TOOLS, openAdvanced, closeHomeAgent, signedIn } from "../lib/home.mjs";
+import { dubFromHome, eraseFromHome, openTool, refuseNotALink, TOOLS, openAdvanced, closeHomeAgent, signedIn, ownDub } from "../lib/home.mjs";
 
 export const area = "home2";
 
@@ -236,8 +236,8 @@ export const steps = [
         await app.click("#homeFeedback");
         if (form) {
           await app.waitFor("the feedback form", 5000, isOpen, "#feedbackOverlay");
-          await app.click("#feedbackClose");
-          await app.waitFor("Close to shut the feedback form", 5000, isClosed, "#feedbackOverlay");
+          await app.click("#feedbackCloseX");
+          await app.waitFor("the X to shut the feedback form", 5000, isClosed, "#feedbackOverlay");
         }
         await app.click("#homeNavSettings");
         await app.waitFor("the Settings dialog", 10000, isOpen, "#settingsOverlay");
@@ -297,13 +297,11 @@ export const steps = [
   { name: "H15 rename a card and back", looks: ["#projectsGrid", "#projectCardMenu"],
     async run(app, ctx) {
       await toHome(app);
+      // This run's own finished dub, never one found on Home.
+      const id = await ownDub(app, ctx, "a");
       const jobs = (await app.api("/api/dub/jobs")).jobs;
       const byId = new Map(jobs.map((j) => [j.id, j]));
-      const onGrid = await app.inPage(() => [...document.querySelectorAll("#projectsGrid .proj-card[data-job]")]
-        .map((c) => ({ id: c.dataset.job, name: (c.querySelector(".proj-name")?.textContent || "").trim() })));
-      // A finished job's card named e2e-, with a title of its own, so naming it back is exact.
-      const pick = onGrid.find((c) => /^e2e-/.test(c.name) && byId.get(c.id)?.status === "done" && (byId.get(c.id).title || "").trim() === c.name);
-      if (!pick) throw new Error("no finished card named e2e-* with a title of its own to rename");
+      const pick = { id, name: await app.inPage((jid) => document.querySelector(`#projectsGrid .proj-card[data-job="${jid}"] .proj-name`).textContent.trim(), id) };
       const members = jobs.filter((j) => (j.project_id || j.id) === (byId.get(pick.id).project_id || pick.id)).map((j) => j.id);
       const temp = `e2e-renamed-${ctx.stamp}`;
       async function rename(to) {
@@ -479,13 +477,13 @@ export const steps = [
         });
         if (d.started) throw new Error(`Start began job ${d.started} instead of asking for the download`);
         if (d.id !== "modelsNeededOverlay") throw new Error(`#${d.id} opened instead of the download dialog`);
-        await app.click("#mnCancel");
+        await app.click("#mnCloseX");
         await app.waitFor("the dialog to close", 5000, isClosed, "#modelsNeededOverlay");
         const wantTitle = app.tr("Download {size} GB?", { size: sum.toFixed(1) });
         if (d.title !== wantTitle) throw new Error(`the lines add up to ${sum.toFixed(1)} GB, the dialog says "${d.title}"`);
         const engine = (await app.api("/api/models")).models.find((m) => m.id === "engine");
         return `${paused ? `RoFormer paused: "${hints[0].text}" (+${(sep.bytes / 1e9).toFixed(1)} GB); ` : ""}`
-          + `${shownLines.length} line(s): ${shownLines.map((h) => `${h.id} "${h.text}"`).join(", ")}; sum ${sum.toFixed(1)} GB = "${d.title}" → ${app.tr("Cancel")}`
+          + `${shownLines.length} line(s): ${shownLines.map((h) => `${h.id} "${h.text}"`).join(", ")}; sum ${sum.toFixed(1)} GB = "${d.title}" → X`
           + `; Python + PyTorch ${engine.state} here, so the counted-once rule is not on show`;
       } finally {
         if (await app.inPage(onPrep)) await pickStage(app, "sepSelect", was);
@@ -493,7 +491,7 @@ export const steps = [
       }
     } },
 
-  { name: "N16 download dialog's Hide and Use Perso API", looks: ["#modelsNeededOverlay"],
+  { name: "N16 download dialog's buttons before a download", looks: ["#modelsNeededOverlay"],
     async run(app, ctx) {
       await ensurePrep(app, ctx);
       const models = (await app.api("/api/models")).models;
@@ -507,17 +505,17 @@ export const steps = [
         assertNoCredits(await app.inPage(choices));
         await app.click("#draftStartBtn");
         await app.waitFor("the download dialog", 30000, isOpen, "#modelsNeededOverlay");
-        const b = await app.inPage(() => ({ hide: !document.querySelector("#mnHide").hidden, perso: !document.querySelector("#mnSettings").hidden,
+        const b = await app.inPage(() => ({ cancel: !document.querySelector("#mnCancel").hidden, perso: !document.querySelector("#mnSettings").hidden,
                                             download: !document.querySelector("#mnDownload").hidden }));
         await app.shot("home2-download-dialog");
-        await app.click("#mnCancel");
+        await app.click("#mnCloseX");
         await app.waitFor("the dialog to close", 5000, isClosed, "#modelsNeededOverlay");
-        // Hide is there only while a download runs; Use Perso API only when the voice parts are missing.
-        if (b.hide) throw new Error("Hide shows before any download began");
+        // Cancel is there only while a download runs; Use Perso API only when the voice parts are missing.
+        if (b.cancel) throw new Error("Cancel shows before any download began");
         if (b.perso !== voiceMissing) throw new Error(`Use Perso API is ${b.perso ? "shown" : "hidden"} with the voice parts ${voiceMissing ? "missing" : "ready"}`);
         if (!b.download) throw new Error("Download is not shown");
-        return `RoFormer missing, voice parts ${voiceMissing ? "missing" : "ready"}: ${app.tr("Download")} shown, ${app.tr("Hide")} hidden (shows only once a download runs), `
-          + `${app.tr("Use the All-in-one dubbing model")} ${b.perso ? "shown" : "hidden"} → ${app.tr("Cancel")}. NOT PRESSED: Hide needs a download into the kit's models folder, `
+        return `RoFormer missing, voice parts ${voiceMissing ? "missing" : "ready"}: ${app.tr("Download")} shown, ${app.tr("Cancel")} hidden (shows only once a download runs), `
+          + `${app.tr("Use the All-in-one dubbing model")} ${b.perso ? "shown" : "hidden"} → X, no job. NOT PRESSED: the X while it downloads needs a download into the kit's models folder, `
           + "Use Perso API is not offered while the voice parts are here";
       } finally {
         if (await app.inPage(onPrep)) await pickStage(app, "sepSelect", was);

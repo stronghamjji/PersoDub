@@ -20,5 +20,7 @@ a model not installed), and is reported as skipped.
 The two steps that turn Settings > Privacy's switch (50-settings.mjs, 55-events.mjs) run only when the sweep is started with `PERSODUB_KIT_DIR=<the app's kit>` and that kit's `kit.env` has `PERSODUB_ANALYTICS_DEBUG=1`, `PERSODUB_REPORTS_DEBUG=1` and `PERSODUB_EVENTS_DEBUG=1`, so nothing a test turns on is sent (lib/kit.mjs); otherwise they are skipped.
 After a step that did not pass, the sweep closes what it may have left open over the next
 step (the ChatGPT sign-in, the Download dialog, the subtitle looks, the Help window, the update window: `app.putAway()`) and says so in its note.
+A step that changes a finished project (its name, its lines) works on a dub this run made, `ownDub(app, ctx, tag)` in lib/home.mjs,
+never on one found on Home; the sweep deletes those at its end. A finished project found there is opened to look at only.
 Leave the app on Home at the end of an area.
 Modules run in file-name order: 10-home.mjs, 20-prep.mjs, 30-dub.mjs, 40-tools.mjs, 50-settings.mjs.

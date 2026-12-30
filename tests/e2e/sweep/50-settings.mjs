@@ -495,12 +495,12 @@ export const steps = [
         await app.click("#feedbackConsent");
         if (await app.inPage(sendOff)) throw new Error("Send stays off with a subject, details and the consent");
         await app.click("#feedbackConsent");
-        // Close keeps what was typed for the next time: the form is left empty.
+        // The X keeps what was typed for the next time: the form is left empty.
         await app.inPage(() => { for (const s of ["#feedbackSubjectInput", "#feedbackDetails"]) {
           const el = document.querySelector(s); el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); } return true; });
-        await app.click("#feedbackClose");
-        await app.waitFor("Close to shut the feedback form", 5000, isClosed, "#feedbackOverlay");
-        fb = "the feedback form, Send off until subject, details and consent, Close shut it (nothing sent)";
+        await app.click("#feedbackCloseX");
+        await app.waitFor("the X to shut the feedback form", 5000, isClosed, "#feedbackOverlay");
+        fb = "the feedback form, Send off until subject, details and consent, the X shut it (nothing sent)";
       }
       // No Home item on the Home sidebar itself: Home is the way back from a project's screen.
       await openFirstProject(app);

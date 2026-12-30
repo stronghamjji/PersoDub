@@ -214,14 +214,14 @@ export const steps = [
         if (d.id !== "modelsNeededOverlay") throw new Error(`#${d.id} opened instead of the download dialog`);
         await app.shot("prep-download-dialog");
         const lines = d.line.split("\n").filter((s) => s.trim());
-        await app.click("#mnCancel");
+        await app.click("#mnCloseX");
         await app.waitFor("the download dialog to close", 5000, isClosed, "#modelsNeededOverlay");
         await needPrep(app);
         if (lines.length !== 2) throw new Error(`the dialog's second line has ${lines.length} line(s): "${d.line}"`);
-        return `${app.tr("Start dubbing")} with Mel-Band RoFormer → "${d.title}" / "${lines[0]}" + "${lines[1]}" → ${app.tr("Cancel")}; no job`;
+        return `${app.tr("Start dubbing")} with Mel-Band RoFormer → "${d.title}" / "${lines[0]}" + "${lines[1]}" → X; no job`;
       } finally {
         // Put back, past the dialog should a failure have left it open.
-        if (await app.inPage(isOpen, "#modelsNeededOverlay")) await app.click("#mnCancel");
+        if (await app.inPage(isOpen, "#modelsNeededOverlay")) await app.click("#mnCloseX");
         await pickStage(app, "sepSelect", was === "roformer" ? "local" : was);
       }
     } },
