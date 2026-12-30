@@ -4310,15 +4310,54 @@ body.agent-open .notice-toast { bottom: 80px; }
      its words the darker ink; a hint in an empty field the muted grey, not the browser's own #757575. */
   .job-notice, .job-notice a { color: var(--warning-ink); }
   ::placeholder { color: var(--muted-foreground); opacity: 1; }
-  /* One keyboard ring for everything that takes the keys (the audit's Tab test, 2026-12-30): a 2px outline in --primary
-     (4.5:1 on light, 7:1 on dark), shown for keys only, never for a press. It replaces the faint 3px shadows some wore
-     and the none others did; the earlier rules that said "outline: none" yield to it. A box that holds its own field
-     wears the ring itself, and its field none; rows in a list or menu draw it inside, where their list would cut it. */
-  :root { --focus-ring: 0 0 transparent; }
-  :focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 2px; }
-  :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot):has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
-  :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot) :is(input, textarea):focus-visible { outline: none !important; }
-  :is(.model-opt, [role="menuitem"], [role="menuitemradio"], [role="option"], .sc-row *):focus-visible { outline-offset: -2px; }
+  html.i18n-wait body { visibility: hidden; }   /* until the screen's language is in (static/index.html) */
+  /* One set of states, as the shapes are one set (the review, 2026-12-30). */
+  /* Keys: the app's blue ring on everything that takes them, for keys only, never for a press. 80% of --primary
+     so it reads at 3:1 or more on either theme; drawn inside a row of a list or menu, which would cut it off. A box
+     that holds its own field wears it, and its field none. The earlier rules' "outline: none" yield to it. */
+  :root { --focus-ring: 0 0 0 3px color-mix(in srgb, var(--primary) 80%, transparent); }
+  :focus-visible { outline: none !important; box-shadow: var(--focus-ring) !important; }
+  :is(.model-opt, [role="menuitem"], [role="menuitemradio"], [role="option"], .menu-item):focus-visible {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 80%, transparent) !important; }
+  :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot):has(:focus-visible) { box-shadow: var(--focus-ring); }
+  :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot) :is(input, textarea):focus-visible { box-shadow: none !important; }
+  /* The pointer over it: a button, chip, tab, menu row or list row takes the next step of background; a field or a
+     picker, a darker edge. Not while it is the one chosen, nor while it is off. */
+  :root { --hover-bg: color-mix(in srgb, var(--foreground) 8%, transparent); --hover-line: var(--muted-foreground); }
+  :is(.btn-secondary, .btn-outline, .btn-cancel, .left-tab, .vtab, .mode-seg button, .proj-filters button, .lang-chip, .home-chip,
+      .help-tab, .set-tab, .modal-close, .tour-close, .tour-item, .tl-tool, .tl-zbtn, .tl-eye, .tl-fold, .home-nav, .side-fold,
+      .proj-more, .menu-item, .sc-menu-item, .model-opt, .keys-link, .ratio-btn, .preview-btn, .video-fs, .video-play,
+      .assistant-modelbtn, .head-lang-btn, .head-lang-menu button, .home-agent-btn, .theme-switch button, .home-brand):not(:disabled):not([aria-disabled="true"]):not(.on):not([aria-selected="true"]):not([aria-pressed="true"]):not([aria-checked="true"]):hover {
+    background-color: var(--hover-bg) !important; opacity: 1; }
+  .home-chip:hover { border-color: var(--divider); color: var(--foreground); }
+  .upload-zone:hover { border-color: var(--primary); }   /* a drop box is a card: its edge, as Home's cards */
+  .set-tab:hover { color: inherit; }
+  .btn-primary:not(:disabled):hover { box-shadow: none; background: color-mix(in srgb, var(--primary) 88%, #000); }
+  :is(.btn-danger, #deleteConfirmBtn, #settingsDiscardYes, #cancelDubConfirmBtn, #mediaReplaceConfirmBtn):not(:disabled):hover {
+    background: color-mix(in srgb, var(--danger-fill) 88%, #000); }
+  :is(.model-pick-btn, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):not(:disabled):not(:focus):hover,
+  :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot):not(:focus-within):hover {
+    border-color: var(--hover-line) !important; }
+  /* What has a colour of its own (a line's play button, the big Play, a switch, the zoom slider) takes the same step
+     laid over its colour; a link, its underline. */
+  :is(.sc-listen, .video-bigplay, input.switch, .tl-zslider):not(:disabled):hover {
+    background-image: linear-gradient(var(--hover-bg), var(--hover-bg)); }
+  a:not(.btn):not(.keys-link):not([class*="card"]):hover { text-decoration: underline; }
+  /* Off: half seen, one pointer. The timeline's tools dim their picture only, so their tip stays readable. */
+  :is(button, input, select, textarea, a):disabled, [aria-disabled="true"] { opacity: .5 !important; cursor: not-allowed !important; }
+  :is(.tl-tool, .tl-zbtn):disabled { opacity: 1 !important; }
+  :is(.tl-tool, .tl-zbtn):disabled svg { opacity: .5; }
+  /* Chosen: one look for each kind. A tab in a list of them or a chip: the soft blue with the blue ink, as the top
+     bar's tools and the tour's steps already wore. A half of a two-way switch keeps its raised half (a kind apart). */
+  .help-tab[aria-selected="true"], .proj-filters button[aria-pressed="true"] {
+    border-color: transparent; background: var(--primary-soft); color: var(--primary-ink); }
+  .lang-chip.on { background: var(--primary-soft); color: var(--primary-ink); }
+  /* Words read at 4.5:1 too: the total time beside the elapsed, and the tour's orange tag on light. */
+  .video-time { background-image: linear-gradient(90deg, var(--foreground) 6.15em, var(--muted-foreground) 6.15em); }
+  :root:not([data-theme="dark"]) .tv-r2 .tv-tag { color: #b04f2a; }
+  /* Help's bubble on the dark theme's own ground: it stayed white there. */
+  :root[data-theme="dark"] .help-bubble { background: var(--secondary); color: var(--foreground); }
+  :root[data-theme="dark"] .help-bubble::before { border-right-color: var(--secondary); }
   /* Four more kinds, one shape each (the audit's table, 2026-12-30). A tab: 32px, the control's corner. An icon button:
      24px square, the same corner. A card (Home's cards, the tour's steps, What's new, a drop box): a 12px corner.
      An X that closes: 20px, 16px in from the top right corner, as every dialog's. */
