@@ -14,7 +14,7 @@
 // download line -- and a pick sets it and fires its change, as the dropdown did.
 import { t } from "./i18n.mjs";
 import { gb, neededPackIds } from "./modelsUi.mjs";
-import { placeList, listKeys } from "./pickList.mjs";
+import { placeList, listKeys, arrowsOpen } from "./pickList.mjs";
 
 /** The catalog model each choice is: the one whose size and state its line shows. */
 export const CHOICE_MODEL = {
@@ -115,6 +115,7 @@ export function initStagePickers({ $, rowOf }) {
     sel.after(box);
     const p = { sel, role, box, btn, label, list: null };
     btn.addEventListener("click", () => (p.list ? close() : open(p)));
+    arrowsOpen(btn, () => !!p.list);
     sel.addEventListener("change", paint);
     // New option names (the voice model's size, GET /api/engines) and the
     // greying a Perso dubbing puts on the stages reach the button by themselves.

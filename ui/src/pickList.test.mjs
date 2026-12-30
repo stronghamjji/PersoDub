@@ -6,7 +6,7 @@
 // Run with: node --test ui/src/pickList.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listKeys, placeList } from "./pickList.mjs";
+import { listKeys, placeList, arrowsOpen } from "./pickList.mjs";
 
 // The focus, as the arrows read it.
 function useDocument(t) {
@@ -100,4 +100,26 @@ test("a list fitted to its words is as wide as its button or its longest choice,
   assert.equal(list.style.maxWidth, "852px");   // 960 - 100 - 8
   assert.equal(list.style.maxHeight, undefined, "measured at its own width, it fits under the button");
   assert.equal(list.style.top, "345px");
+});
+
+test("Tab leaves an open list in one press, and the arrows open a closed one without picking", (t) => {
+  useDocument(t);
+  const list = fakeList(["Oriole", "Wren"]);
+  let closed = 0;
+  listKeys(list, () => { closed += 1; });
+  const e = list.key("Tab");
+  assert.equal(closed, 1, "closed, the focus back on its button, from where the key goes on");
+  assert.equal(e.stopped, false);
+  const keys = [];
+  let clicks = 0, open = false;
+  const btn = { addEventListener: (type, fn) => { if (type === "keydown") keys.push(fn); }, click() { clicks += 1; } };
+  arrowsOpen(btn, () => open);
+  const press = (key) => { let held = false; for (const fn of keys) fn({ key, preventDefault() { held = true; } }); return held; };
+  assert.ok(press("ArrowDown"));
+  assert.ok(press("ArrowUp"));
+  assert.equal(clicks, 2);
+  assert.equal(press("Enter"), false);
+  open = true;
+  press("ArrowDown");
+  assert.equal(clicks, 2, "an open list keeps the arrows to itself");
 });

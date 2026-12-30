@@ -37,12 +37,25 @@ export function placeList(list, btn, { fitWords = false } = {}) {
 /** Up and down move between the options that can be chosen; Escape closes
     the list (`close`) and not the dialog under it. The chosen option has the
     focus first. */
+/** Up and down on a closed pick open its list, the value left as it is, as a dropdown's did (Windows check, 2026-12-31). */
+export function arrowsOpen(btn, isOpen) {
+  btn.addEventListener("keydown", (e) => {
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !isOpen()) { e.preventDefault(); btn.click(); }
+  });
+}
+
 export function listKeys(list, close) {
   // A press on what cannot take the focus -- a greyed option, the gap
   // between two -- hands it to the list itself, so Escape still reaches it:
   // the page took it, and the list stayed open (Mac check, 2026-10-22, remark 6).
   list.tabIndex = -1;
   list.addEventListener("keydown", (e) => {
+    // Tab and Shift+Tab leave in one press: the focus goes back to the button and the key goes on from there, so the
+    // options are the arrows' alone. Tab went through them one by one (Windows check, 2026-12-31).
+    if (e.key === "Tab") {
+      close();
+      return;
+    }
     if (e.key === "Escape") {
       e.stopPropagation();
       close();

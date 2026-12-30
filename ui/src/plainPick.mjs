@@ -6,7 +6,7 @@
 //
 // The <select> stays the value. Hidden, it keeps every listener the page
 // hangs on it, and a pick sets it and fires its change, as the dropdown did.
-import { placeList, listKeys } from "./pickList.mjs";
+import { placeList, listKeys, arrowsOpen } from "./pickList.mjs";
 
 /** What the button and the list show, from the <select>: {name, options: [{value, name, on, disabled}]}. */
 export function pickView(sel) {
@@ -49,6 +49,7 @@ export function initPlainPicks(selects) {
     sel.after(box);
     const p = { sel, box, btn, list: null };
     btn.addEventListener("click", () => (p.list ? close() : open(p)));
+    arrowsOpen(btn, () => !!p.list);
     sel.addEventListener("change", paint);
     // A letter finds a choice, as it did in the dropdown. It moves the focus and picks nothing: with the list
     // closed it opens it there, so a key never changes a setting unseen.

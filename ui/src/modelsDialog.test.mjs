@@ -151,7 +151,7 @@ test("showModelsDialog paints the 409's title and line and opens the overlay", a
   assert.equal(h.$("mnError").textContent, "");
   assert.equal(h.$("mnProgress").hidden, true);
   assert.equal(h.$("mnDownload").hidden, false);
-  assert.equal(h.$("mnHide").hidden, true);
+  assert.equal(h.$("mnCancel").hidden, true);
   assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), true);
 });
 
@@ -230,7 +230,7 @@ test("Download and Start fetches only what is missing and swaps the buttons", as
   assert.deepEqual(h.state.calls.slice(0, 1), ["POST /api/models/qwen3-tts/download"]);
   assert.equal(h.$("mnDownload").hidden, true);
   assert.equal(h.$("mnSettings").hidden, true);
-  assert.equal(h.$("mnHide").hidden, false);
+  assert.equal(h.$("mnCancel").hidden, false);
   assert.equal(h.$("mnProgress").hidden, false);
 });
 
@@ -333,7 +333,7 @@ test("Cancel before any download started asks the engine for nothing", async (t)
 });
 
 // No Cancel beside the X until something downloads (owner, 2026-12-30): the X, Escape and a press outside
-// are Cancel before it and Hide while it runs, and Cancel then stands beside Hide to stop the downloads.
+// are Cancel before it and hide it while it runs, and Cancel then stands in sight to stop the downloads.
 test("the X is Cancel before a download and Hide while one runs, and Cancel is in sight only then", async (t) => {
   const h = harness({ rows: [downloading("whisper", "Whisper", 1.5e9, 20)] });
   t.after(h.state.restore);
@@ -353,13 +353,15 @@ test("the X is Cancel before a download and Hide while one runs, and Cancel is i
   assert.deepEqual(h.state.calls.filter((c) => c.includes("/cancel")), [], "hidden, the downloads go on");
 });
 
-test("Hide leaves the dub pending, and the topbar chip brings the dialog back", async (t) => {
-  const h = harness();
+test("hidden by the X while it downloads, the dub stays pending, and the topbar chip brings the dialog back", async (t) => {
+  const h = harness({ rows: [downloading("whisper", "Whisper", 1.5e9, 20)] });
   t.after(h.state.restore);
   h.api.showModelsDialog(DETAIL_TWO);
+  h.$("mnDownload").click();
+  await settle();
 
   const paintsBefore = h.state.painted.length;
-  h.$("mnHide").click();
+  for (const fn of h.$("modelsNeededOverlay").listeners.dismiss || []) fn();
   assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
   assert.equal(h.state.painted.length, paintsBefore + 1, "the page repaints, so its chip can show in the dialog's place");
 

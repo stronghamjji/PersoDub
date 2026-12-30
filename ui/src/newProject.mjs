@@ -30,7 +30,7 @@ import { stateWord } from "./stagePicker.mjs";
 import { gb, stageNeeds } from "./modelsUi.mjs";
 import { basicChoices, startPreset } from "./presetChoice.mjs";
 import { lucide } from "./icons.mjs";
-import { placeList, listKeys } from "./pickList.mjs";
+import { placeList, listKeys, arrowsOpen } from "./pickList.mjs";
 import { languageName, t } from "./i18n.mjs";
 import { fileKind } from "./mediaKind.mjs";
 import { quickLanguages, toggleTarget } from "./langChips.mjs";
@@ -385,6 +385,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       pickOpen = !pickOpen;
       paintPersoModel();
     });
+    arrowsOpen(btn, () => pickOpen);
     pickBtn = btn;
     box.appendChild(btn);
     if (pickOpen) {
@@ -513,6 +514,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       langQuery = "";
       paintTargetPick();
     });
+    arrowsOpen(btn, () => langOpen);
     langBtn = btn;
     box.appendChild(btn);
     if (langOpen) {
@@ -590,8 +592,8 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     // the field and the languages; Escape closes the list and not the dialog
     // under it.
     list.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
+      if (e.key === "Escape" || e.key === "Tab") {   // Tab: out in one press, on from the button (pickList.mjs listKeys)
+        if (e.key === "Escape") e.stopPropagation();
         closeLanguages();
         langBtn?.focus?.();
         return;

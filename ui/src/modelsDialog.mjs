@@ -484,7 +484,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     $("mnProgress").hidden = true;
     $("mnDownload").hidden = false;
     $("mnSettings").hidden = !d.perso;
-    $("mnHide").hidden = $("mnCancel").hidden = true;
+    $("mnCancel").hidden = true;
     $("modelsNeededOverlay").classList.add("open");
   }
   function paintModelsDialog() {
@@ -537,7 +537,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     $("mnError").textContent = "";
     $("mnDownload").hidden = true;
     $("mnSettings").hidden = true;
-    $("mnHide").hidden = $("mnCancel").hidden = false;
+    $("mnCancel").hidden = false;
     $("mnProgress").hidden = false;
     (async () => {
       // Packs first, one after another (the desktop app installs one at a
@@ -548,7 +548,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
         const r = modelRow(id);
         if (r && r.state === "ready") continue;
         if (!(await installPack(id))) {
-          if (pendingDub === dub) { dub.downloading = false; $("mnDownload").hidden = false; $("mnHide").hidden = $("mnCancel").hidden = true; }
+          if (pendingDub === dub) { dub.downloading = false; $("mnDownload").hidden = false; $("mnCancel").hidden = true; }
           return;
         }
         if (pendingDub !== dub) return;   // cancelled meanwhile
@@ -565,9 +565,6 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     $("modelsNeededOverlay").classList.remove("open");
     onUsePerso();
   });
-  // Hidden, the download shows as the top-bar chip instead -- the page draws
-  // that chip only while this dialog is closed, so it needs a repaint now.
-  $("mnHide").addEventListener("click", () => { $("modelsNeededOverlay").classList.remove("open"); repaint(); });
   $("mnCancel").addEventListener("click", () => {
     if (packBusy) cancelPack(packBusy.id);
     if (pendingDub && pendingDub.downloading) {
@@ -580,8 +577,13 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     pendingDub = null;
     $("modelsNeededOverlay").classList.remove("open");
   });
-  // The X, Escape and a press outside: Hide while it downloads, otherwise the dubbing is off.
-  $("modelsNeededOverlay").addEventListener("dismiss", () => $(!$("mnHide").hidden ? "mnHide" : "mnCancel").click());
+  // The X, Escape and a press outside: while it downloads they hide the dialog, as the other windows close, and
+  // the download goes on as the top-bar chip -- drawn only while this dialog is closed, so the page repaints now.
+  // A Hide button beside the X did the same (Windows check, 2026-12-31). Otherwise the dubbing is off.
+  $("modelsNeededOverlay").addEventListener("dismiss", () => {
+    if (pendingDub && pendingDub.downloading) { $("modelsNeededOverlay").classList.remove("open"); repaint(); }
+    else $("mnCancel").click();
+  });
 
   return {
     // used by the page
