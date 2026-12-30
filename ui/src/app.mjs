@@ -156,15 +156,24 @@ new MutationObserver(paintPanes).observe(document.body,
 paintPanes();
 // On a window squeezed too narrow the agent column folds first; the pane
 // button reopens it. Only on the way DOWN through the line, so reopening it
-// on a small window is respected.
+// on a small window is respected. Folded so, it comes back on the way up,
+// unless it was opened or folded by hand in between (2026-12-31).
 let paneWasNarrow = window.innerWidth < 1080;
+let paneFoldedByWidth = false;
 window.addEventListener("resize", () => {
   const narrow = window.innerWidth < 1080;
-  if (narrow && !paneWasNarrow && document.body.classList.contains("agent-open")) {
+  const open = document.body.classList.contains("agent-open");
+  if (narrow && !paneWasNarrow && open) {
     $("assistantFold").click();
+    paneFoldedByWidth = true;
+  } else if (!narrow && paneWasNarrow) {
+    if (paneFoldedByWidth && !open) $("assistantFold").click();
+    paneFoldedByWidth = false;
   }
   paneWasNarrow = narrow;
 });
+// A press on the fold by hand ends the width's claim on it.
+for (const id of ["assistantFold", "paneAgent"]) $(id).addEventListener("click", (e) => { if (e.isTrusted) paneFoldedByWidth = false; });
 
 // ---------------- Settings modal ----------------
 // The sheet itself is ui/src/settingsDialog.mjs -- it owns everything inside
