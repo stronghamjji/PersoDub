@@ -4342,6 +4342,10 @@ body.agent-open .notice-toast { bottom: 80px; }
      them, so a narrow card (the Dub Agent open, Windows at 150%) no longer cuts the name to nothing (2026-12-30). */
   #stepModels .model-pick-btn { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "step state arrow" "name name arrow";
     column-gap: 8px; align-items: center; height: auto; min-height: var(--field-h); padding: 6px 12px; text-align: left; }
+  /* A step name on two lines made its field taller than the one beside it: the pair is one height, and the models'
+     names stand on one line at its foot (the review, 2026-12-31). */
+  #stepModels .model-pick-btn { height: 100%; grid-template-rows: 1fr auto; }
+  #stepModels .model-pick-btn :is(.model-step, .model-state) { align-self: end; }
   /* The step's name goes onto a second line rather than to "…": "Background sep…" beside Ready with the Dub Agent open
      at 1280 (Windows, 2026-12-31). */
   #stepModels .model-step { grid-area: step; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 16px; }
