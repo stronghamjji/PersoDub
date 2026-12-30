@@ -73,8 +73,14 @@ test("a list longer than the room scrolls inside itself and stays on screen", (t
   const long = list(700);
   placeList(long, btn);
   assert.equal(long.style.top, "345px");
-  assert.equal(long.style.maxHeight, "447px");   // 800 - 345 - 8
+  assert.equal(long.style.maxHeight, "334px");   // eight lines and the edges, though 447 (800 - 345 - 8) were free
   assert.equal(long.style.overflowY, "auto");
+  // Low on the screen it opens up, no taller than that: Text to Speech's languages had covered its title.
+  const low = { getBoundingClientRect: () => ({ left: 10, width: 320, top: 700, bottom: 740 }) };
+  const up = list(700);
+  placeList(up, low);
+  assert.equal(up.style.bottom, "105px");   // 800 - 700 + 5
+  assert.equal(up.style.maxHeight, "334px");
   const short = list(300);
   placeList(short, btn);
   assert.equal(short.style.maxHeight, undefined, "no scrollbar when it fits");

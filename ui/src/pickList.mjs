@@ -10,6 +10,9 @@
     options panel's scrolling cannot clip it. `fitWords`: at least as wide as the button and as wide as its longest
     choice, so none wraps (the Text to Speech model's was cut to two lines, 2026-12-30). The width is set before the
     height is measured: a list narrowed after it wrapped taller than the room it was given. */
+// The tallest a list grows, up or down: eight lines of Settings' list and its edges, then it scrolls. Taller, Text to
+// Speech's languages opened up over the screen's title (2026-12-30).
+export const LIST_MAX = 8 * 40 + 14;
 export function placeList(list, btn, { fitWords = false } = {}) {
   const r = btn.getBoundingClientRect();
   list.style.left = `${r.left}px`;
@@ -21,11 +24,11 @@ export function placeList(list, btn, { fitWords = false } = {}) {
   const below = r.bottom + 5;
   const screen = globalThis.innerHeight ?? Infinity;   // none in the tests' stand-in page
   const room = { below: screen - below - 8, above: r.top - 5 - 8 };
-  const h = list.offsetHeight;
+  const full = list.offsetHeight, h = Math.min(full, LIST_MAX);
   const under = h <= room.below || (h > room.above && room.below >= room.above);
-  // A list longer than the room on either side scrolls inside itself, so no option is cut off.
-  const space = under ? room.below : room.above;
-  if (h > space) { list.style.maxHeight = `${space}px`; list.style.overflowY = "auto"; }
+  // A list longer than the room on either side, or than LIST_MAX, scrolls inside itself, so no option is cut off.
+  const space = Math.min(under ? room.below : room.above, LIST_MAX);
+  if (full > space) { list.style.maxHeight = `${space}px`; list.style.overflowY = "auto"; }
   if (under) list.style.top = `${below}px`;
   else list.style.bottom = `${screen - r.top + 5}px`;
   list.querySelector?.(".model-opt.on")?.scrollIntoView?.({ block: "nearest" });

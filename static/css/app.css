@@ -4278,6 +4278,9 @@ body.agent-open .notice-toast { bottom: 80px; }
   .keys-link, .opt-row .keys-link { height: var(--btn-md); padding: 0 12px; border-radius: var(--ctl-radius); font-size: var(--ctl-font-sm); font-weight: 600; }
   .voice-seg button, .voice-voice, .sc-voice-speeds button, .voice-side h4 small, .model-pro, .model-free { font-size: var(--ctl-font-sm); }
   .voice-row input { font-size: var(--ctl-font); }
+  /* A list's line is Settings' list's line wherever it opens: 40 high, its words 14 on a 20 line. */
+  .model-pick-list .model-opt { font-size: var(--ctl-font); }
+  .model-pick-list .model-name { line-height: 20px; }
   /* What is typed in a field reads as Settings' values do: not bold. */
   #feedbackOverlay :is(input:not([type="checkbox"]), textarea), #keyInput { font-weight: 400; }
   .home-card > span:last-child, .voice-put-lead, .home-quick > span { font-size: var(--ctl-font-sm); }
