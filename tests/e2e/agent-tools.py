@@ -786,8 +786,9 @@ def main():
     parser.add_argument("--out", required=True, help="folder for report.md, report.json and the files made")
     parser.add_argument("--python", help="the Python that runs app.mcp_server (default: <repo>/.venv's, else this one)")
     parser.add_argument("--kit", help="the app's kit folder: its models folder is checked for downloads")
-    parser.add_argument("--translator", default="", help="translator for the local dubs (default: the app's saved one)")
+    parser.add_argument("--translator", default="", help="translator for the local dubs (default: hunyuan, or the app's saved one with E2E_ALLOW_PAID=1)")
     args = parser.parse_args()
+    regress.refuse_paid(parser, args)
     venv = os.path.join(repo, ".venv", "bin", "python")
     regress.BASE, regress.FFPROBE = args.base.rstrip("/"), regress.find_ffprobe()
     if not regress.FFPROBE:

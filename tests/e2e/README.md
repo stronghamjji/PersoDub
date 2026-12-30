@@ -2,6 +2,10 @@
 
 These drive a running PersoDub; they are not part of any test suite.
 
+Nothing paid by default: the dubs they start translate with Hunyuan on this computer, and a request that would spend
+Perso credits or go to ChatGPT or Gemini is refused. `E2E_ALLOW_PAID=1` lifts that. The Dub Agent's chat steps are
+not covered: they ask the assistant that is signed in.
+
 ## regress.py
 
 `regress.py` drives a running PersoDub app through its core flows over the
@@ -25,8 +29,9 @@ python tests/e2e/regress.py --base http://127.0.0.1:52252 \
   fixture `paris-en-subs-10s.mp4` (English speech, Korean captions) does.
 - `--translator`: the dub's translator, any name in `app/engines_status.py`
   `TRANSLATORS` (`hunyuan`, `chatgpt`, ...), sent in the dub's own request as
-  the Translation dropdown sends it. Left out, the saved one translates.
-- `--perso`: also dub through Perso. Spends Perso credits; needs a Perso key in Settings.
+  the Translation dropdown sends it. Left out, `hunyuan`; the paid ones need `E2E_ALLOW_PAID=1`,
+  and with it, left out, the saved one translates.
+- `--perso`: also dub through Perso. Spends Perso credits; needs `E2E_ALLOW_PAID=1` and a Perso key in Settings.
 - `--srt`: step 11's subtitle file, cues in Korean (our fixture `paris-ko-3cues.srt`).
   Left out, the run writes three English cues of its own.
 - `--kit`: the app's kit folder, whose `kit.env` step 10 reads. Left out, that part
@@ -159,7 +164,7 @@ project `e2e-click-<time>-cap`, and a second copy of the video in the holding ar
 Dubbing, audio separation and speech-to-text are all set to this computer, so a run
 never spends Perso credits; step 3 fails at once if the dub it started uses Perso for any of them.
 
-It needs an app whose translator is ready: an installed build with ChatGPT signed in, a real Gemini key, or the local pack (a dev build cannot install packs, so Start stops at the download dialog); `--translator hunyuan` picks the local one in Advanced options, and without the flag the dub keeps the translator the app starts a new project on.
+It needs an app whose translator is ready: the local pack, or with `E2E_ALLOW_PAID=1` an installed build with ChatGPT signed in or a real Gemini key (a dev build cannot install packs, so Start stops at the download dialog); `--translator hunyuan` picks the local one in Advanced options, and without the flag the dub keeps the translator the app starts a new project on (Hunyuan in place of a paid one unless `E2E_ALLOW_PAID=1`).
 
 `<folder>` gets `NN-<step>.png` (step 5 also `05-look-looks.png` with the looks open,
 step 8 `08-captions-files.png`, step 9 `09-captions-dub-card.png`), `report.md` and
@@ -186,8 +191,8 @@ plan in one reply, the yes in the next, and a yes in the same reply must be refu
   The repository's own `app/` is put on its `PYTHONPATH`.
 - `--kit`: the app's kit folder; its `models` folder must not change while
   `download_model` is called.
-- `--translator`: the translator for its local dubs (e.g. `hunyuan`); default the
-  app's saved one, which may need a sign-in this computer does not have.
+- `--translator`: the translator for its local dubs (e.g. `hunyuan`); default
+  `hunyuan`; the paid ones need `E2E_ALLOW_PAID=1`, and with it the default is the app's saved one.
 
 It spends no Perso credits and downloads nothing: the dub, the erase and the
 subtitles are all on this computer, `change_speaker` and `proofread_dub` are only

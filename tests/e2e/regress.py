@@ -285,6 +285,21 @@ def step_answers(ctx):
             f"ui_language={settings['ui_language']}")
 
 
+ALLOW_PAID = os.environ.get("E2E_ALLOW_PAID") == "1"
+FREE_TRANSLATORS = ("hunyuan", "gemma", "qwen")   # on this computer
+
+
+def refuse_paid(parser, args):
+    """Unless E2E_ALLOW_PAID=1: the dubs' translator is a free one, Hunyuan
+    when none is named (a blank is the saved one, which may be ChatGPT or
+    Gemini), and a paid choice ends the run before its first step."""
+    if ALLOW_PAID:
+        return
+    args.translator = args.translator or "hunyuan"
+    if args.translator not in FREE_TRANSLATORS or getattr(args, "perso", False):
+        parser.error(f"--perso, or a --translator not in {'/'.join(FREE_TRANSLATORS)}, is paid: set E2E_ALLOW_PAID=1 to allow it")
+
+
 def start_dub(ctx, dub_mode, project, upload=None, **fields):
     """POST /api/dub/start with the form the New project dialog builds
     (ui/src/dubApi.mjs buildDubFormData) for the held clip: English to Korean,
@@ -292,8 +307,8 @@ def start_dub(ctx, dub_mode, project, upload=None, **fields):
     means the saved default, which may be Perso and would spend credits on a
     run that is meant to stay on this computer; a Perso dubbing ignores both
     (the cloud does every stage). The translator is --translator, sent the
-    way the dialog's Translation dropdown sends a choice; without it the
-    field stays blank and the saved one translates. Its evidence names which.
+    way the dialog's Translation dropdown sends a choice; without it
+    Hunyuan (refuse_paid), or with E2E_ALLOW_PAID=1 the saved one. Its evidence names which.
     `upload` is a file sent with it (the advanced options' subtitle file),
     `fields` more of the dialog's fields (num_speakers)."""
     form = {"download_id": held(ctx, ctx["args"].clip), "language": "Korean", "language_code": "ko",
@@ -711,12 +726,18 @@ def step_unused_routes(ctx):
     if spoke <= MIN_SAY_SECONDS:
         raise Fail(f"tts/say gave {spoke:.2f}s of wav, not more than {MIN_SAY_SECONDS}s")
     said.append(f"tts/say 200, wav {spoke:.2f}s")
-    status, out = api("POST", "/api/translate", json_body={"texts": ["This is the best view in all of Paris."],
-                                                           "target_lang": "Korean", "source_lang": "en"}, timeout=600)
-    words = (out.get("translations") or [""])[0] if status == 200 else ""
-    if not flat(words):
-        raise Fail(f"translate: HTTP {status} {detail(out)}")
-    said.append(f"translate 200, 1 line ({len(words)} characters)")
+    # This route takes no translator: it uses the default one.
+    _, setup = api("GET", "/api/setup")
+    default = setup["defaults"]["translator"]
+    if not ALLOW_PAID and default not in FREE_TRANSLATORS:
+        said.append(f"translate not asked: the default translator is {default}, and E2E_ALLOW_PAID is not 1")
+    else:
+        status, out = api("POST", "/api/translate", json_body={"texts": ["This is the best view in all of Paris."],
+                                                               "target_lang": "Korean", "source_lang": "en"}, timeout=600)
+        words = (out.get("translations") or [""])[0] if status == 200 else ""
+        if not flat(words):
+            raise Fail(f"translate: HTTP {status} {detail(out)}")
+        said.append(f"translate 200, 1 line ({len(words)} characters)")
     frame = os.path.join(ctx["files"], "subtitle-preview.jpg")
     status, got = fetch(f"/api/dub/result/{jid}/subtitle_preview?preset=sticker", frame)
     with open(frame, "rb") as f:
@@ -887,15 +908,16 @@ def main():
     parser.add_argument("--clip", required=True, help="about 10 seconds of English speech")
     parser.add_argument("--subs-clip", required=True, help="about 10 seconds with subtitles burned in")
     parser.add_argument("--out", required=True, help="folder for report.md, report.json and the files fetched")
-    parser.add_argument("--perso", action="store_true", help="also dub through Perso (spends credits)")
+    parser.add_argument("--perso", action="store_true", help="also dub through Perso (spends credits; needs E2E_ALLOW_PAID=1)")
     parser.add_argument("--translator", help="the dub's translator, any name in app/engines_status.py "
-                                             "TRANSLATORS (e.g. hunyuan); default: the saved one")
+                                             "TRANSLATORS (e.g. hunyuan); default: hunyuan, or the saved one with E2E_ALLOW_PAID=1")
     parser.add_argument("--srt", help="a subtitle file for step 11's dub, cues in Korean; "
                                       "default: three cues the run writes")
     parser.add_argument("--kit", help="the app's kit folder, whose kit.env step 10 reads")
     parser.add_argument("--logs", help="the app's logs folder, whose shell.log step 10 reads and whose "
                                        "job-<id>.log steps 15 and 16 read; default: the job record's log")
     args = parser.parse_args()
+    refuse_paid(parser, args)
     global BASE, FFPROBE
     BASE, FFPROBE = args.base.rstrip("/"), find_ffprobe()
     if not FFPROBE:

@@ -22,5 +22,6 @@ After a step that did not pass, the sweep closes what it may have left open over
 step (the ChatGPT sign-in, the Download dialog, the subtitle looks, the Help window, the update window: `app.putAway()`) and says so in its note.
 A step that changes a finished project (its name, its lines) works on a dub this run made, `ownDub(app, ctx, tag)` in lib/home.mjs,
 never on one found on Home; the sweep deletes those at its end. A finished project found there is opened to look at only.
+That delete goes through the app's API and cannot be undone. It takes only the dubs this run made, with the languages its steps added to them; `E2E_NO_DELETE=1` leaves them.
 Leave the app on Home at the end of an area.
 Modules run in file-name order: 10-home.mjs, 20-prep.mjs, 30-dub.mjs, 40-tools.mjs, 50-settings.mjs.

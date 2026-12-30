@@ -35,13 +35,17 @@ const HIT = function (x, y) {
   return hit ? hit.tagName.toLowerCase() + (hit.id ? `#${hit.id}` : "") + [...hit.classList].map((c) => `.${c}`).join("") : "nothing";
 }.toString();
 
-// The page-side half of E2E_BLOCK_PAID (connect below).
-const PAID_GUARD = `(() => {
+// Nothing paid leaves a run unless it is started with E2E_ALLOW_PAID=1: no Perso credits, no ChatGPT or Gemini.
+export const blockPaid = process.env.E2E_ALLOW_PAID !== "1";
+
+// The page-side half of it (connect below).
+export const PAID_GUARD = `(() => {
   if (window.__e2eBlocked) return true;
   window.__e2eBlocked = [];
   const paid = [["stt_engine", "perso"], ["dub_mode", "perso"], ["sep_engine", "perso"],
                 ["translate_engine", "chatgpt"], ["translate_engine", "gemini"],
-                ["translator", "chatgpt"], ["translator", "gemini"]];
+                ["translator", "chatgpt"], ["translator", "gemini"],
+                ["model", "perso"]];   // Text to Speech's paid voice
   const pairs = (body) => {
     if (body instanceof FormData) return [...body.entries()].map(([k, v]) => [k, typeof v === "string" ? v : ""]);
     if (typeof body === "string") { try { return Object.entries(JSON.parse(body)).map(([k, v]) => [k, String(v)]); } catch { return []; } }
@@ -142,10 +146,10 @@ export async function connect({ port = 9333, out = "." } = {}) {
   }));
   async function click(sel, ms = 10000) {
     if (process.env.E2E_NO_DELETE === "1" && sel === "#deleteConfirmBtn") { await click("#deleteCancelBtn").catch(() => {}); throw new Skip("deleting left out on this run: not allowed yet (the Windows run, 2026-11-25)"); }
-    // E2E_BLOCK_PAID: Start with ChatGPT or Gemini as the translator (the Default face's pick when
+    // blockPaid: Start with ChatGPT or Gemini as the translator (the Default face's pick when
     // ChatGPT is signed in, ui/src/presetChoice.mjs basicChoices) goes with the local Hunyuan instead,
     // picked in the Translation list as a person who spends nothing would.
-    if (process.env.E2E_BLOCK_PAID === "1" && ["#draftStartBtn", "#startBtn"].includes(sel)
+    if (blockPaid && ["#draftStartBtn", "#startBtn"].includes(sel)
         && await inPage(() => ["chatgpt", "gemini"].includes(document.querySelector("#translateSelect")?.value))) {
       await choose("#translateSelect", "hunyuan");
       await inPage(() => { window.__e2eToHunyuan = (window.__e2eToHunyuan || 0) + 1; return true; });
@@ -310,10 +314,10 @@ export async function connect({ port = 9333, out = "." } = {}) {
   }, looks);
 
   await send("Page.enable");
-  // E2E_BLOCK_PAID=1: the page's own requests that would spend Perso credits or go to
+  // blockPaid: the page's own requests that would spend Perso credits or go to
   // ChatGPT/Gemini are refused in the page before they leave it (listed in
   // window.__e2eBlocked), so a step that presses Start on such choices fails instead of spending.
-  if (process.env.E2E_BLOCK_PAID === "1") {
+  if (blockPaid) {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: PAID_GUARD });
     await js(PAID_GUARD);
   }

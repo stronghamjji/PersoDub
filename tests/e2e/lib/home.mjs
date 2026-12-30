@@ -4,7 +4,7 @@
 // and the video goes into that tab's Import block. Shared by the runs in
 // tests/e2e/ so each does not repeat the path.
 import { readFileSync } from "node:fs";
-import { shown, sleep, onHome } from "./cdp.mjs";
+import { shown, sleep, onHome, blockPaid } from "./cdp.mjs";
 
 // The menu button, the tab it opens, that tab's Import block and link field, and the tool's name (an English key).
 export const TOOLS = {
@@ -123,9 +123,9 @@ export async function ownDub(app, ctx, tag) {
     const project = `e2e-own-${tag}-${ctx.stamp}`;
     const form = new FormData();
     form.set("video", new Blob([readFileSync(ctx.video)], { type: "video/mp4" }), `${project}.mp4`);
-    // Separation and speech-to-text named: left blank they are the saved ones, which may be Perso's.
+    // Every stage named: left blank it is the saved one, which may be Perso's, ChatGPT's or Gemini's.
     for (const [k, v] of Object.entries({ project, language: "Korean", language_code: "ko", source_language_code: "en", n_takes: "1",
-      dub_mode: "local", sep_engine: "local", stt_engine: "local", ...(process.env.E2E_BLOCK_PAID === "1" ? { translate_engine: "hunyuan" } : {}) })) form.set(k, v);
+      dub_mode: "local", sep_engine: "local", stt_engine: "local", ...(blockPaid ? { translate_engine: "hunyuan" } : {}) })) form.set(k, v);
     own[tag] = (await app.api("/api/dub/start", { method: "POST", body: form, signal: AbortSignal.timeout(60000) })).job_id;
   }
   const id = own[tag];
