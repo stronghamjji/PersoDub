@@ -1174,6 +1174,10 @@
     height: 40px; padding: 0 12px; border: 1px solid var(--divider); border-radius: 8px; background: var(--background); font-size: 14px; }
   :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .opt-row > .mode-seg { height: 40px; padding: 4px; border: none; border-radius: 8px; background: var(--home-well); }
   :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button { border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
+  /* Words wider than a half take a second line inside it, not its edges: "All-in-one dubbing model" ran to the
+     button's right edge on Windows (2026-12-31). */
+  :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button { white-space: normal; line-height: 14px; padding-block: 2px; }
+  :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .opt-row > .mode-seg { height: auto; min-height: 40px; }
   :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button[aria-checked="true"] { background: var(--background); color: var(--foreground); }
   :root[data-theme="dark"] :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button[aria-checked="true"] { background: #43464e; }
   :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > .lang-chips { margin-top: 0; gap: 6px; }
@@ -1490,6 +1494,9 @@
   /* The agent's examples, on Home only (ui/src/homeSidebar.mjs). */
   /* One under another however wide the window (owner, 2026-11-27): side by side they read as one line. */
   .agent-chips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 12px 10px; }
+  /* Short of height the examples scroll, as the log above them does: in Spanish they were 11px taller than the
+     column at 1280x720 and pushed the input box down to 1px off its edge (2026-12-31). */
+  .agent-chips { min-height: 0; overflow-y: auto; }
   /* New chat's one line is no conversation yet: the examples stay under it (checklist F58). */
   .assistant-log:not(:empty):not(:has(> .new-chat:only-child)) + .agent-chips { display: none; }
   .agent-hello { display: grid; gap: 2px; padding: 0 2px 6px; }
@@ -2545,8 +2552,11 @@
   #tlUndo[data-tip]::after { left: 0; transform: none; }
   #tlZoomIn[data-tip]::after { left: auto; right: 0; transform: none; }
   .tl-sep { width: 1px; height: 16px; background: var(--border); margin: 0 16px 0 4px; }
-  .tl-legend { display: inline-flex; gap: 14px; padding-left: 6px; }
-  .tl-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  /* Short of room, a whole key goes to a second row of the head rather than its words one under the other
+     ("Tiempo / disponible", es-MX at 1100 with the menu open, 2026-12-31). */
+  .tl-legend { display: inline-flex; flex-wrap: wrap; column-gap: 14px; min-width: 0; max-height: 28px; overflow: hidden;
+    line-height: 14px; padding-left: 6px; }
+  .tl-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
   .tl-legend i { width: 14px; height: 8px; border-radius: 2px; display: inline-block; box-sizing: border-box; }
   .tl-sw-voice { background: var(--timeline-fit); }
   .tl-sw-slot { border: 1px dashed var(--muted-foreground); }
@@ -4348,7 +4358,10 @@ body.agent-open .notice-toast { bottom: 80px; }
   #stepModels .model-pick-btn :is(.model-step, .model-state) { align-self: end; }
   /* The step's name goes onto a second line rather than to "…": "Background sep…" beside Ready with the Dub Agent open
      at 1280 (Windows, 2026-12-31). */
-  #stepModels .model-step { grid-area: step; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 16px; }
+  #stepModels .model-step { grid-area: step; min-width: 0; white-space: normal; overflow-wrap: break-word; line-height: 16px; }
+  /* In New project's narrow column two fields side by side were 148px on Windows at 150%: "Backgroun / d", and
+     "Qwen3-TTS · 1...." (2026-12-31). There each field takes the column's width. */
+  #projectOptions #stepModels { grid-template-columns: minmax(0, 1fr); }
   #stepModels .model-pick-btn .model-name { grid-area: name; line-height: 20px; }
   #stepModels .model-pick-btn .model-state { grid-area: state; margin: 0; line-height: 16px; }
   #stepModels .model-pick-btn::after { grid-area: arrow; margin: -3px 2px 0 0; }
@@ -4375,13 +4388,13 @@ body.agent-open .notice-toast { bottom: 80px; }
   /* The pointer over it: a button, chip, tab, menu row or list row takes the next step of background; a field or a
      picker, a darker edge. Not while it is the one chosen, nor while it is off. */
   :root { --hover-bg: color-mix(in srgb, var(--foreground) 8%, transparent); --hover-line: var(--muted-foreground); }
-  :is(.btn-secondary, .btn-outline, .btn-cancel, .left-tab, .vtab, .mode-seg button, .proj-filters button, .lang-chip, .home-chip,
+  :is(.btn-secondary, .btn-outline, .btn-cancel, .left-tab, .vtab, .mode-seg button, .cap-seg button, .export-seg [data-fmt], .proj-filters button, .lang-chip, .home-chip,
       .help-tab, .set-tab, .modal-close, .tour-close, .tour-item, .tl-tool, .tl-zbtn, .tl-eye, .tl-fold, .home-nav, .side-fold,
       .proj-more, .menu-item, .sc-menu-item, .model-opt, .keys-link, .ratio-btn, .preview-btn, .video-fs, .video-play,
       .assistant-modelbtn, .head-lang-btn, .head-lang-menu button, .home-agent-btn, .theme-switch button, .home-brand):not(:disabled):not([aria-disabled="true"]):not(.on):not([aria-selected="true"]):not([aria-pressed="true"]):not([aria-checked="true"]):hover {
     background-color: var(--hover-bg) !important; opacity: 1; }
   .home-chip:hover { border-color: var(--divider); color: var(--foreground); }
-  .upload-zone:hover { border-color: var(--primary); }   /* a drop box is a card: its edge, as Home's cards */
+  :is(.upload-zone, .import-block):hover { border-color: var(--primary); }   /* a drop box is a card: its edge, as Home's cards */
   .set-tab:hover { color: inherit; }
   .btn-primary:not(:disabled):hover { box-shadow: none; background: color-mix(in srgb, var(--primary) 88%, #000); }
   :is(.btn-danger, #deleteConfirmBtn, #settingsDiscardYes, #cancelDubConfirmBtn, #mediaReplaceConfirmBtn):not(:disabled):hover {
@@ -4400,6 +4413,9 @@ body.agent-open .notice-toast { bottom: 80px; }
   #videoPane .video-bigplay:hover svg { background-image: linear-gradient(rgba(0, 0, 0, .08), rgba(0, 0, 0, .08)); }
   input[type="checkbox"]:not(.switch):not(:disabled):not(:focus-visible):hover { box-shadow: 0 0 0 3px var(--hover-bg); border-radius: 3px; }
   :is(.stage-toggle, .voice-adv):not(:disabled):hover { text-decoration: underline; }
+  /* Help's and the feedback form's links were underlined from the start, so the pointer changed nothing: as every
+     other text link, the line comes on the pointer (the audit, 2026-12-31). */
+  :where(.help-links, .feedback-consent) a { text-decoration: none; }
   a:not(.btn):not(.keys-link):not([class*="card"]):hover { text-decoration: underline; }
   /* Off: half seen, one pointer. The timeline's tools dim their picture only, so their tip stays readable. */
   :is(button, input, select, textarea, a):disabled, [aria-disabled="true"] { opacity: .5 !important; cursor: not-allowed !important; }
