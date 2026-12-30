@@ -386,8 +386,10 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
   function closeSettings() {
     $("settingsDiscardOverlay").classList.remove("open");
     $("settingsOverlay").classList.remove("open");
-    // Nor do the keys stay in the page behind the shut dialog (2026-12-31): open reads them again.
+    // Nor do the keys stay in the page behind the shut dialog (2026-12-31): open reads them again. What they are
+    // compared with goes too, so a reopening whose read fails sees empty fields as unchanged and posts no empty key.
     $("persoKeyInput").value = $("geminiKeyInput").value = "";
+    keysInitial = { gem: "", per: "" };
   }
   // The X, Escape and the backdrop: with something changed and not saved,
   // the way out asks once ("Discard changes?") before it throws it away.

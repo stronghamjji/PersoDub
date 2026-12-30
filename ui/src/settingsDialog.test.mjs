@@ -845,3 +845,17 @@ test("a shut dialog keeps no key in the page: typed or saved, the fields are emp
   assert.equal(h.$("persoKeyInput").value, "");
   assert.equal(h.$("geminiKeyInput").value, "");
 });
+
+test("a reopening whose read fails posts no empty key over the saved ones", async (t) => {
+  let fail = false;
+  const h = harness({ responses: { "/api/settings": () => (fail ? { ok: false, json: async () => ({}) } : ok(SAVED)),
+                                   "/api/perso/spaces": ok(SPACES) } });
+  t.after(h.state.restore);
+  await h.api.loadSavedSetup();
+  h.api.closeSettings();
+  fail = true;
+  await h.api.loadSavedSetup();
+  await h.api.saveSettings();
+  const keys = h.state.bodies.filter((b) => "perso_api_key" in b.body || "gemini_api_key" in b.body);
+  assert.ok(keys.every((b) => b.body.perso_api_key == null && b.body.gemini_api_key == null), JSON.stringify(keys));
+});
