@@ -4319,4 +4319,16 @@ body.agent-open .notice-toast { bottom: 80px; }
   :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot):has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
   :is(.link-field, .projects-search-box, .import-link, .home-banner-linkin, .assistant-foot) :is(input, textarea):focus-visible { outline: none !important; }
   :is(.model-opt, [role="menuitem"], [role="menuitemradio"], [role="option"], .sc-row *):focus-visible { outline-offset: -2px; }
+  /* Four more kinds, one shape each (the audit's table, 2026-12-30). A tab: 32px, the control's corner. An icon button:
+     24px square, the same corner. A card (Home's cards, the tour's steps, What's new, a drop box): a 12px corner.
+     An X that closes: 20px, 16px in from the top right corner, as every dialog's. */
+  :root { --tab-h: var(--btn-md); --icon-btn: 24px; --card-radius: 12px; }
+  .help-tab { height: var(--tab-h); padding-block: 0; }
+  .help-tab, .video-tabs .vtab, :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button { border-radius: var(--ctl-radius); }
+  .tl-tool, .tl-zbtn, .tl-name .tl-eye, .tl-fold { width: var(--icon-btn); height: var(--icon-btn); border-radius: var(--ctl-radius); justify-content: center; }
+  /* Dub Agent's box takes the size every other field's words have. */
+  .assistant-input { font-size: var(--ctl-font); }
+  .project-replace, .menu-item { border-radius: var(--ctl-radius); }
+  .home-card, #screen-home .proj-card, .tour-item, .home-side .home-promo, .import-block { border-radius: var(--card-radius); }
+  .tour-close { top: 16px; right: 16px; width: 20px; height: 20px; border-radius: 0; color: var(--foreground); }
   /* ---- end of one set of shapes ---- */
