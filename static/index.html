@@ -5,6 +5,9 @@
 <html>
 <meta charset="utf-8">
 <script>document.documentElement.dataset.theme = "dark"; try { if (localStorage.getItem("persodub.theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) { /* dark */ }</script>
+<!-- The words wait, unseen, for the screen's language (ui/src/i18n.mjs pageLanguage lets them show): a Korean
+     page drew English Home for about 100 ms first (2026-12-30). Never more than 2.5 s, even if no script runs. -->
+<script>document.documentElement.classList.add("i18n-wait"); setTimeout(function () { document.documentElement.classList.remove("i18n-wait"); }, 2500);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   PersoDub -- the real app screen (Phase 1).

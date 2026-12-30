@@ -216,5 +216,5 @@ export function pageLanguage() {
     // top-level await on a fetch that never answers would then end the run
     // instead of waiting out the cap. A browser's timer is a number; no-op.
     setTimeout(() => done(language), START_CAP_MS)?.ref?.();
-  })]);
+  })]).finally(() => globalThis.document?.documentElement?.classList?.remove("i18n-wait"));
 }
