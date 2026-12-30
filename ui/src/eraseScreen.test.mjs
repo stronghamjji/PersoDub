@@ -131,7 +131,7 @@ test("the first screen's card opens the tab asking for a video", () => {
   assert.equal(h.$("eraseDrop").hidden, false);
   assert.equal(h.$("eraseBody").hidden, true);
   assert.equal(h.$("eraseRow").hidden, true);
-  assert.equal(h.log.topbar.title, "Erase subtitles");
+  assert.equal(h.log.topbar.title, "New project", "as the other tools say: the kind beside it names the tool");
   assert.equal(h.log.topbar.done, false);
 });
 

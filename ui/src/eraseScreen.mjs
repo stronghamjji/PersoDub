@@ -352,7 +352,8 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     // bar alone while the screen is away.
     if (getScreen() === "erase") setTopbar({
       // Without ".mp4": the same project is "cats" on every other tab.
-      title: source ? ((source.title || "").replace(/\.[A-Za-z0-9]{2,4}$/, "") || t("Erase subtitles")) : t("Erase subtitles"),
+      // No video yet: "New project", as the other tools say; the kind beside it already says "Erase subtitles".
+      title: source ? ((source.title || "").replace(/\.[A-Za-z0-9]{2,4}$/, "") || t("New project")) : t("New project"),
       subtitle: done ? t("Erased") : view === "drop" ? "" : trimNote(source),
       back: true,
       estimate: view === "area" ? estimateLabel(estSeconds()) : "",
