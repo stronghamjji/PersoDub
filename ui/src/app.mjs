@@ -418,7 +418,7 @@ function paintModelStatusLines(rows) {
           || rows.find((m) => m.state === "downloading" && !m.queued)
           || rows.find((m) => m.state === "downloading");
   // The chip stands in for the download dialog, not beside it: it shows only
-  // once Hide closed the dialog (the dialog itself carries the percent). Same
+  // once the X hid the dialog (the dialog itself carries the percent). Same
   // rule for the erase screen, which draws its pack's percentage on its own
   // line -- the chip beside it was the same number twice (user, 2026-09-09).
   const dialogOpen = $("modelsNeededOverlay").classList.contains("open");
