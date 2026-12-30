@@ -1153,10 +1153,10 @@
   :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > label { font-size: 14px; font-weight: 600; color: var(--foreground); }
   :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > select, :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > input, :is(#homeOptionsSlot, #draftOptionsSlot) .model-pick-btn {
     height: 40px; padding: 0 12px; border: 1px solid var(--divider); border-radius: 8px; background: var(--background); font-size: 14px; }
-  :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > .mode-seg { height: 40px; padding: 4px; border: none; border-radius: 8px; background: var(--home-well); }
-  :is(#homeOptionsSlot, #draftOptionsSlot) .mode-seg button { border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
-  :is(#homeOptionsSlot, #draftOptionsSlot) .mode-seg button[aria-checked="true"] { background: var(--background); color: var(--foreground); }
-  :root[data-theme="dark"] :is(#homeOptionsSlot, #draftOptionsSlot) .mode-seg button[aria-checked="true"] { background: #43464e; }
+  :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .opt-row > .mode-seg { height: 40px; padding: 4px; border: none; border-radius: 8px; background: var(--home-well); }
+  :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button { border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
+  :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button[aria-checked="true"] { background: var(--background); color: var(--foreground); }
+  :root[data-theme="dark"] :is(#homeOptionsSlot, #draftOptionsSlot, #projectOptions) .mode-seg button[aria-checked="true"] { background: #43464e; }
   :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > .lang-chips { margin-top: 0; gap: 6px; }
   :is(#homeOptionsSlot, #draftOptionsSlot) .lang-chip { height: 30px; padding: 0 10px; border-color: var(--divider); border-radius: 15px;
     background: var(--background); font-size: 13px; font-weight: 600; color: var(--icon); }
@@ -4024,7 +4024,7 @@
   .step-needs > .settings-hint { margin: 0; font-size: 12px; color: var(--muted-foreground); }
   .model-step { display: none; flex: none; font-size: 12px; color: var(--muted-foreground); }
   #stepModels .model-step { display: inline; }
-  #stepModels .model-pick-btn .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #stepModels .model-pick-btn .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The all-in-one half's one field needs no name over it: the half says it. */
   #persoModelRow > label { display: none; }
   #draftSetup .draft-foot { bottom: -16px; margin-bottom: -16px; padding-bottom: 16px; }
@@ -4254,7 +4254,7 @@ body.agent-open .notice-toast { bottom: 80px; }
     height: var(--btn-sm); padding: 0 10px; border-radius: var(--ctl-radius); font-size: var(--ctl-font-sm); font-weight: 600; }
   /* A field, typed in or picked from. */
   :is(#homeOptionsSlot, #draftOptionsSlot) .opt-row > :is(select, input), :is(#homeOptionsSlot, #draftOptionsSlot) .model-pick-btn,
-  .opt-row > :is(select, input), :is(.set-panel, #feedbackOverlay, #keyOverlay, .voice-side) .model-pick-btn,
+  .opt-row > :is(select, input), .opt-row .model-pick-btn, :is(.set-panel, #feedbackOverlay, #keyOverlay, .voice-side) .model-pick-btn,
   .voice-cols:has(#voiceText:not([hidden])) .voice-side .model-pick-btn, .voice-pickbtn,
   .import-link, #dubbingZone .import-link, .home-page-side .link-field, .home-save .link-field, .home-banner-linkin.link-field,
   .voice-find, .projects-search-box {
@@ -4266,8 +4266,16 @@ body.agent-open .notice-toast { bottom: 80px; }
   .upd-left h3 { font-size: 16px; font-weight: 600; }
   .tour-title { font-size: 20px; line-height: 24px; font-weight: 600; }
   /* A round chip: one height, its words a name's size at the top of Home, the small print's in a list of them. */
-  .home-agent-btn, .head-lang-btn, .proj-filters button, .agent-chips .home-chip { height: var(--btn-md); border-radius: 999px; }
-  .proj-filters button, .agent-chips .home-chip { font-size: var(--ctl-font-sm); }
+  .home-agent-btn, .head-lang-btn, .proj-filters button, .agent-chips .home-chip, .lang-chip, :is(#homeOptionsSlot, #draftOptionsSlot) .lang-chip {
+    height: var(--btn-md); border-radius: 999px; }
+  .proj-filters button, .agent-chips .home-chip, .lang-chip, :is(#homeOptionsSlot, #draftOptionsSlot) .lang-chip { font-size: var(--ctl-font-sm); }
+  .lang-chip { font-weight: 600; }
+  /* A field's name, in the New project dialog as beside Settings' fields; what a field or a plain list shows is a value: not bold. */
+  .opt-row > label, .field > label, #feedbackOverlay .field > label { font-size: var(--ctl-font); line-height: 20px; font-weight: 600; color: var(--foreground); }
+  .model-pick-btn .model-name, .model-pick-list .model-opt:not(:has(.model-caption)) .model-name, .model-pick-list input { font-weight: 400; }
+  /* The tinted button that leads somewhere is a middle button, in a row of options too. */
+  .keys-link, .opt-row .keys-link { height: var(--btn-md); padding: 0 12px; border-radius: var(--ctl-radius); font-size: var(--ctl-font-sm); font-weight: 600; }
+  .voice-seg button, .voice-voice, .sc-voice-speeds button, .voice-side h4 small, .model-pro, .model-free { font-size: var(--ctl-font-sm); }
   /* What is typed in a field reads as Settings' values do: not bold. */
   #feedbackOverlay :is(input:not([type="checkbox"]), textarea), #keyInput { font-weight: 400; }
   .home-card > span:last-child, .voice-put-lead, .home-quick > span { font-size: var(--ctl-font-sm); }
