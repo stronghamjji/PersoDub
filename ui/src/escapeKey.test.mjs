@@ -29,7 +29,8 @@ test("every dialog in the page has a way out for Escape, and every way out exist
 function page({ open = [], hiddenIds = [], z = {}, stops = {} } = {}) {
   const els = new Map();
   const el = (id) => {
-    if (!els.has(id)) els.set(id, { id, hidden: hiddenIds.includes(id), disabled: false, clicks: 0, click() { this.clicks += 1; } });
+    // The feature tour is hidden until it is opened, as on the page.
+    if (!els.has(id)) els.set(id, { id, hidden: hiddenIds.includes(id) || id === "tour", disabled: false, clicks: 0, click() { this.clicks += 1; } });
     return els.get(id);
   };
   const listeners = { key: null, click: [], mousedown: [] };
@@ -267,6 +268,20 @@ test("Escape and a press outside are each one press named by how the dialog was 
   const { readFileSync } = await import("node:fs");
   assert.match(readFileSync(new URL("./agentStrip.mjs", import.meta.url), "utf8"),
     /e\.preventDefault\(\);\n    pressStep\("assistant_stop_esc"\);[^\n]*\n    stopTurn\(\);/);
+});
+
+test("no screen hears Escape before this file does, so an open list in a dialog closes alone", async () => {
+  // The key window caught it first (a listener of its own, in the capturing phase) and closed under its open
+  // workspace list (2026-12-30).
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dir = new URL(".", import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".mjs") && !n.endsWith(".test.mjs") && n !== "escapeKey.mjs")) {
+    const src = readFileSync(new URL(f, dir), "utf8");
+    // Each keydown listener to its own end: `});`, or `}, true);` for one that hears the key first.
+    for (const m of src.matchAll(/addEventListener\("keydown", \(?e\)? => \{([^]*?)\s*\}(, true)?\);/g)) {
+      if (m[2]) assert.doesNotMatch(m[1], /Escape/, `${f} hears Escape before the dialogs' own handler`);
+    }
+  }
 });
 
 test("Escape with the keyboard in a dropdown's list leaves the dialog it stands in open, and charts the list's close", () => {

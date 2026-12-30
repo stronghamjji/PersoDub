@@ -138,10 +138,9 @@ export function initKeyWindow({ $, keySaved, onSaved, persoKeyLink = () => null,
   });
   $("keySpace").addEventListener("change", paintKeySave);
   $("keyInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("keySave").disabled) { keyPress($("keySave")); $("keySave").click(); } });
+  // Escape, the X and a press outside all come here (ui/src/escapeKey.mjs), and Escape in its open workspace list
+  // closes the list alone: a listener of its own caught the key first and closed the window under it (2026-12-30).
   $("keyOverlay").addEventListener("dismiss", () => closeKey(false));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && $("keyOverlay").classList.contains("open")) { e.stopPropagation(); closeKey(false); }
-  }, true);
   $("keySave").addEventListener("click", async () => {
     if (!keyAsk) return;
     $("keySave").disabled = true;
