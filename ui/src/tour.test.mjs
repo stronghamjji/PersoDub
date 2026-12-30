@@ -8,18 +8,50 @@ function makeEl(id) {
   return { id, hidden: true, listeners: {},
     setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => attrs[k] ?? null,
     addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
-    focus() {}, click() { for (const fn of this.listeners.click || []) fn({}); } };
+    focus() { focused = this; }, click() { for (const fn of this.listeners.click || []) fn({}); } };
 }
+let focused = null;
 function harness({ stored = null, blocked = () => false } = {}) {
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
   const kept = new Map(stored ? [[TOUR_KEY, stored]] : []);
   const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
   const steps = [];
-  const tour = initTour({ $, storage, blocked, record: (name, props) => steps.push([name, props]) });
+  const keys = [];
+  const doc = { get activeElement() { return focused; }, addEventListener: (ev, fn) => { if (ev === "keydown") keys.push(fn); } };
+  const tour = initTour({ $, storage, blocked, record: (name, props) => steps.push([name, props]), doc });
+  h_keys = (key, shiftKey = false) => { const e = { key, shiftKey, prevented: false, preventDefault() { this.prevented = true; } }; keys.forEach((fn) => fn(e)); return e; };
   const on = () => [0, 1, 2, 3].filter((i) => $(`tourItem-${i}`).getAttribute("aria-selected") === "true");
-  return { $, tour, kept, on, steps };
+  return { $, tour, kept, on, steps, key: h_keys };
 }
+let h_keys;
+
+test("its X is its one way out: first in focus, Escape from anywhere, a press outside, Tab kept inside, focus given back", () => {
+  const h = harness({ stored: "1" });
+  const opener = makeEl("homeHelpTour");
+  opener.focus();
+  h.tour.open();
+  assert.equal(focused, h.$("tourClose"), "the X has the focus first");
+  focused = h.$("tourItem-4");
+  assert.equal(h.key("Tab").prevented, true);
+  assert.equal(focused, h.$("tourClose"), "Tab from the last goes round to the first");
+  assert.equal(h.key("Tab", true).prevented, true);
+  assert.equal(focused, h.$("tourItem-4"), "Shift+Tab from the first goes to the last");
+  focused = null;   // the keyboard on nothing in it: Escape still closes it
+  h.key("Escape");
+  assert.equal(h.$("tour").hidden, true);
+  assert.equal(focused, opener, "the focus goes back where it was");
+  h.tour.open();
+  const back = h.$("tour");
+  back.listeners.pointerdown[0]({ target: back });
+  back.listeners.click[0]({ target: back });
+  assert.equal(back.hidden, true, "a press outside the card closes it");
+  h.tour.open();
+  back.listeners.pointerdown[0]({ target: h.$("tourItem-1") });   // a drag that began inside it is no press outside
+  back.listeners.click[0]({ target: back });
+  assert.equal(back.hidden, false);
+  h.$("tourClose").click();   // and its clock stopped, so the run can end
+});
 
 test("nextIndex goes round the four", () => {
   assert.equal(nextIndex(0, 4), 1);
@@ -78,7 +110,7 @@ test("it moves on every 4 seconds, and a press picks one and starts the clock ag
   t.mock.timers.tick(1);
   assert.deepEqual(h.on(), [3]);
   // Closed, the clock stops.
-  h.$("tourStart").click();
+  h.$("tourClose").click();
   t.mock.timers.tick(8000);
   assert.deepEqual(h.on(), [3]);
 });

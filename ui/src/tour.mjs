@@ -6,6 +6,7 @@
 // Replaces Bangul's first-dubbing walk-through (git history: ui/src/guide.mjs).
 
 import { record as recordStep } from "./events.mjs";
+import { tabStays } from "./escapeKey.mjs";
 
 export const TOUR_KEY = "persodub.tour.seen";
 const COUNT = 5;
@@ -19,7 +20,7 @@ export const nextIndex = (i, n) => (i + 1) % n;
  * @param {Storage|null} deps.storage  where "seen" is kept
  * @param {() => boolean} deps.blocked  a dialog is up
  */
-export function initTour({ $, storage, blocked, record = recordStep }) {
+export function initTour({ $, storage, blocked, record = recordStep, doc = globalThis.document }) {
   let at = 0;
   let timer = null;
 
@@ -33,23 +34,40 @@ export function initTour({ $, storage, blocked, record = recordStep }) {
     timer = setInterval(() => pick(nextIndex(at, COUNT)), STEP_MS);
   }
 
+  let opener = null;
   function open(auto) {
     // Opened by itself the first time, or asked for from the menu.
     record("tour_shown", { auto: auto === true });
+    opener = doc?.activeElement || null;
     $("tour").hidden = false;
     pick(0);
-    $("tourStart").focus();
+    $("tourClose").focus();
   }
 
   function close() {
     clearInterval(timer);
     $("tour").hidden = true;
+    opener?.focus?.();
+    opener = null;
   }
 
+  // One window with one way out, as every dialog that only closes (2026-12-30): its X, Escape wherever the keyboard
+  // is, and a press outside it. Tab goes round its own buttons, not the page behind it.
   for (let k = 0; k < COUNT; k++) $(`tourItem-${k}`).addEventListener("click", () => pick(k));
   $("tourClose").addEventListener("click", close);
-  $("tourStart").addEventListener("click", close);
-  $("tour").addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  let downOutside = false;
+  $("tour").addEventListener("pointerdown", (e) => { downOutside = e.target === $("tour"); });
+  $("tour").addEventListener("click", (e) => { if (downOutside && e.target === $("tour")) close(); });
+  doc?.addEventListener("keydown", (e) => {
+    if ($("tour").hidden) return;
+    if (e.key === "Escape") { close(); return; }
+    if (e.key !== "Tab") return;
+    const stops = [$("tourClose"), ...Array.from({ length: COUNT }, (_, k) => $(`tourItem-${k}`))];
+    const to = tabStays(stops.length, stops.indexOf(doc.activeElement), e.shiftKey);
+    if (to === null) return;
+    e.preventDefault();
+    stops[to].focus();
+  });
 
   function maybeOpenOnce() {
     try { if (storage.getItem(TOUR_KEY) === "1") return; } catch { return; }

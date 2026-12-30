@@ -56,8 +56,8 @@ export const WAYS_OUT = {
 
 // What Escape closes that is not a dialog: its press is charted as
 // <id>_close_esc, as a dialog's is (owner, 2026-11-29: every press a record).
-// Each closes on any Escape; the Get started tour and a dropdown's list
-// (.model-pick-list) only on one from inside them.
+// Each closes on any Escape, as the feature tour does; a dropdown's list
+// (.model-pick-list) only on one from inside it.
 export const ESC_POPUPS = ["assistantMenu", "ratioMenu", "previewMenu", "videoStylePop", "projectCardMenu", "homeLangMenu"];
 
 // Button -> the menu it opens. Each of these buttons stops its own click.
@@ -131,7 +131,7 @@ export function initEscapeKey({ doc = document, win = window, zOf = (el) => Numb
   const openList = () => [...(doc.querySelectorAll(".model-pick-list") || [])].find(inside);
   function escPopups() {
     const names = ESC_POPUPS.filter((id) => shown(doc.getElementById(id)));
-    if (inside(doc.getElementById("tour"))) names.push("tour");
+    if (shown(doc.getElementById("tour"))) names.push("tour");
     const list = openList();
     const btn = list && list.parentElement?.querySelector?.(".model-pick-btn");
     if (list) names.push(list.id || (btn && btn.id.replace(/Btn$/, "List")) || "pick_list");

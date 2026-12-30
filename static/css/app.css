@@ -3602,7 +3602,6 @@
   .tour-words { display: flex; flex-direction: column; gap: 2px; }
   .tour-words b { font-size: 14px; font-weight: 600; }
   .tour-words span { font-size: 13px; line-height: 1.45; color: var(--muted-foreground); }
-  .tour-start { margin-top: auto; height: 44px; border-radius: 8px; font-size: 14px; font-weight: 600; }
   .tour-stage { display: grid; place-items: center; padding: 28px; background: linear-gradient(160deg, var(--primary-soft), var(--secondary) 70%); }
   .tour-scene { width: 100%; animation: tour-in .4s ease-out; }
   .tour-scene[hidden] { display: none; }
@@ -4248,7 +4247,7 @@ body.agent-open .notice-toast { bottom: 80px; }
     height: var(--btn-md); padding: 0 12px; border-radius: var(--ctl-radius); font-size: var(--ctl-font-sm); font-weight: 600; }
   /* The big one: the deed of a screen or a dialog, and the way back beside it. */
   .modal-foot .btn, #settingsOverlay .modal-foot .btn, .modal-alert .modal-foot .btn, .home-foot .btn.home-next, .home-save-row .btn.home-next,
-  .video-apply .btn, .tour-start, :is(.draft-foot, .erase-row) .btn, #eraseBody:not([hidden]) ~ .erase-row .btn, #voiceMake {
+  .video-apply .btn, :is(.draft-foot, .erase-row) .btn, #eraseBody:not([hidden]) ~ .erase-row .btn, #voiceMake {
     height: var(--btn-lg); padding: 0 16px; border-radius: var(--ctl-radius); font-size: var(--ctl-font); font-weight: 600; }
   /* The small one: in a row of tools, where a bigger one has no room. */
   .home-sbtn, .video-bring-row .btn, .ratio-btn, .cap-btn, .storage-open {
