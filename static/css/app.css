@@ -1102,7 +1102,7 @@
   body:not([data-screen="home"]) .home-side { width: 80px; margin: -27px 16px 0 -40px; padding-top: 12px; align-items: center;
     background: var(--background); border-right: 1px solid var(--border); overflow: hidden auto; }
   body.side-open:not([data-screen="home"]) .home-side { width: 242px; }
-  body.side-open:not([data-screen="home"]) .home-side > * { align-self: stretch; }
+  body.side-open:not([data-screen="home"]) :is(.home-side, .side-scroll) > * { align-self: stretch; }
   body.side-open:not([data-screen="home"]) .side-fold { margin-left: 8px; }
   body:not([data-screen="home"]) .home-side > * { flex: none; }
   body:not([data-screen="home"]) .home-side .home-nav.on { color: inherit; }
@@ -1137,6 +1137,18 @@
   body[data-screen="home"]:not(.side-open) .home-gh { order: -1; padding: 8px 0; }
   body[data-screen="home"]:not(.side-open) .home-brand { padding: 0; }
   body[data-screen="home"]:not(.side-open) .home-side .home-nav.on { background: var(--primary-soft); }
+  /* The rows' own box: open, it scrolls above Perso Dubbing (its 3 of padding for the focus ring); folded, the
+     rail does not scroll (its names show beside it) and the box is as tall as its rows. */
+  .side-scroll { display: flex; flex-direction: column; gap: inherit; align-items: inherit; }
+  .side-scroll > :not(.home-grow) { flex: none; }
+  body.side-open .home-side > .side-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: -3px -12px 0; padding: 3px 12px; }
+  body:not(.side-open) .side-scroll { flex: 1 0 auto; }
+  /* Under 1440 wide the open menu lies over the job rather than pushing it, so the job keeps the rail's room
+     and its panes the width they had folded (the audit 4-1, 2026-12-31): 162 is what opening adds to the 80. */
+  @media (max-width: 1439px) {
+    body.side-open:not([data-screen="home"]) .home-side { margin-right: -146px; z-index: 4; box-shadow: 4px 0 16px rgb(0 0 0 / 0.16); }
+    body.side-open:not([data-screen="home"]) .main { isolation: isolate; }
+  }
   body.side-open[data-screen="home"] .home-side { position: relative; }
   body.side-open[data-screen="home"] .side-fold { position: absolute; top: 8px; right: 12px; margin: 0; }
   .side-fold { flex: none; width: 40px; height: 40px; margin-bottom: 8px; display: grid; place-items: center; border: none; border-radius: 4px;
@@ -3822,7 +3834,13 @@
   /* Stacked (a narrow work area), the video shares the height as it did, with
      more of it now that the switch and the foot take 150 of the band. */
   .done-main.stacked { gap: 16px; }
-  .done-main.stacked > .video-pane { flex-basis: min(clamp(300px, 50vh, 560px), calc(100% - 128px)); }
+  /* Stacked, the pane under the video keeps 410: the script's table or the setup's options 240, and the pane's head and foot. */
+  .done-main.stacked > .video-pane { flex-basis: min(clamp(300px, 50vh, 560px), calc(100% - 410px)); }
+  /* A window too low for the project's panes (960x640, the smallest the app opens) scrolls the column under the top
+     bar instead of squeezing the script or the dubbing setup to a strip (the audit 4-1, 4-4, 2026-12-31). */
+  .main:has(#screen-done:not([hidden])) { overflow-y: auto; }
+  .mainrow:has(#screen-done:not([hidden])) { min-height: 440px; }
+  .mainrow:has(#screen-done:not([hidden]) .done-main.stacked) { min-height: 660px; }
   .done-main.stacked .video-tabs { margin-bottom: 8px; }
   .done-main.stacked .video-apply { padding-top: 8px; }
   .done-main.stacked .video-body { flex: 1; min-height: 0; }
@@ -3830,6 +3848,7 @@
   @media (max-width: 1199px) {
     body:not([data-screen="home"]) .app { padding: 0 16px; }
     body:not([data-screen="home"]) .topbar { margin: 0 -16px 16px; }
+    body:not([data-screen="home"]) .home-side { margin-left: -16px; }
     .done-main { --pane-gap: 16px; }
     .video-pane { flex: var(--video-flex, 0 0 calc(40% - 16px)); }
   }
@@ -4379,7 +4398,6 @@ body.agent-open .notice-toast { bottom: 80px; }
   :is(#homeOptionsSlot, #draftOptionsSlot) .stage-toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg); }
   /* A window too low for the menu's whole column (under about 880px; 1280x800 on Windows): the pinned Perso Dubbing
      button stays, and What's new, which it covered, steps out of the way (2026-12-31). */
-  @media (max-height: 879px) { .home-side .home-promo { display: none; } }
   /* A number field is a field like the others: no up and down arrows (Windows drew them in Number of speakers). */
   input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
   input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

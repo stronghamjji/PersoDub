@@ -176,6 +176,8 @@
       <!-- The app's own mark and name, first: this is PersoDub's window, and a press opens its GitHub page (owner, 2026-12-29). -->
       <button class="home-brand" id="homeBrand" type="button" aria-label="PersoDub on GitHub" data-i18n-aria-label="PersoDub on GitHub"><img src="/logo.png" alt=""><span translate="no">PersoDub</span></button>
     </div>
+    <!-- The rows between the mark and Perso Dubbing: on a low window they scroll here, above the button rather than under it. -->
+    <div class="side-scroll">
     <button class="home-nav" id="homeNavHome" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n>Home</span></button>
     <button class="home-nav" id="homeNavDub" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20"/><path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603"/><path d="M17 15a3.5 3.5 0 0 0-.025-4.975"/></svg><span data-i18n>Dubbing</span></button>
     <button class="home-nav" id="homeNavVoice" type="button"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="12" rx="4"/><path d="M3 10v1a9 9 0 0 0 18 0v-1M12 20v2"/></svg><span data-i18n>Text to Speech</span></button>
@@ -191,6 +193,7 @@
     <button class="home-nav" id="homeNavSettings" type="button"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg><span data-i18n>Settings</span></button>
     <div class="home-grow"></div>
     <button class="home-promo" id="homeWhatsNew" type="button"><b id="homeWhatsNewTitle">What&#8217;s new</b></button>
+    </div>
     <!-- Perso's own site, last and always in view: Perso's mark (the wordmark file's left end, static/css/app.css), its name and an arrow out (owner, 2026-12-29). -->
     <button class="home-nav home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img class="icon" src="/perso-dubbing.svg" alt=""><span translate="no">Perso Dubbing</span><svg class="icon home-out" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
   </aside>
