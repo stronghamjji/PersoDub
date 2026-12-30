@@ -4290,4 +4290,17 @@ body.agent-open .notice-toast { bottom: 80px; }
   #draftSetup { overflow: hidden; }
   .draft-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
   #draftSetup .draft-foot { position: static; margin: 0; padding-bottom: 0; }
+  /* The four step fields under the model switch: the step and Ready on the first line, the model's whole name under
+     them, so a narrow card (the Dub Agent open, Windows at 150%) no longer cuts the name to nothing (2026-12-30). */
+  #stepModels .model-pick-btn { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "step state arrow" "name name arrow";
+    column-gap: 8px; align-items: center; height: auto; min-height: var(--field-h); padding: 6px 12px; text-align: left; }
+  #stepModels .model-step { grid-area: step; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
+  #stepModels .model-pick-btn .model-name { grid-area: name; line-height: 20px; }
+  #stepModels .model-pick-btn .model-state { grid-area: state; margin: 0; line-height: 16px; }
+  #stepModels .model-pick-btn::after { grid-area: arrow; margin: -3px 2px 0 0; }
+  /* The Start bar's buttons keep their words on one line; where they leave the words beside them too little room,
+     those take a line of their own above them instead of one word to a line (Windows at 150%, 2026-12-30). */
+  #draftSetup .draft-foot { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+  #draftFootLabel { flex: 1 1 14em; min-width: 14em; }
+  .draft-foot :is(.btn, .cost-pill) { flex: none; white-space: nowrap; }
   /* ---- end of one set of shapes ---- */
