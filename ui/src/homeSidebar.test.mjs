@@ -274,3 +274,31 @@ test("the header's language button shows the language on now and its menu picks 
   assert.deepEqual(h.log.calls.filter((c) => c.startsWith("lang:")), ["lang:en"]);
   assert.equal(h.$("homeLangMenu").hidden, true);
 });
+
+test("lying over the job, the open menu folds on a press beside it, a row chosen or Escape; pushing it, it stays", (t) => {
+  let floats = "1";
+  const keys = [];
+  const real = { gcs: globalThis.getComputedStyle, doc: globalThis.document };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (k) => (k === "--side-floats" ? floats : "") });
+  globalThis.document = { addEventListener: (ev, fn) => { if (ev === "keydown") keys.push(fn); } };
+  t.after(() => { globalThis.getComputedStyle = real.gcs; globalThis.document = real.doc; });
+  const h = harness({ screen: "dub" });
+  const open = () => { h.$("sideFold").click(); assert.ok(h.body.classList.contains("side-open")); h.$("sideFold").focused = false; };
+
+  open(); h.$("sideScrim").click();
+  assert.equal(h.body.classList.contains("side-open"), false);
+  assert.equal(h.$("sideFold").attrs.get("aria-expanded"), "false");
+  assert.ok(h.$("sideFold").focused, "the keys go back to the fold button");
+
+  open(); h.$("homeNavDub").click();
+  assert.equal(h.body.classList.contains("side-open"), false);
+  assert.deepEqual(h.log.calls, ["dub"], "the row still does its own job");
+
+  open(); for (const fn of keys) fn({ key: "Escape" });
+  assert.equal(h.body.classList.contains("side-open"), false);
+  assert.ok(h.$("sideFold").focused);
+
+  floats = "";   // a window wide enough that it pushes the job
+  open(); h.$("homeNavDub").click(); for (const fn of keys) fn({ key: "Escape" });
+  assert.ok(h.body.classList.contains("side-open"));
+});

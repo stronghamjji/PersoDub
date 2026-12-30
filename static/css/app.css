@@ -1143,11 +1143,18 @@
   .side-scroll > :not(.home-grow) { flex: none; }
   body.side-open .home-side > .side-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: -3px -12px 0; padding: 3px 12px; }
   body:not(.side-open) .side-scroll { flex: 1 0 auto; }
-  /* Under 1440 wide the open menu lies over the job rather than pushing it, so the job keeps the rail's room
-     and its panes the width they had folded (the audit 4-1, 2026-12-31): 162 is what opening adds to the 80. */
-  @media (max-width: 1439px) {
-    body.side-open:not([data-screen="home"]) .home-side { margin-right: -146px; z-index: 4; box-shadow: 4px 0 16px rgb(0 0 0 / 0.16); }
-    body.side-open:not([data-screen="home"]) .main { isolation: isolate; }
+  /* Open beside a job, the menu pushes it only where the job then keeps room for its two panes side by side:
+     under 1440 wide with the Dub Agent open, under 1100 with it shut, it lies over the job as a drawer, over a
+     dialog's backdrop with a list's shadow, and ui/src/homeSidebar.mjs folds it on a press beside it, a row
+     chosen or Escape (the audit 4-1, the review 2026-12-31). 162 is what opening adds to the rail's 80. */
+  @media (max-width: 1439px) { body.side-open.agent-open:not([data-screen="home"]) { --side-floats: 1; } }
+  @media (max-width: 1099px) { body.side-open:not([data-screen="home"]) { --side-floats: 1; } }
+  .side-scrim { display: none; position: fixed; inset: 0; z-index: 3; background: rgba(0, 0, 0, .2); backdrop-filter: blur(8px); }
+  :root[data-theme="dark"] .side-scrim { background: rgba(0, 0, 0, .5); }
+  @container style(--side-floats: 1) {
+    body:not([data-screen="home"]) .home-side { margin-right: -146px; z-index: 4; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+    .main { isolation: isolate; }
+    .side-scrim { display: block; }
   }
   body.side-open[data-screen="home"] .home-side { position: relative; }
   body.side-open[data-screen="home"] .side-fold { position: absolute; top: 8px; right: 12px; margin: 0; }

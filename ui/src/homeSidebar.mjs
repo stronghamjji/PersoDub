@@ -62,6 +62,24 @@ export function initHomeSidebar({ $, body, repoUrl, persoUrl, openUrl, showHomeP
                                   theme = "light", onSettings, onHelp, loadWhatsNew,
                                   onFeedback = null, language = currentLanguage, onLanguage }) {
   const on = (id, fn) => $(id).addEventListener("click", fn);
+  // Beside a job the menu is an icon rail; this opens and folds it (owner, 2026-11-26).
+  const setOpen = (open) => {
+    body.classList.toggle("side-open", open);
+    $("sideFold").setAttribute("aria-expanded", String(open));
+  };
+  on("sideFold", () => setOpen(!body.classList.contains("side-open")));
+  // Lying over the job (the stylesheet's --side-floats), it is a drawer: a press beside it, a row chosen in it or
+  // Escape folds it, and the keys go back to its fold button. Ahead of the rows' own handlers, which may change the
+  // screen, and with it whether the menu floats (the review, 2026-12-31).
+  const floats = () => body.classList.contains("side-open")
+    && globalThis.getComputedStyle?.($("sideFold")).getPropertyValue("--side-floats").trim() === "1";
+  const fold = () => { setOpen(false); $("sideFold").focus(); };
+  on("sideScrim", fold);
+  for (const id of ["homeBrand", "homeNavHome", "homeNavDub", "homeNavVoice", "homeNavErase", "homeNavCaptions", "homeNavSave",
+    "homeNavAgent", "homeTour", "homeHelp", "homeFeedback", "homeNavSettings", "homeWhatsNew", "homePerso"]) {
+    on(id, () => { if (floats()) setOpen(false); });
+  }
+  globalThis.document?.addEventListener("keydown", (e) => { if (e.key === "Escape" && floats()) fold(); });
   const pages = { homeNavHome: "home", homeNavDub: "dub", homeNavErase: "erase", homeNavCaptions: "cap", homeNavSave: "save", homeNavVoice: "voice" };
   for (const id in pages) on(id, () => showHomePage(pages[id]));
   const markTheme = (name) => {
@@ -98,12 +116,6 @@ export function initHomeSidebar({ $, body, repoUrl, persoUrl, openUrl, showHomeP
   });
   globalThis.document?.addEventListener("click", () => openMenu(false));
   globalThis.document?.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) openMenu(false); });
-  // Beside a job the menu is an icon rail; this opens and folds it (owner, 2026-11-26).
-  on("sideFold", () => {
-    const open = !body.classList.contains("side-open");
-    body.classList.toggle("side-open", open);
-    $("sideFold").setAttribute("aria-expanded", String(open));
-  });
 
   on("homeBrand", () => openUrl(repoUrl));
   // Send feedback is an inquiry form, so a person without a GitHub
