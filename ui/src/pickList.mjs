@@ -7,11 +7,17 @@
     screen has no room below -- held there by its bottom edge, so a search
     that shortens the Target language's list leaves it against the button.
     The list is fixed to the screen (app.css .model-pick-list), so the
-    options panel's scrolling cannot clip it. */
-export function placeList(list, btn) {
+    options panel's scrolling cannot clip it. `fitWords`: at least as wide as the button and as wide as its longest
+    choice, so none wraps (the Text to Speech model's was cut to two lines, 2026-12-30). The width is set before the
+    height is measured: a list narrowed after it wrapped taller than the room it was given. */
+export function placeList(list, btn, { fitWords = false } = {}) {
   const r = btn.getBoundingClientRect();
   list.style.left = `${r.left}px`;
-  list.style.width = `${Math.min(Math.max(r.width, 300), 420)}px`;
+  if (fitWords) {
+    list.style.width = "max-content";
+    list.style.minWidth = `${r.width}px`;
+    list.style.maxWidth = `${(globalThis.innerWidth ?? Infinity) - r.left - 8}px`;
+  } else list.style.width = `${Math.min(Math.max(r.width, 300), 420)}px`;
   const below = r.bottom + 5;
   const screen = globalThis.innerHeight ?? Infinity;   // none in the tests' stand-in page
   const room = { below: screen - below - 8, above: r.top - 5 - 8 };

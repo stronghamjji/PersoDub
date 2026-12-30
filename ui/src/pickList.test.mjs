@@ -79,3 +79,19 @@ test("a list longer than the room scrolls inside itself and stays on screen", (t
   placeList(short, btn);
   assert.equal(short.style.maxHeight, undefined, "no scrollbar when it fits");
 });
+
+test("a list fitted to its words is as wide as its button or its longest choice, and its height is taken after that", (t) => {
+  const real = [globalThis.innerHeight, globalThis.innerWidth];
+  globalThis.innerHeight = 800;
+  globalThis.innerWidth = 960;
+  t.after(() => { [globalThis.innerHeight, globalThis.innerWidth] = real; });
+  const btn = { getBoundingClientRect: () => ({ left: 100, width: 90, top: 300, bottom: 340 }) };
+  // The height the list has at the width it was given when it is measured: two lines a choice when narrowed.
+  const list = { style: {}, get offsetHeight() { return this.style.width === "max-content" ? 300 : 600; } };
+  placeList(list, btn, { fitWords: true });
+  assert.equal(list.style.width, "max-content");
+  assert.equal(list.style.minWidth, "90px");
+  assert.equal(list.style.maxWidth, "852px");   // 960 - 100 - 8
+  assert.equal(list.style.maxHeight, undefined, "measured at its own width, it fits under the button");
+  assert.equal(list.style.top, "345px");
+});

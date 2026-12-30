@@ -114,8 +114,7 @@ export function initPlainPicks(selects) {
     }
     p.list = list;
     p.box.appendChild(list);
-    placeList(list, p.btn);
-    list.style.width = `${p.btn.getBoundingClientRect().width}px`;   // as wide as the field, which is never the window's width here
+    placeList(list, p.btn, { fitWords: true });
     listKeys(list, () => { close(); p.btn.focus(); });
     paint();
   }
