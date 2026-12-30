@@ -1123,5 +1123,7 @@
   "A paid voice shows its credits on the button before you press.": "A paid voice shows its credits on the button before you press.",
   "Sign-in": "Sign-in",
   "Connections": "Connections",
-  "Connect with a terminal": "Connect with a terminal"
+  "Connect with a terminal": "Connect with a terminal",
+  "CAM++ (speaker diarization)": "CAM++ (speaker diarization)",
+  "Hello, nice to meet you!": "Hello, nice to meet you!"
 }

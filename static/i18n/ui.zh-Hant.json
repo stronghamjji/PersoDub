@@ -1123,5 +1123,7 @@
   "Upload right away": "立即上傳",
   "Sign-in": "登入",
   "Connections": "連線",
-  "Connect with a terminal": "用終端機連線"
+  "Connect with a terminal": "用終端機連線",
+  "CAM++ (speaker diarization)": "CAM++（說話者分離）",
+  "Hello, nice to meet you!": "你好，很高興認識你！"
 }

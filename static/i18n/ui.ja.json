@@ -1123,5 +1123,7 @@
   "Upload right away": "すぐにアップロード",
   "Sign-in": "サインイン",
   "Connections": "接続",
-  "Connect with a terminal": "ターミナルで接続"
+  "Connect with a terminal": "ターミナルで接続",
+  "CAM++ (speaker diarization)": "CAM++（話者分離）",
+  "Hello, nice to meet you!": "こんにちは、はじめまして！"
 }

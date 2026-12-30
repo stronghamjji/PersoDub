@@ -1123,5 +1123,7 @@
   "Upload right away": "Importer tout de suite",
   "Sign-in": "Connexion",
   "Connections": "Connexions",
-  "Connect with a terminal": "Connecter avec un terminal"
+  "Connect with a terminal": "Connecter avec un terminal",
+  "CAM++ (speaker diarization)": "CAM++ (séparation des locuteurs)",
+  "Hello, nice to meet you!": "Bonjour, enchanté !"
 }

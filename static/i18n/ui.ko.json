@@ -448,7 +448,7 @@
   "{app} answered {status}.": "{app}이 {status} 코드로 답했어요.",
   "PersoDub installs this itself.": "이 항목은 PersoDub이 직접 설치해요.",
   "{app} is not answering. Still trying.": "{app}이 응답하지 않아요. 계속 연결해 보는 중이에요.",
-  "PersoDub on GitHub": "PersoDub on GitHub",
+  "PersoDub on GitHub": "GitHub의 PersoDub",
   "This is the latest version": "최신 버전이에요",
   "Pick a model first": "먼저 모델을 골라 주세요",
   "Play": "재생",
@@ -1123,5 +1123,7 @@
   "A paid voice shows its credits on the button before you press.": "유료 목소리는 누르기 전에 단추에 크레딧이 보여요.",
   "Sign-in": "로그인",
   "Connections": "연결",
-  "Connect with a terminal": "터미널로 연결하기"
+  "Connect with a terminal": "터미널로 연결하기",
+  "CAM++ (speaker diarization)": "CAM++ (화자 구분)",
+  "Hello, nice to meet you!": "안녕하세요, 반가워요!"
 }

@@ -1123,5 +1123,7 @@
   "A paid voice shows its credits on the button before you press.": "Uma voz paga mostra os créditos no botão antes de você pressionar.",
   "Sign-in": "Login",
   "Connections": "Conexões",
-  "Connect with a terminal": "Conectar pelo terminal"
+  "Connect with a terminal": "Conectar pelo terminal",
+  "CAM++ (speaker diarization)": "CAM++ (separação de falantes)",
+  "Hello, nice to meet you!": "Olá, prazer em conhecer!"
 }
