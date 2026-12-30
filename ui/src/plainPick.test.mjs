@@ -99,3 +99,21 @@ test("the focus leaving the field and its list closes the list and picks nothing
   h.btn.dispatchEvent({ type: "focusout", relatedTarget: null });
   assert.equal(h.list(), null, "the window itself losing the focus");
 });
+
+// The dubbing options and the voice screen set a value without a change event: the button says it all the same.
+test("a value the code sets without a change event reaches the button", async () => {
+  globalThis.HTMLSelectElement = class { get value() { return this._v; } set value(v) { this._v = v; } };
+  try {
+    const body = el("div");
+    globalThis.document = { createElement: el, querySelector: () => null, addEventListener() {}, activeElement: body };
+    const sel = el("select"); sel._v = "fast"; sel.options = [{ value: "fast", textContent: "Fast" }, { value: "high", textContent: "High quality" }];
+    body.appendChild(sel);
+    const { initPlainPicks } = await import("./plainPick.mjs");
+    initPlainPicks([sel]);
+    const btn = body.children[1].children[0];
+    assert.equal(btn.children[0].textContent, "Fast");
+    sel.value = "high";
+    assert.equal(sel.value, "high");
+    assert.equal(btn.children[0].textContent, "High quality");
+  } finally { delete globalThis.HTMLSelectElement; }
+});

@@ -1337,8 +1337,10 @@
   .voice-cols:has(#voiceText:not([hidden])) :is(#voiceLangBox, #voiceModelBox, #voiceVoiceBox) h4 { display: none; }
   /* One width whatever the model: the box is as wide as its longest name, and High quality's shorter list made it
      14px narrower in Portuguese, moving every button after it (110px is the widest of the five languages). */
-  .voice-cols:has(#voiceText:not([hidden])) #voiceLang { width: 112px; }
-  .voice-cols:has(#voiceText:not([hidden])) #voiceModel { order: 6; align-self: center; width: auto; margin: 8px 0 8px 12px; }
+  .voice-cols:has(#voiceText:not([hidden])) #voiceLangBox .model-pick { width: 112px; }
+  .voice-cols:has(#voiceText:not([hidden])) #voiceModelBox .model-pick { order: 6; align-self: center; width: auto; margin: 8px 0 8px 12px; }
+  /* The language and the model in that row: the voice's button beside them, in its size and line. */
+  .voice-cols:has(#voiceText:not([hidden])) .voice-side .model-pick-btn { height: 32px; padding: 0 10px; border-radius: var(--radius-sm); background: none; font-size: 13px; }
   .voice-cols:has(#voiceText:not([hidden])) .voice-foot { order: 8; flex: 1 1 auto; justify-content: flex-end; border-top: none; }
   .voice-cols:has(#voiceText:not([hidden])) .voice-error { order: 9; }
   .voice-cols:has(#voiceText:not([hidden])) .voice-saved { order: 10; }
@@ -1407,12 +1409,9 @@
   .voice-put-sound p { margin: 4px 0 0; font-size: 12px; color: var(--muted-foreground); }
   @media (max-width: 720px) { .voice-put-chosen { grid-template-columns: 1fr; } }
   .voice-keep { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
-  /* As tall as the buttons beside it, and only as wide as its words. */
-  .voice-keep select { width: auto; height: 26px; padding: 0 28px 0 10px; font-size: 12px; }
   .voice-state { color: var(--muted-foreground); font-size: 12px; margin-right: auto; }
   .voice-side { display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
   .voice-side h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; }
-  .voice-side select { width: 100%; height: 32px; }
   .voice-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .voice-seg button, .voice-voice { border: 1px solid var(--divider); border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; padding: 6px 8px; cursor: pointer; }
   .voice-seg button small { display: block; color: var(--muted-foreground); font-size: 11px; }
@@ -4173,9 +4172,12 @@
   #settingsOverlay:has(#settingsPanel-models:not([hidden]), #settingsPanel-storage:not([hidden]), #settingsPanel-shortcuts:not([hidden])) #settingsSaveBtn:disabled { visibility: hidden; }
   .set-ctl > :is(input, select) { align-self: flex-start; }
   .set-panel input[type="password"], .set-panel input[type="text"], .set-panel .model-pick { width: var(--set-field); max-width: 100%; }
-  .set-panel .model-pick-btn { height: 40px; padding: 0 12px; border: 1px solid var(--divider);
+  :is(.set-panel, #feedbackOverlay, #keyOverlay, .voice-side) .model-pick-btn { height: 40px; padding: 0 12px; border: 1px solid var(--divider);
     border-radius: 4px; background: var(--background); color: var(--foreground); }
-  .set-panel .model-pick-btn .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.set-panel, #feedbackOverlay, #keyOverlay, .voice-side, .voice-keep) .model-pick-btn .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* As tall as the buttons beside it, and only as wide as its words. */
+  .voice-keep .model-pick-btn { width: auto; height: 26px; padding: 0 10px; border: 1px solid var(--divider); border-radius: 4px; background: var(--background); }
+  .voice-keep .model-pick-btn::after { margin-left: 10px; }
   .set-panel .model-pick-btn.needs-choice { color: var(--destructive); }
   .set-panel :is(input:not(.switch), .model-pick-btn):focus { box-shadow: none; }
   /* A switch that is off, seen on the light screen too: its track was the white window's own near-white. */

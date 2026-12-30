@@ -73,6 +73,10 @@ export function initPlainPicks(selects) {
     // New options, the greying and the red of a choice still to make reach the button by themselves.
     if (globalThis.MutationObserver) new MutationObserver(paint).observe(sel, { attributes: true, attributeFilter: ["disabled", "class"],
                                                                             childList: true, subtree: true, characterData: true });
+    // And a value the code sets without a change event: the dubbing options and the voice screen set theirs so.
+    const own = globalThis.HTMLSelectElement && Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+    if (own) Object.defineProperty(sel, "value", { configurable: true, get: () => own.get.call(sel),
+                                                   set: (v) => { own.set.call(sel, v); paint(); } });
     return p;
   });
 

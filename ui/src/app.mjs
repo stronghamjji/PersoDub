@@ -182,7 +182,9 @@ async function relanguage(code) {
   paintMarkupWords();
   $("homeLangCode").textContent = currentLanguage().toUpperCase();
 }
-const settingsPicks = initPlainPicks([$("persoSpaceSelect"), $("uiLanguageSelect")]);
+// Every other dropdown of the app is the same button and list, as Settings' two are.
+const settingsPicks = initPlainPicks(["persoSpaceSelect", "uiLanguageSelect", "qualitySelect", "sourceLangSelect", "voiceLang", "voiceModel",
+                                      "voiceSound", "feedbackType", "keySpace"].map($));
 const settings = initSettingsUi({
   $,
   paintPicks: settingsPicks.paint,

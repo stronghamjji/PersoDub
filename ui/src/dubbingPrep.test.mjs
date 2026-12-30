@@ -113,8 +113,9 @@ test("Before dubbing shows the four step fields under the switch, and the Advanc
   assert.equal($("advancedToggle").getAttribute("aria-expanded"), "true");
   assert.equal($("advancedBody").hidden, false, "the rows are in sight");
   assert.equal($("stepModels").hidden, false, "and the step fields stay");
-  // The rows that stay dropdowns are on show.
-  for (const id of ["qualitySelect", "numSpeakers", "sourceLangSelect"]) assert.equal($(id).hidden, false, id);
+  // The rows are on show: the count a field, the two picks the app's own button in their select's place (ui/src/plainPick.mjs).
+  assert.equal($("numSpeakers").hidden, false);
+  for (const id of ["qualitySelect", "sourceLangSelect"]) assert.equal($(id).hidden, true, id);
 });
 
 // The top row is Choose a model, 모델 선택 (owner, 2026-10-22, remark 2 나),
