@@ -1476,8 +1476,8 @@
   .agent-hello { display: grid; gap: 2px; padding: 0 2px 6px; }
   .agent-hello b { font-size: 15px; }
   .agent-hello span { font-size: var(--font-label); color: var(--muted-foreground); }
-  /* One line in every language (2026-12-30): a long one ends in an ellipsis, and pressed it is whole in the box. */
-  .agent-chips .home-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A long example takes a second line rather than ending in "…" (960 wide, en/pt/es, 2026-12-30). */
+  .agent-chips .home-chip { max-width: 100%; }
   .left-tab .bangul-ico { width: 18px; height: 18px; }
   .home-chip { height: 30px; padding: 0 10px; border: 1px solid var(--divider); border-radius: 15px; background: var(--background);
     font: inherit; font-size: 12px; font-weight: 600; color: var(--foreground); cursor: pointer; }
@@ -4268,7 +4268,9 @@ body.agent-open .notice-toast { bottom: 80px; }
   .tour-title { font-size: 20px; line-height: 24px; font-weight: 600; }
   /* A round chip: one height, its words a name's size at the top of Home, the small print's in a list of them. */
   .home-agent-btn, .head-lang-btn, .proj-filters button, .agent-chips .home-chip, .lang-chip, :is(#homeOptionsSlot, #draftOptionsSlot) .lang-chip {
-    height: var(--btn-md); border-radius: 999px; }
+    height: var(--btn-md); border-radius: calc(var(--btn-md) / 2); }
+  /* The same chip on two lines: as high as its words, its corners the one-line chip's (so not a stadium). */
+  .agent-chips .home-chip { height: auto; min-height: var(--btn-md); padding: 7px 12px; line-height: 16px; text-align: left; white-space: normal; }
   .proj-filters button, .agent-chips .home-chip, .lang-chip, :is(#homeOptionsSlot, #draftOptionsSlot) .lang-chip { font-size: var(--ctl-font-sm); }
   .lang-chip { font-weight: 600; }
   /* A field's name, in the New project dialog as beside Settings' fields; what a field or a plain list shows is a value: not bold. */
