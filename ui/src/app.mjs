@@ -68,7 +68,7 @@ import { initRatioUi } from "./ratio.mjs";
 import { wireUpdates } from "./updateWindow.mjs";
 import { createDubTracker, refusedProps, startedFromForm, startedFromJob } from "./dubTrack.mjs";
 import { fmtClock, fmtClockTenths, fmtLength, escapeHtml, errorText, serverText, statusParts, rawLogLines, restartFailure, restartRanOutOfMemory } from "./format.mjs";
-import { currentLanguage, languageName, pageLanguage, savedSettings, t, useLanguage } from "./i18n.mjs";
+import { currentLanguage, LANGUAGE_SHORT, languageName, pageLanguage, savedSettings, t, useLanguage } from "./i18n.mjs";
 import { paintMarkupWords } from "./markupWords.mjs";
 import { isAudio, dubFormatProblem, videoFormatProblem } from "./mediaKind.mjs";
 import { applyTheme, initialTheme, THEME_KEY } from "./theme.mjs";
@@ -180,7 +180,7 @@ if (window.persodubShell?.name) document.title = window.persodubShell.name;
 async function relanguage(code) {
   await useLanguage(code);
   paintMarkupWords();
-  $("homeLangCode").textContent = currentLanguage().toUpperCase();
+  $("homeLangCode").textContent = LANGUAGE_SHORT[currentLanguage()] || currentLanguage().toUpperCase();
 }
 // Every other dropdown of the app is the same button and list, as Settings' two are.
 const settingsPicks = initPlainPicks(["persoSpaceSelect", "uiLanguageSelect", "qualitySelect", "sourceLangSelect", "voiceLang", "voiceModel",

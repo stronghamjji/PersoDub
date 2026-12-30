@@ -82,8 +82,12 @@ export function initHomeSidebar({ $, body, repoUrl, persoUrl, openUrl, showHomeP
   const menu = $("homeLangMenu");
   $("homeLangCode").textContent = LANGUAGE_SHORT[language()] || language().toUpperCase();
   menu.innerHTML = Object.entries(LANGUAGE_NAMES)
-    .map(([code, name]) => `<button type="button" role="menuitem" id="homeLang-${code}" data-lang="${code}">${name}</button>`).join("");
-  const openMenu = (open) => { menu.hidden = !open; $("homeLangBtn").setAttribute("aria-expanded", String(open)); };
+    .map(([code, name]) => `<button type="button" role="menuitemradio" id="homeLang-${code}" data-lang="${code}">${name}</button>`).join("");
+  // The screen's language is marked in it, as the ratio menu marks its ratio.
+  const openMenu = (open) => {
+    menu.hidden = !open; $("homeLangBtn").setAttribute("aria-expanded", String(open));
+    for (const b of menu.children || []) { const on = b.dataset.lang === language(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); }
+  };
   openMenu(false);
   on("homeLangBtn", (e) => { e.stopPropagation(); openMenu(menu.hidden); });
   menu.addEventListener("click", (e) => {

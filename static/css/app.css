@@ -2411,7 +2411,7 @@
     color: var(--foreground); font: inherit; font-size: 11.5px; white-space: nowrap; }
   .ratio-menu button span { color: var(--muted-foreground); }
   .ratio-menu button:hover { background: var(--secondary); }
-  .ratio-menu button.on { background: color-mix(in srgb, var(--primary) 30%, transparent); }
+  .ratio-menu button.on, .head-lang-menu button.on { background: color-mix(in srgb, var(--primary) 30%, transparent); }
   /* The canvas: black, the picked shape, behind the picture. The video is
      lifted onto the same layer so it paints over it, in page order. */
   .ratio-canvas { position: absolute; background: #000; }
@@ -4197,9 +4197,9 @@
 
   /* ---- Menus in Perso's dress (its card menu, read 2026-11-26): a white
      sheet with a 6 corner, a line and a soft shadow; lines 40 high, 14/600. ---- */
-  :is(.proj-menu, .sc-menu, .ratio-menu, .model-pick-list) { padding: 6px 0; border: 1px solid var(--border); border-radius: 6px;
+  :is(.proj-menu, .sc-menu, .ratio-menu, .head-lang-menu, .model-pick-list) { padding: 6px 0; border: 1px solid var(--border); border-radius: 6px;
     background: var(--background); box-shadow: 0 8px 14px -4px rgba(0, 0, 0, .07); }
-  :is(.proj-menu button, .sc-menu-item, .ratio-menu button) { display: flex; align-items: center; gap: 6px; height: 40px; padding: 10px 12px;
+  :is(.proj-menu button, .sc-menu-item, .ratio-menu button, .head-lang-menu button) { display: flex; align-items: center; gap: 6px; height: 40px; padding: 10px 12px;
     border-radius: 0; font-size: 14px; line-height: 14px; font-weight: 600; }
   .proj-menu { min-width: 200px; }
   .proj-menu button::before { content: ""; flex: none; width: 18px; height: 18px; background: currentColor;
