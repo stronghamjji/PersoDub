@@ -12,7 +12,7 @@
 // The server keeps the job (app/api/voice.py, kind "voice"); this page asks it
 // once a second while lines are being made.
 import { languageName, t } from "./i18n.mjs";
-import { errorText, escapeHtml, fmtLength, serverText } from "./format.mjs";
+import { downloadsLabel, errorText, escapeHtml, fmtLength, serverText } from "./format.mjs";
 import { perso } from "./icons.mjs";
 import { refusedProps, modelWord } from "./dubTrack.mjs";
 import { voiceEnded, voiceProps } from "./jobWatch.mjs";
@@ -50,9 +50,9 @@ export function firstVoice(model, language) {
 
 /** A saved file as the words under the script: its name and the folder it went to. */
 export function savedWords(path) {
-  const parts = path.split(/[\\/]/), name = parts.pop(), at = parts.lastIndexOf("Downloads");
-  // Inside Downloads the folder reads as the download window writes it ("Downloads / day"), not as a path with the person's own name in it.
-  return t("Saved {name} to {folder}", { name, folder: at < 0 ? path.slice(0, -name.length - 1) : parts.slice(at).join(" / ") });
+  const name = path.split(/[\\/]/).pop();
+  // Inside Downloads the folder reads as the download window writes it ("Downloads / day", in the screen's language), not as a path with the person's own name in it.
+  return t("Saved {name} to {folder}", { name, folder: downloadsLabel(path) || path.slice(0, -name.length - 1) });
 }
 
 const RUNNING = ["queued", "running", "cancelling"];
