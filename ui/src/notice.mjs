@@ -48,7 +48,9 @@ export function createNotices({ $, hasFocus = () => document.hasFocus(), shell =
 
   function banner({ what, outcome, title, body = "", action = "", onOpen = null }) {
     $("noticeTitle").textContent = title;
-    $("noticeBody").textContent = body;
+    const [head, why = ""] = body.split("\n");   // the name, cut short if need be; the reason under it, whole
+    $("noticeBody").textContent = head;
+    $("noticeWhy").textContent = why;
     const btn = $("noticeOpenBtn");
     btn.hidden = !onOpen;
     btn.textContent = action;

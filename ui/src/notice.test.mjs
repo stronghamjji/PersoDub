@@ -115,3 +115,12 @@ test("with the Dub Agent open the card stands above its input row", async () => 
   const css = readFileSync(new URL("../../static/css/app.css", import.meta.url), "utf8");
   assert.match(css, /\nbody\.agent-open \.notice-toast \{ bottom: 80px; \}\n/);
 });
+
+test("a stopped job's reason stands under its name, whole, apart from the name's ellipsis", () => {
+  const h = harness();
+  h.notices.show({ what: "dub", outcome: "failed", id: "j", title: "Dubbing stopped", body: "A very long project name · Japanese\nThe voice model ran out of memory" });
+  assert.equal(h.$("noticeBody").textContent, "A very long project name · Japanese");
+  assert.equal(h.$("noticeWhy").textContent, "The voice model ran out of memory");
+  h.notices.show({ what: "dub", outcome: "done", id: "k", title: "Dubbing finished", body: "Paris · English" });
+  assert.equal(h.$("noticeWhy").textContent, "", "a finished one has no reason line");
+});

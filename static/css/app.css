@@ -4232,7 +4232,8 @@ body.agent-open .notice-toast { bottom: 80px; }
 .notice-text { flex: 1; min-width: 0; }
 .notice-title { font-size: 14px; font-weight: 600; color: var(--foreground); }
 .notice-body { margin-top: 2px; font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notice-body:empty { display: none; }
+.notice-body:empty, .notice-why:empty { display: none; }
+.notice-why { margin-top: 2px; font-size: 12px; color: var(--muted-foreground); overflow-wrap: anywhere; }
 #noticeOpenBtn { height: 32px; flex: none; }
 .notice-close { flex: none; width: 20px; height: 20px; padding: 0; border: none; background: none; cursor: pointer; color: var(--muted-foreground); }
 .notice-close .icon { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; fill: none; }

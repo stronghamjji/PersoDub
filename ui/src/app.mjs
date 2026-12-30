@@ -1847,7 +1847,8 @@ const watchNotices = createJobWatch((job) => {
   const why = done ? "" : errorText(job.error_shown || job.error || "").split("\n")[0];
   const title = kind === "erase" ? (done ? t("Erasing finished") : t("Erasing stopped"))
     : (done ? t("Dubbing finished") : t("Dubbing stopped"));
-  const body = [name, kind === "dub" && done ? langName(job.language_code) : "", why].filter(Boolean).join(" · ");
+  // The reason on a line of its own: after a long name it was cut off with the name's "…" (the audit, 2026-12-30).
+  const body = [[name, kind === "dub" && done ? langName(job.language_code) : ""].filter(Boolean).join(" · "), why].filter(Boolean).join("\n");
   notices.show({ what: kind, outcome: done ? "done" : "failed", id: job.id, title, body,
     action: t("Open"), onOpen: () => resumeJob(job.id), seen });
 });
