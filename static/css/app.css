@@ -1066,7 +1066,7 @@
   .home-video-words b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .home-video-words span { font-size: 12px; color: var(--muted-foreground); }
   .home-options { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .home-foot { display: flex; align-items: center; gap: 18px; padding: 16px 24px; border-top: 1px solid var(--border); }
+  .home-foot { display: flex; align-items: center; gap: 18px; padding: 16px 24px; border-top: 1px solid var(--divider); }
   .home-foot-words { flex: 1; min-width: 0; display: grid; gap: 2px; }
   .home-foot-words b { font-size: 14px; }
   .home-foot-words span { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
@@ -1737,7 +1737,7 @@
      label and line, set a little apart. */
   .draft-result { margin: 12px 0 10px; }
   .draft-result .m { line-height: 1.5; }
-  .draft-foot { margin-top: auto; padding: 10px 0 0; border-top: 1px solid var(--border);
+  .draft-foot { margin-top: auto; padding: 10px 0 0; border-top: 1px solid var(--divider);   /* seen in both themes: the options go on under it */
     display: flex; align-items: center; gap: 10px; font-size: var(--font-label); color: var(--muted-foreground);
     position: sticky; bottom: -14px; margin-bottom: -14px; padding-bottom: 14px; z-index: 1;
     background: var(--background); }
