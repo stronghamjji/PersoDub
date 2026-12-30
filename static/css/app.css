@@ -4377,4 +4377,10 @@ body.agent-open .notice-toast { bottom: 80px; }
     transform: rotate(-45deg); transition: transform .15s ease; }
   .voice-adv[aria-expanded="true"]::before, .stage-toggle[aria-expanded="true"]::before,
   :is(#homeOptionsSlot, #draftOptionsSlot) .stage-toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg); }
+  /* A window too low for the menu's whole column (under about 880px; 1280x800 on Windows): the pinned Perso Dubbing
+     button stays, and What's new, which it covered, steps out of the way (2026-12-31). */
+  @media (max-height: 879px) { .home-side .home-promo { display: none; } }
+  /* A number field is a field like the others: no up and down arrows (Windows drew them in Number of speakers). */
+  input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   /* ---- end of one set of shapes ---- */
