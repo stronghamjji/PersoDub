@@ -4277,6 +4277,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   /* The tinted button that leads somewhere is a middle button, in a row of options too. */
   .keys-link, .opt-row .keys-link { height: var(--btn-md); padding: 0 12px; border-radius: var(--ctl-radius); font-size: var(--ctl-font-sm); font-weight: 600; }
   .voice-seg button, .voice-voice, .sc-voice-speeds button, .voice-side h4 small, .model-pro, .model-free { font-size: var(--ctl-font-sm); }
+  .voice-row input { font-size: var(--ctl-font); }
   /* What is typed in a field reads as Settings' values do: not bold. */
   #feedbackOverlay :is(input:not([type="checkbox"]), textarea), #keyInput { font-weight: 400; }
   .home-card > span:last-child, .voice-put-lead, .home-quick > span { font-size: var(--ctl-font-sm); }
