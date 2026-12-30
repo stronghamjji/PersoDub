@@ -313,7 +313,7 @@ test("Erase, Subtitle style and Before dubbing each say what you get in one card
     + '<div data-i18n class="m">The video with subtitles burned in, and the subtitle file</div>\\s*</div>'),
     "the card is not under the looks");
   const card = html.slice(html.indexOf('<div class="draft-setup" id="draftSetup" hidden>'), html.indexOf('id="dubbingPaneHead"'));
-  assert.match(card, /<div id="draftOptionsSlot"><\/div>\s*<!--[^]*?-->\s*<div class="erase-card draft-result" id="draftResult"><div data-i18n class="k">What you get<\/div><div class="m"><span data-i18n id="draftResultWhat">Dubbed video, subtitles and audio files<\/span><\/div><\/div>\s*<div class="form-error" id="draftError"><\/div>\s*<div class="draft-foot">/);
+  assert.match(card, /<div id="draftOptionsSlot"><\/div>\s*<!--[^]*?-->\s*<div class="erase-card draft-result" id="draftResult"><div data-i18n class="k">What you get<\/div><div class="m"><span data-i18n id="draftResultWhat">Dubbed video, subtitles and audio files<\/span><\/div><\/div>\s*<div class="form-error" id="draftError"><\/div>\s*<\/div>\s*<div class="draft-foot">/);   // the options' scroll ends above the Start bar
   // Nothing in the page's code writes over the card itself, in either mode.
   assert.ok(!html.includes('$("draftResult")'));
   assert.ok(!html.includes("video-style-result"), "the style popup's card is back");

@@ -4286,4 +4286,8 @@ body.agent-open .notice-toast { bottom: 80px; }
   .home-card > span:last-child, .voice-put-lead, .home-quick > span { font-size: var(--ctl-font-sm); }
   .import-head, #dubbingZone .import-sub, .voice-bar > b, .cap-srt-zone b { font-size: var(--ctl-font); }   /* Dubbing's drop box a size up (owner, 2026-12-29) */
   .agent-hello b, .tl-clock { font-size: 16px; }
+  /* A draft's Start bar under its options, not over them: they scroll above it, so none is half behind it (2026-12-30). */
+  #draftSetup { overflow: hidden; }
+  .draft-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  #draftSetup .draft-foot { position: static; margin: 0; padding-bottom: 0; }
   /* ---- end of one set of shapes ---- */
