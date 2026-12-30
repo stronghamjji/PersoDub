@@ -2607,8 +2607,8 @@ test("Settings wears Perso's settings page", () => {
 // white sheet with a 6 corner, a line and a soft shadow, lines 40 high in 14/600.
 test("menus wear Perso's menu", () => {
   const html = readPage();
-  assert.match(html, /:is\(\.proj-menu, \.sc-menu, \.ratio-menu, \.model-pick-list\) \{ padding: 6px 0; border: 1px solid var\(--border\); border-radius: 6px;\n    background: var\(--background\); box-shadow: 0 8px 14px -4px rgba\(0, 0, 0, \.07\); \}/);
-  assert.match(html, /:is\(\.proj-menu button, \.sc-menu-item, \.ratio-menu button\) \{ display: flex; align-items: center; gap: 6px; height: 40px; padding: 10px 12px;\n    border-radius: 0; font-size: 14px; line-height: 14px; font-weight: 600; \}/);
+  assert.match(html, /:is\(\.proj-menu, \.sc-menu, \.ratio-menu, \.head-lang-menu, \.model-pick-list\) \{ padding: 6px 0; border: 1px solid var\(--border\); border-radius: 6px;\n    background: var\(--background\); box-shadow: 0 8px 14px -4px rgba\(0, 0, 0, \.07\); \}/);
+  assert.match(html, /:is\(\.proj-menu button, \.sc-menu-item, \.ratio-menu button, \.head-lang-menu button\) \{ display: flex; align-items: center; gap: 6px; height: 40px; padding: 10px 12px;\n    border-radius: 0; font-size: 14px; line-height: 14px; font-weight: 600; \}/);
   assert.match(html, /\.proj-menu \{ min-width: 200px; \}/);
   // Each line behind an 18 icon, as Perso's: a pencil to rename, a bin to delete.
   assert.match(html, /\.proj-menu button::before \{ content: ""; flex: none; width: 18px; height: 18px; background: currentColor;/);
