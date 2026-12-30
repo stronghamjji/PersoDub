@@ -173,7 +173,7 @@ test("choosing a video leaves the open job before the new draft or dialog opens;
   const h = harness();
   t.after(h.restore);
   h.$("newProjectBtn").fire("click");
-  h.$("newProjClose").fire("click");
+  h.$("newProjOverlay").fire("dismiss");
   assert.deepEqual(h.got.calls, [], "only looking changes nothing");
 
   h.$("newProjectBtn").fire("click");

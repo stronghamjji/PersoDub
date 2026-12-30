@@ -448,15 +448,16 @@ test("the wrong-key popup keeps the user in the app: its button opens Settings",
   assert.ok(!h.$("creditOverlay").classList.contains("open"), "and the popup closes behind it");
 });
 
-test("the popup closes on the X, on Close, and on a click outside it", async (t) => {
+test("the popup closes on the X, on Escape, and on a click outside it", async (t) => {
   const h = harness();
   t.after(h.log.restore);
   const overlay = h.$("creditOverlay");
 
-  for (const id of ["creditCloseX", "creditCloseBtn"]) {
+  for (const [id, ev] of [["creditCloseX", "click"], ["creditOverlay", "dismiss"]]) {
     h.api.showCreditModal({ type: "perso_unavailable" });
-    await h.$(id).fire("click", {});
-    assert.ok(!overlay.classList.contains("open"), `${id} closes it`);
+    assert.equal(h.$("creditCloseBtn").hidden, true, "no Close beside the X");
+    await h.$(id).fire(ev, {});
+    assert.ok(!overlay.classList.contains("open"), `${id} ${ev} closes it`);
   }
 
   h.api.showCreditModal({ type: "perso_unavailable" });
@@ -512,14 +513,14 @@ test("a translator button resumes the job with that translator and closes the po
   assert.equal(h.log.resumed.length, 1);
 });
 
-test("with nothing to switch to the popup only says to wait, and Close is the way out", async (t) => {
+test("with nothing to switch to the popup only says to wait, and the X is the way out", async (t) => {
   const h = harness({ status: "error", choices: [] });
   t.after(h.log.restore);
   h.api.showCreditModal({ type: "chatgpt_limit", message: "ChatGPT usage limit reached for now." }, LIMITED);
   await settle();
   assert.equal(h.$("creditMessage").textContent, "Wait for it to reset, then Resume.");
   assert.equal(h.$("creditChoices").hidden, true);
-  await h.$("creditCloseBtn").fire("click", {});
+  await h.$("creditOverlay").fire("dismiss", {});
   assert.ok(!h.$("creditOverlay").classList.contains("open"));
   assert.deepEqual(h.log.resumed, []);
 });
@@ -765,8 +766,7 @@ test("a dubbing out of credits: the popup offers Choose another model and Rechar
   h.api.paintNotices(PERSO_EXHAUSTED);
   assert.ok(overlay.classList.contains("open"));
   assert.equal(h.$("creditMessage").textContent, "You have no credits. Recharge, or choose another model.");
-  assert.equal(h.$("creditCloseBtn").textContent, "Choose another model");
-  assert.equal(h.$("creditCloseBtn").dataset.i18n, "Choose another model", "and stays so when the page is said again in another language");
+  assert.equal(h.$("creditCloseBtn").hidden, false, "Choose another model, beside Recharge");
   assert.equal(h.$("creditRechargeBtn").textContent, "Recharge credits");
   // The failure card says it and holds both buttons, so the line above it stays away.
   assert.equal(h.$("doneNotice").hidden, true);
@@ -782,22 +782,22 @@ test("a dubbing out of credits: the popup offers Choose another model and Rechar
   assert.deepEqual(h.log.back, ["j1"], "a click outside goes nowhere");
 });
 
-test("any other popup keeps Close, and Close goes nowhere", async (t) => {
+test("any other popup has the X alone, and it goes nowhere", async (t) => {
   const h = harness();
   t.after(h.log.restore);
 
   h.api.showCreditModal(PERSO_EXHAUSTED.notices[0], PERSO_EXHAUSTED);
-  assert.equal(h.$("creditCloseBtn").textContent, "Choose another model");
+  assert.equal(h.$("creditCloseBtn").hidden, false);
   // Asked at Start (owner, 2026-11-19): no dubbing behind it, so the button only closes it.
   h.api.showCreditModal({ type: "perso_credit_exhausted", link: "https://perso.example/recharge" });
-  assert.equal(h.$("creditCloseBtn").textContent, "Choose another model");
+  assert.equal(h.$("creditCloseBtn").hidden, false);
   assert.equal(h.$("creditMessage").textContent, "You have no credits. Recharge, or choose another model.");
   await h.$("creditCloseBtn").fire("click", {});
   assert.ok(!h.$("creditOverlay").classList.contains("open"));
   // The same button, the next popup: a plan limit on a Perso API dubbing.
   h.api.showCreditModal({ type: "perso_plan_required", link: "https://perso.example/plans" }, { ...PERSO_EXHAUSTED, notices: [] });
-  assert.equal(h.$("creditCloseBtn").textContent, "Close");
-  await h.$("creditCloseBtn").fire("click", {});
+  assert.equal(h.$("creditCloseBtn").hidden, true);
+  await h.$("creditOverlay").fire("dismiss", {});
   assert.deepEqual(h.log.back, []);
   assert.equal(h.$("doneNotice").hidden, false, "and its line is on the card as before");
 });

@@ -28,10 +28,7 @@ const words = () => [
   ["#runPane .vtab:nth-child(2)", t("Dubbed")],
   ['#eraseTabs [data-erase="erased"]', t("Erased")],
   ["#runTimeline .tl-wait", t("The timeline appears when dubbing is done")],
-  ["#projectClose", t("Cancel")],
-  ["#exportCloseBtn", t("Cancel")],
   ["#exportGoBtn", t("Download")],
-  ["#newProjClose", t("Cancel")],
   ["#mediaReplaceOverlay h2", t("Replace this video?")],
   ["#mediaReplaceOverlay .modal-body p", t("Cuts are reset.")],
   // Help's links to the public guide and FAQ.

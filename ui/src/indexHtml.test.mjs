@@ -132,7 +132,8 @@ test("Send feedback's form asks the kind, a subject, the details, a reply-to add
   assert.match(dialog, /<p class="help-where" id="feedbackLogsNote" hidden><span data-i18n>A bug report also sends the app's logs\.<\/span>/);
   assert.match(dialog, /<input type="checkbox" id="feedbackConsent"><label data-i18n for="feedbackConsent">I agree to the collection and use of my personal information for this inquiry\.<\/label> <a href="#" id="feedbackPrivacy" data-i18n>Privacy policy<\/a>/);
   assert.match(dialog, /<p class="help-where" id="feedbackStatus" role="status"><\/p>/);
-  assert.match(dialog, /<button data-i18n class="btn btn-secondary" id="feedbackClose" type="button">Close<\/button>\s*<button data-i18n class="btn btn-primary" id="feedbackSend" type="button" disabled>Send<\/button>/);
+  // Send alone in the foot: the X is the way out, as in Settings (owner, 2026-12-30).
+  assert.match(dialog, /<div class="modal-foot">\s*<button data-i18n class="btn btn-primary" id="feedbackSend" type="button" disabled>Send<\/button>\s*<\/div>/);
   assert.ok(!dialog.includes("github"), "no repository link in the form");
   const ko = JSON.parse(readFileSync(new URL("../../static/i18n/ui.ko.json", import.meta.url), "utf8"));
   assert.deepEqual(["Feedback", "Problem or inconvenience", "Bug report", "Other",
@@ -1539,7 +1540,7 @@ test("the confirms show their corner X again, as Perso's dialogs do", () => {
   const html = readPage();
   // The dialog rule (2026-09-30) hid every corner X; Perso's dialogs carry
   // one, and the warnings are Perso's down to the buttons (owner,
-  // 2026-11-26). New project's two windows keep the id on their foot's Cancel.
+  // 2026-11-26). The windows that only close have no Cancel beside it (owner, 2026-12-30).
   for (const id of ["creditCloseX", "cancelDubCloseX", "deleteCloseX", "spaceCloseX", "mnCloseX", "settingsDiscardCloseX"]) {
     assert.match(html, new RegExp(`<button class="modal-close" id="${id}" type="button" aria-label="Close" data-i18n-aria-label="Close">`));
   }
@@ -1547,9 +1548,7 @@ test("the confirms show their corner X again, as Perso's dialogs do", () => {
     assert.match(html, new RegExp(`<button class="modal-close" id="${id}"[^>]*>`));
     assert.doesNotMatch(html, new RegExp(`<button class="modal-close" id="${id}"[^>]* hidden>`));
   }
-  for (const id of ["projectClose", "newProjClose"]) {
-    assert.match(html, new RegExp(`<button class="btn btn-(outline|secondary)" id="${id}" type="button">Cancel</button>`));
-  }
+  for (const id of ["projectClose", "newProjClose"]) assert.ok(!html.includes(`id="${id}"`), id);
   assert.ok(!html.includes("upd-close"), "the update window's red dot is back");
 });
 
@@ -1641,13 +1640,13 @@ test("the Subtitle style chip sits in the subtitle overlay and opens the looks, 
   assert.match(html, /subtitled: \{ href: `\/api\/dub\/result\/\$\{job\.id\}\/subtitled\?preset=\$\{subPreset\}\$\{posQ\}&download=1\$\{mark\}`,/);
 });
 
-test("the Download dialog is rows to tick and a foot with Cancel and Download", () => {
+test("the Download dialog is rows to tick and a foot with Download alone", () => {
   const html = readPage();
   // The rows themselves are ui/src/exportDialog.mjs, tested there; the page
   // opens the one dialog from the one button.
   assert.match(html, /\$\("exportBtn"\)\.addEventListener\("click", \(\) => exportDialog\.open\(\)\);/);
   assert.match(html, /\/\* === export === \*\//);
-  assert.match(html, /<button class="btn btn-secondary" id="exportCloseBtn" type="button">Cancel<\/button>\s*<button class="btn btn-primary" id="exportGoBtn" type="button">Download<\/button>/);
+  assert.match(html, /<div class="modal-foot">\s*<button class="btn btn-primary" id="exportGoBtn" type="button">Download<\/button>\s*<\/div>/);
 });
 
 // The feature is called Download on screen (owner, 2026-10-22), 다운로드 in

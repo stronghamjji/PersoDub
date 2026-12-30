@@ -389,11 +389,10 @@ test("Export saves a draft's ticked rows in turn and says where they went", asyn
   assert.deepEqual(asked, [{ ratio: "9:16" }]);
   assert.equal(h.$("exportWhere").textContent, "Downloading 1 of 2…");
   assert.equal(h.$("exportGoBtn").disabled, true);
-  assert.equal(h.$("exportCloseBtn").disabled, true);
   // A second press, a tick or a way out while it works changes nothing.
   h.go();
   h.tick("video");
-  h.$("exportCloseBtn").listeners.click();
+  h.$("exportOverlay").listeners.dismiss();   // the X or Escape
   h.$("exportOverlay").listeners.click({ target: h.$("exportOverlay") });
   assert.equal(h.$("exportOverlay").classList.contains("open"), true);
   release();
@@ -407,7 +406,6 @@ test("Export saves a draft's ticked rows in turn and says where they went", asyn
   assert.deepEqual(h.saved(), ["video", "audio"]);
   assert.deepEqual(h.ticked(), ["video", "audio"]);
   assert.equal(h.$("exportGoBtn").disabled, false);
-  assert.equal(h.$("exportCloseBtn").disabled, false);
 });
 
 test("one file is named on the line; an erased video saves the same way, Windows path and all", async () => {
@@ -556,10 +554,10 @@ test("in a plain browser the files are handed over in turn and the line keeps sa
   assert.equal(h.$("exportWhere").textContent, "Saves to the Downloads folder");
 });
 
-test("the X, Cancel and the backdrop each shut the dialog", async () => {
+test("the X, Escape and the backdrop each shut the dialog", async () => {
   const h = harness({ ctx: { kind: "draft" } });
   for (const shut of [() => h.$("exportCloseX").listeners.click(),
-                      () => h.$("exportCloseBtn").listeners.click(),
+                      () => h.$("exportOverlay").listeners.dismiss(),
                       () => h.$("exportOverlay").listeners.click({ target: h.$("exportOverlay") })]) {
     await h.api.open();
     assert.equal(h.$("exportOverlay").classList.contains("open"), true);
@@ -1027,7 +1025,6 @@ test("the dubbed video is made first, the way the subtitled video is, then hande
   assert.deepEqual(asked, ["/api/dub/result/J1/joined?download=1&v=a1b2c3"]);
   assert.equal(h.$("exportWhere").textContent, "Downloading 1 of 1…");
   assert.equal(h.$("exportGoBtn").disabled, true);
-  assert.equal(h.$("exportCloseBtn").disabled, true);
   assert.deepEqual(h.followed, [], "not handed over before it is made");
   made({ ok: true });
   await settle();

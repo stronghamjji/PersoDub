@@ -332,6 +332,27 @@ test("Cancel before any download started asks the engine for nothing", async (t)
   assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
 });
 
+// No Cancel beside the X until something downloads (owner, 2026-12-30): the X, Escape and a press outside
+// are Cancel before it and Hide while it runs, and Cancel then stands beside Hide to stop the downloads.
+test("the X is Cancel before a download and Hide while one runs, and Cancel is in sight only then", async (t) => {
+  const h = harness({ rows: [downloading("whisper", "Whisper", 1.5e9, 20)] });
+  t.after(h.state.restore);
+  const dismiss = () => { for (const fn of h.$("modelsNeededOverlay").listeners.dismiss || []) fn(); };
+  h.api.showModelsDialog(DETAIL_TWO);
+  assert.equal(h.$("mnCancel").hidden, true);
+  dismiss();
+  assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
+  assert.deepEqual(h.state.calls, []);
+  h.api.showModelsDialog(DETAIL_TWO);
+  h.$("mnDownload").click();
+  await settle();
+  assert.equal(h.$("mnCancel").hidden, false);
+  h.state.calls.length = 0;
+  dismiss();
+  assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
+  assert.deepEqual(h.state.calls.filter((c) => c.includes("/cancel")), [], "hidden, the downloads go on");
+});
+
 test("Hide leaves the dub pending, and the topbar chip brings the dialog back", async (t) => {
   const h = harness();
   t.after(h.state.restore);

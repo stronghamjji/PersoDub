@@ -542,8 +542,8 @@ export function initVoiceScreen({ $, needModels, reveal, record, onTimeline = ()
     if (e.key === "Enter" && typed && !/^https?:\/\/\S+$/.test(typed)) putLinkCard(t("That is not a link. Paste one that starts with https://"), true);
   });
   $("voicePutReplace").addEventListener("click", () => showPicked(null));
-  // The corner X, Escape and a press outside all press Cancel (ui/src/escapeKey.mjs).
-  $("voicePutCancel").addEventListener("click", closePut);
+  // The corner X, Escape and a press outside (ui/src/escapeKey.mjs).
+  $("voicePutOverlay").addEventListener("dismiss", closePut);
   $("voicePutGo").addEventListener("click", () => {
     const { file, url } = picked || {}, sound = $("voicePutNone").checked ? "none" : "background";
     if (!job || (!file && !url)) return;

@@ -420,13 +420,11 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
     $("creditMessage").textContent = creditMessage(notice, cfg, false);
     modalAction = cfg.action || null;
     modalJob = job;
-    // Out of credits: Choose another model in Close's place. From a stopped
+    // Out of credits: Choose another model beside Recharge; otherwise the X alone closes it. From a stopped
     // dubbing it goes back to the Before dubbing card (outOfCredits); asked
     // at Start (no job) that card is what is behind the popup already.
     modalBack = notice.type === "perso_credit_exhausted";
-    const close = $("creditCloseBtn");
-    close.dataset.i18n = modalBack ? "Choose another model" : "Close";
-    close.textContent = t(close.dataset.i18n);
+    $("creditCloseBtn").hidden = !modalBack;
     const btn = $("creditRechargeBtn");
     const show = cfg.button && (notice.link || cfg.action);
     btn.style.display = show ? "" : "none";
@@ -448,10 +446,12 @@ export function initRunningScreenUi({ $, parseProgress, trimLabel, homeNoticeAnd
   }
   function hideCreditModal() { $("creditOverlay").classList.remove("open"); }
   $("creditCloseX").addEventListener("click", hideCreditModal);
-  $("creditCloseBtn").addEventListener("click", () => {
+  const leaveCredit = () => {
     hideCreditModal();
     if (modalBack && modalJob) onBack(modalJob.id);
-  });
+  };
+  $("creditCloseBtn").addEventListener("click", leaveCredit);
+  $("creditOverlay").addEventListener("dismiss", leaveCredit);
   $("creditRechargeBtn").addEventListener("click", (e) => {
     // Link-type button: the link opens in a new tab and the popup closes.
     // Action-type button ("Open Settings"): stay in the app and open Settings.

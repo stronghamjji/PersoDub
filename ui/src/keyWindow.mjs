@@ -138,7 +138,7 @@ export function initKeyWindow({ $, keySaved, onSaved, persoKeyLink = () => null,
   });
   $("keySpace").addEventListener("change", paintKeySave);
   $("keyInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("keySave").disabled) { keyPress($("keySave")); $("keySave").click(); } });
-  $("keyCancel").addEventListener("click", () => closeKey(false));
+  $("keyOverlay").addEventListener("dismiss", () => closeKey(false));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && $("keyOverlay").classList.contains("open")) { e.stopPropagation(); closeKey(false); }
   }, true);

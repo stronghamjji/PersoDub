@@ -26,30 +26,32 @@
 
 import { press as pressStep } from "./events.mjs";
 
-// Dialog -> the button that is its way out, first one on screen wins.
+// Dialog -> the button that is its way out, first one on screen wins. None: the dialog is told (a "dismiss"
+// event) and closes itself. A dialog that only closes has no Cancel beside its X, as Settings has none
+// (owner, 2026-12-30): the X, Escape and a press outside are its way out.
 export const WAYS_OUT = {
-  projectOverlay: ["projectClose"],
-  exportOverlay: ["exportCloseBtn"],
-  voicePutOverlay: ["voicePutCancel"],
-  whatsNewOverlay: ["wnOk"],
-  feedbackOverlay: ["feedbackClose"],
-  helpOverlay: ["helpClose"],
+  projectOverlay: [],
+  exportOverlay: [],
+  voicePutOverlay: [],
+  whatsNewOverlay: [],
+  feedbackOverlay: [],
+  helpOverlay: [],
   // The restart alone in its foot (owner, 2026-12-01): told, like the next one.
   updateOverlay: [],
-  chatgptSignInOverlay: ["csCancel"],
-  keyOverlay: ["keyCancel"],
-  modelsNeededOverlay: ["mnHide", "mnCancel"],
+  chatgptSignInOverlay: [],
+  keyOverlay: [],
+  modelsNeededOverlay: [],
   // Save alone in its foot (owner, 2026-12-29): told, and it asks about what was changed.
   settingsOverlay: [],
   settingsDiscardOverlay: ["settingsDiscardKeep"],
-  creditOverlay: ["creditCloseBtn"],
+  creditOverlay: [],
   cancelDubOverlay: ["cancelDubKeepBtn"],
   // A question from outside the app: every way out of it says no, never yes.
   outsideAskOverlay: ["outsideAskDeclineBtn"],
   deleteOverlay: ["deleteCancelBtn"],
   mediaReplaceOverlay: ["mediaReplaceCancelBtn"],
-  newProjOverlay: ["newProjClose"],
-  spaceOverlay: ["spaceCloseBtn"],
+  newProjOverlay: [],
+  spaceOverlay: [],
 };
 
 // What Escape closes that is not a dialog: its press is charted as

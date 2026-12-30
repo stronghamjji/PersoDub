@@ -836,7 +836,7 @@ test("the X closes it", (t) => {
   t.after(h.log.restore);
   h.api.openNewProject({ probe: { url: "u", title: "t" } });
 
-  h.$("projectClose").fire("click");
+  h.$("projectOverlay").fire("dismiss");   // the X, Escape or a press outside (ui/src/escapeKey.mjs)
 
   assert.equal(h.$("projectOverlay").classList.contains("open"), false);
 });

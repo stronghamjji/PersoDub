@@ -189,7 +189,7 @@ export function initHelpSheet({ $, t, language, onGuide, onFeedback = null, doc 
   // Send feedback is there only when the page has somewhere to send it.
   if (onFeedback) $("helpSupport").addEventListener("click", () => { close(); onFeedback(); });
   else $("helpAsk").hidden = $("helpSupport").hidden = true;
-  $("helpClose").addEventListener("click", close);
+  $("helpOverlay").addEventListener("dismiss", close);
 
   return function openHelp() {
     before = doc.activeElement;

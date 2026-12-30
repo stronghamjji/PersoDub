@@ -484,7 +484,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     $("mnProgress").hidden = true;
     $("mnDownload").hidden = false;
     $("mnSettings").hidden = !d.perso;
-    $("mnHide").hidden = true;
+    $("mnHide").hidden = $("mnCancel").hidden = true;
     $("modelsNeededOverlay").classList.add("open");
   }
   function paintModelsDialog() {
@@ -537,7 +537,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     $("mnError").textContent = "";
     $("mnDownload").hidden = true;
     $("mnSettings").hidden = true;
-    $("mnHide").hidden = false;
+    $("mnHide").hidden = $("mnCancel").hidden = false;
     $("mnProgress").hidden = false;
     (async () => {
       // Packs first, one after another (the desktop app installs one at a
@@ -548,7 +548,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
         const r = modelRow(id);
         if (r && r.state === "ready") continue;
         if (!(await installPack(id))) {
-          if (pendingDub === dub) { dub.downloading = false; $("mnDownload").hidden = false; $("mnHide").hidden = true; }
+          if (pendingDub === dub) { dub.downloading = false; $("mnDownload").hidden = false; $("mnHide").hidden = $("mnCancel").hidden = true; }
           return;
         }
         if (pendingDub !== dub) return;   // cancelled meanwhile
@@ -580,6 +580,8 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     pendingDub = null;
     $("modelsNeededOverlay").classList.remove("open");
   });
+  // The X, Escape and a press outside: Hide while it downloads, otherwise the dubbing is off.
+  $("modelsNeededOverlay").addEventListener("dismiss", () => $(!$("mnHide").hidden ? "mnHide" : "mnCancel").click());
 
   return {
     // used by the page

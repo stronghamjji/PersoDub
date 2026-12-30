@@ -81,7 +81,7 @@ export function initChatgptSignIn({ $, startDubbing, onTranslateHere, canTransla
   window.addEventListener("focus", () => wake?.());
   window.addEventListener("persodub:chatgpt-signin", (e) =>
     askChatgptSignIn(typeof e.detail === "function" ? e.detail : () => {}, true));
-  $("csCancel").addEventListener("click", () => {
+  $("chatgptSignInOverlay").addEventListener("dismiss", () => {
     chatgptSignInRun += 1; // any wait in progress stops at its next check
     $("chatgptSignInOverlay").classList.remove("open");
   });

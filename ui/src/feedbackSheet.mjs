@@ -49,7 +49,7 @@ export function initFeedbackSheet({ $, send, language, openUrl, record = recordS
   });
   // Close keeps what was typed for the next time it opens.
   const close = () => $("feedbackOverlay").classList.remove("open");
-  $("feedbackClose").addEventListener("click", close);
+  $("feedbackOverlay").addEventListener("dismiss", close);
   $("feedbackSend").addEventListener("click", async () => {
     sending = true;
     ready();

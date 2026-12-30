@@ -84,7 +84,7 @@ test("Tab goes round a dialog's stops and comes in from outside; in between it i
 // The download window (checklist I16, 2026-12-20): opened with the mouse the keyboard is on the page, and the
 // first Tab went to the menu behind the window; from inside, the twentieth left for the top bar's back arrow.
 test("Tab stays in the dialog on top: in from the page, round its ends, and never to the dialog under it", () => {
-  const EXPORT = ["exportCloseX", "exportFolderPick", "exportCloseBtn", "exportGoBtn"];
+  const EXPORT = ["exportCloseX", "exportFolderPick", "exportGoBtn"];
   const p = page({ open: ["exportOverlay"], stops: { exportOverlay: EXPORT } });
   assert.deepEqual(p.tab(null), { took: ["exportCloseX"], prevented: true });
   assert.deepEqual(p.tab(null, { shiftKey: true }), { took: ["exportGoBtn"], prevented: true });
@@ -93,14 +93,14 @@ test("Tab stays in the dialog on top: in from the page, round its ends, and neve
   assert.deepEqual(p.tab("exportCloseX", { shiftKey: true }), { took: ["exportGoBtn"], prevented: true });
   // Inside it, the browser's own next stop.
   assert.deepEqual(p.tab("exportFolderPick"), { took: [], prevented: false });
-  assert.deepEqual(p.tab("exportCloseBtn", { shiftKey: true }), { took: [], prevented: false });
+  assert.deepEqual(p.tab("exportGoBtn", { shiftKey: true }), { took: [], prevented: false });
   // Another program's shortcut is not Tab.
   assert.deepEqual(p.tab("exportGoBtn", { metaKey: true }), { took: [], prevented: false });
   // Two stacked: the one on top keeps it, from the one underneath too.
   const two = page({ open: ["newProjOverlay", "chatgptSignInOverlay"], z: { chatgptSignInOverlay: 30 },
-                     stops: { newProjOverlay: ["newProjClose"], chatgptSignInOverlay: ["csCancel"] } });
-  assert.deepEqual(two.tab("newProjClose"), { took: ["csCancel"], prevented: true });
-  assert.deepEqual(two.tab("csCancel"), { took: ["csCancel"], prevented: true });
+                     stops: { newProjOverlay: ["newProjCloseX"], chatgptSignInOverlay: ["csSignIn"] } });
+  assert.deepEqual(two.tab("newProjCloseX"), { took: ["csSignIn"], prevented: true });
+  assert.deepEqual(two.tab("csSignIn"), { took: ["csSignIn"], prevented: true });
 });
 
 test("Tab with no dialog open is the browser's; a dialog with nothing to stop on keeps it from the page behind", () => {
@@ -114,19 +114,22 @@ test("Tab with no dialog open is the browser's; a dialog with nothing to stop on
 
 test("Escape closes only the dialog on top of a stack", () => {
   const p = page({ open: ["projectOverlay", "chatgptSignInOverlay"], z: { chatgptSignInOverlay: 30 }, hiddenIds: ALL_MENUS });
+  const told = [];
+  for (const id of ["projectOverlay", "chatgptSignInOverlay"]) p.el(id).dispatchEvent = () => told.push(id);
   const e = p.press();
-  assert.equal(p.el("csCancel").clicks, 1);
-  assert.equal(p.el("projectClose").clicks, 0);
+  assert.deepEqual(told, ["chatgptSignInOverlay"]);
   assert.equal(e.stopped, true);
 });
 
-test("Escape presses the download window's Hide while it is downloading, Cancel otherwise", () => {
-  const busy = page({ open: ["modelsNeededOverlay"], hiddenIds: [...ALL_MENUS, "mnCancel"] });
-  busy.press();
-  assert.equal(busy.el("mnHide").clicks, 1);
-  const idle = page({ open: ["modelsNeededOverlay"], hiddenIds: [...ALL_MENUS, "mnHide"] });
-  idle.press();
-  assert.equal(idle.el("mnCancel").clicks, 1);
+// A dialog that only closes has no Cancel or Close beside its X, as Settings has none (owner, 2026-12-30):
+// the X, Escape and the backdrop tell it, and it closes itself.
+test("the dialogs that only close have no button for their way out: each is told", () => {
+  for (const id of ["projectOverlay", "exportOverlay", "voicePutOverlay", "whatsNewOverlay", "feedbackOverlay", "helpOverlay",
+                    "chatgptSignInOverlay", "keyOverlay", "modelsNeededOverlay", "creditOverlay", "newProjOverlay", "spaceOverlay"]) {
+    assert.deepEqual(WAYS_OUT[id], [], id);
+  }
+  for (const gone of ["projectClose", "exportCloseBtn", "voicePutCancel", "wnOk", "feedbackClose", "helpClose", "csCancel", "keyCancel",
+                      "newProjClose", "spaceCloseBtn"]) assert.ok(!html.includes(`id="${gone}"`), gone);
 });
 
 test("Escape is left alone when nothing is open", () => {
@@ -253,8 +256,10 @@ test("Escape and a press outside are each one press named by how the dialog was 
   out.click(dim);
   assert.deepEqual(out.said, ["delete_close_outside"]);
   const x = page({ open: ["helpOverlay"], hiddenIds: ESC_POPUPS });
+  const helpTold = [];
+  x.el("helpOverlay").dispatchEvent = (ev) => { helpTold.push(ev.type); };
   x.click({ closest: (sel) => (sel === ".modal-close" ? { closest: () => ({ id: "helpOverlay" }) } : null) });
-  assert.equal(x.el("helpClose").clicks, 1);
+  assert.deepEqual(helpTold, ["dismiss"]);
   assert.deepEqual(x.said, [], "the X is recorded by its own press");
   const menu = page({ hiddenIds: ESC_POPUPS.filter((m) => m !== "ratioMenu") });
   menu.press();

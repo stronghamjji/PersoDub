@@ -1278,7 +1278,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     // left sitting there could never open the dialog again).
     onClosed();
   }
-  $("projectClose").addEventListener("click", closeNewProject);
+  $("projectOverlay").addEventListener("dismiss", closeNewProject);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && $("projectOverlay").classList.contains("open")) closeNewProject();
   });

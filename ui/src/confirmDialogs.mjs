@@ -204,7 +204,7 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
   }
 
   $("spaceCloseX").addEventListener("click", () => $("spaceOverlay").classList.remove("open"));
-  $("spaceCloseBtn").addEventListener("click", () => $("spaceOverlay").classList.remove("open"));
+  $("spaceOverlay").addEventListener("dismiss", () => $("spaceOverlay").classList.remove("open"));
 
   return { askCancelDub, dropCancelDub, jobSeen, askDelete, askToDelete, showIfOutOfSpace };
 }

@@ -357,7 +357,6 @@ export function initExportDialog({ $, getContext, storage = null, shell = null,
     list.innerHTML = rowsHtml(rows(), fmt, ticked, saved);
     if (at >= 0) stops()[at]?.focus();
     go.disabled = saving || !ticked.length;
-    $("exportCloseBtn").disabled = saving;
     // Change, and Use default once a folder is picked; not while files go out.
     $("exportFolder").hidden = saving || !folder;
     $("exportFolderResetWrap").hidden = !(folder && folder.chosen);
@@ -499,7 +498,7 @@ export function initExportDialog({ $, getContext, storage = null, shell = null,
   // Not while it is working: the files still to come would be left unsaid.
   function close() { if (!saving) $("exportOverlay").classList.remove("open"); }
   $("exportCloseX").addEventListener("click", close);
-  $("exportCloseBtn").addEventListener("click", close);
+  $("exportOverlay").addEventListener("dismiss", close);
   // The backdrop, the same way out the other dialogs give.
   $("exportOverlay").addEventListener("click", (e) => {
     if (e.target === $("exportOverlay")) close();

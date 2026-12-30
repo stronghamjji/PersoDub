@@ -143,11 +143,11 @@ test("asked for an address (no Reply-to), it says so in the page's language and 
   }
 });
 
-test("Close keeps the draft and sends nothing", () => {
+test("the X or Escape keeps the draft and sends nothing", () => {
   const h = harness();
   h.open();
   h.type("feedbackSubjectInput", "Export stops");
-  h.$("feedbackClose").click();
+  h.$("feedbackOverlay").fire("dismiss");
   assert.equal(h.$("feedbackOverlay").classList.contains("open"), false);
   assert.deepEqual(h.sent, []);
   h.open();

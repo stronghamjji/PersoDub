@@ -184,7 +184,7 @@ function makeDoc() {
 }
 
 // The window's ids, as static/index.html has them.
-const IDS = ["helpOverlay", "helpTitle", "helpNav", "helpPane", "helpSay", "helpCols", "helpAsk", "helpSupport", "helpClose"];
+const IDS = ["helpOverlay", "helpTitle", "helpNav", "helpPane", "helpSay", "helpCols", "helpAsk", "helpSupport"];
 
 function setup({ lang = "en", feedback = true } = {}) {
   const doc = makeDoc();
@@ -217,7 +217,7 @@ function setup({ lang = "en", feedback = true } = {}) {
 
 // ---- the markup ----
 
-test("the window is a dialog in the page's markup, with Bangul, and Escape presses its Close", () => {
+test("the window is a dialog in the page's markup, with Bangul, and its X and Escape close it", () => {
   for (const id of IDS) assert.ok(HTML.includes(`id="${id}"`), `#${id} is not in static/index.html`);
   // In the markup from the start: Bangul's guide watches the dialogs it finds when it starts.
   assert.match(HTML, /<div class="modal-overlay" id="helpOverlay">\s*<div class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">/);
@@ -225,12 +225,13 @@ test("the window is a dialog in the page's markup, with Bangul, and Escape press
   assert.match(dialog, /<img class="help-bangul" src="\/mascot\.png" alt="">/);
   assert.match(dialog, /id="helpNav" role="tablist"/);
   assert.match(dialog, /id="helpPane" role="tabpanel"/);
-  // The foot, in order: the links to the public guide and FAQ, the line, Send feedback, then Close.
+  // The foot, in order: the links to the public guide and FAQ, the line, then Send feedback. No Close beside the X.
   const foot = dialog.slice(dialog.indexOf('class="modal-foot'));
   assert.match(foot, /<a href="#" id="helpGuide" data-i18n>User guide<\/a> · <a href="#" id="helpFaq" data-i18n>FAQ<\/a>/);
-  const order = ["helpGuide", "helpFaq", "helpAsk", "helpSupport", "helpClose"].map((id) => foot.indexOf(`id="${id}"`));
+  const order = ["helpGuide", "helpFaq", "helpAsk", "helpSupport"].map((id) => foot.indexOf(`id="${id}"`));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `foot order ${order}`);
-  assert.deepEqual(WAYS_OUT.helpOverlay, ["helpClose"]);
+  assert.deepEqual(WAYS_OUT.helpOverlay, []);
+  assert.ok(!foot.includes('id="helpClose"'));
 });
 
 // ---- the items ----
@@ -250,7 +251,7 @@ test("it opens on the first item, its tab selected and holding the keyboard", ()
   assert.equal(h.$("helpSay").textContent, APPROVED.start.say[0]);
   // Pressed again later, it opens on the first item again.
   h.tab("save").click();
-  h.$("helpClose").click();
+  h.$("helpOverlay").fire("dismiss");   // the X or Escape (ui/src/escapeKey.mjs)
   h.open();
   assert.equal(h.selected(), h.tab("start"));
 });
@@ -354,7 +355,7 @@ test("switching items and opening Help put the pane at its top", () => {
   h.tab("models").click();
   assert.equal(h.$("helpPane").scrollTop, 0, "switching items");
   h.$("helpPane").scrollTop = 180;
-  h.$("helpClose").click();
+  h.$("helpOverlay").fire("dismiss");   // the X or Escape (ui/src/escapeKey.mjs)
   h.open();
   assert.equal(h.$("helpPane").scrollTop, 0, "reopening");
 });
@@ -426,13 +427,13 @@ test("the Dub Agent item lists its example requests under their own heading, wit
 
 // ---- closing and the keyboard ----
 
-test("Close (which Escape presses) shuts it, and the keyboard goes back where it was", () => {
+test("the X or Escape shuts it, and the keyboard goes back where it was", () => {
   const h = setup();
   const before = h.doc.createElement("button");
   before.focus();
   h.open();
   assert.notEqual(h.doc.activeElement, before);
-  h.$("helpClose").click();
+  h.$("helpOverlay").fire("dismiss");   // the X or Escape (ui/src/escapeKey.mjs)
   assert.equal(h.isOpen(), false);
   assert.equal(h.doc.activeElement, before);
 });

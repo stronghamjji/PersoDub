@@ -3725,11 +3725,11 @@
   .help-again { align-self: flex-start; }
   .help-shot { margin: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
   .help-shot img { display: block; width: 100%; height: auto; }
-  /* The foot: the line and Customer support, and Close on the right. */
+  /* The foot: the line, and Send feedback on the right. */
   .help-foot { justify-content: flex-start; flex-wrap: wrap; height: auto; min-height: 55px; padding: 10px 14px;
     gap: 8px 14px; font-size: var(--font-ui); color: var(--muted-foreground); }
   .help-foot [hidden] { display: none; }
-  .help-foot .help-close { margin-left: auto; }
+  .help-foot #helpSupport { margin-left: auto; }
   .help-links a { color: var(--primary-ink); }
   @media (max-width: 860px) { .help-cols { grid-template-columns: minmax(0, 1fr); } }
 
