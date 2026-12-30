@@ -280,7 +280,7 @@ export async function connect({ port = 9333, out = "." } = {}) {
     }
     if (await inPage(isOpen, "#exportOverlay")) {
       left.push("#exportOverlay");
-      await click("#exportCloseBtn", 120000);   // dim while a download is being saved
+      await click("#exportCloseX", 120000);   // dim while a download is being saved
       await waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
     }
     if (await inPage(() => !document.querySelector("#videoStylePop").hidden)) {

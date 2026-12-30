@@ -199,7 +199,7 @@ export const steps = [
     await home(app);
     const video = join(ctx.out, `${s.name || `e2e-tools2-${ctx.stamp}`}-erase.mp4`);
     copyFileSync(ctx.video, video);
-    // Home's Erase subtitles page: the file in its box, then Next.
+    // The menu's Erase subtitles: the file into its tab's Import block.
     await eraseFromHome(app, video);
     const src = await boxPlaced(app, "");
     s.did = (/\/api\/downloads\/([^/]+)\/video/.exec(src) || [])[1];
@@ -374,7 +374,7 @@ export const steps = [
   { name: "burn in subtitles result card", looks: ["#tabCaptions"], async run(app, ctx) {
     const s = ctx.state;
     // The Burn in subtitles tool on a project that has its video and no .srt yet: the video's own
-    // card and the subtitle file block. (Home's Burn in page asks for both files together.)
+    // card and the subtitle file block.
     s.name = s.name || `e2e-tools2-${ctx.stamp}`;
     const draft = join(ctx.out, `${s.name}-capcard.mp4`);
     copyFileSync(ctx.video, draft);
@@ -385,11 +385,11 @@ export const steps = [
     await app.click('#leftTabs [data-tab="captions"]');
     await app.waitFor("the tab's video card and subtitle file block", 10000, () =>
       ["#capAlone", "#capVideoCard", "#capSrtZone"].every((q) => document.querySelector(q)?.getClientRects().length > 0));
-    // The "What you get" card that stood under them is gone (owner, 2026-11-29).
-    const c = await app.inPage(() => ({ card: !!document.querySelector("#capResult"),
+    // The "What you get" card stands under the looks.
+    const c = await app.inPage(() => ({ card: document.querySelector("#capResult")?.getClientRects().length > 0,
       files: document.querySelector("#capFiles").getClientRects().length > 0 }));
-    if (c.card || c.files) throw new Error(`the What you get card is ${c.card ? "back" : "away"}, files row ${c.files ? "on show" : "away"}`);
-    return "before the files: the video's card and the subtitle file block, no What you get card, no files row";
+    if (!c.card || c.files) throw new Error(`the What you get card is ${c.card ? "on show" : "away"}, files row ${c.files ? "on show" : "away"}`);
+    return "before the files: the video's card and the subtitle file block, the What you get card, no files row";
   } },
 
   { name: "burn in subtitles project", looks: ["#capFiles", "#timeline", "#videoTabsNormal"], async run(app, ctx) {
@@ -397,7 +397,7 @@ export const steps = [
     if (!ctx.srt) throw new Error("this step needs --srt");
     const video = join(ctx.out, `${s.name || `e2e-tools2-${ctx.stamp}`}-cap.mp4`);
     copyFileSync(ctx.video, video);
-    // Home's Burn in subtitles page: the video and the .srt in its two boxes, then Next.
+    // The menu's Burn in subtitles: the video and the .srt into its tab's two blocks.
     await home(app);
     await captionsFromHome(app, video, ctx.srt);
     const f = await app.waitFor("the files row", 120000, () => {

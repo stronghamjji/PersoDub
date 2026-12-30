@@ -10,8 +10,8 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { homedir } from "node:os";
 import { sleep, shown, pressable, isOpen, isClosed, onHome, textOf } from "../lib/cdp.mjs";
+import { downloadsDir } from "../lib/downloads.mjs";
 import { translatorLabel } from "../../../ui/src/dubApi.mjs";
 
 export const area = "dub2";
@@ -106,7 +106,7 @@ async function onDub(app, s) {
 // Anything a failed step may have left open: the Download dialog, a menu, the rename field, another tab.
 async function tidy(app) {
   if (await app.inPage(isOpen, "#exportOverlay")) {
-    await app.click("#exportCloseBtn", 120000);
+    await app.click("#exportCloseX", 120000);
     await app.waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
   }
   if (await app.inPage(() => !document.querySelector("#ratioMenu").hidden || !document.querySelector("#previewMenu").hidden)) await app.key("Escape");
@@ -431,6 +431,12 @@ export const steps = [
     async run(app, ctx) {
       const s = ctx.state.dub2;
       await onDub(app, s);
+      // With the Dub Agent's column open the pane is at its narrowest and has no room to move.
+      if (await app.inPage(() => document.body.classList.contains("agent-open"))) {
+        await app.click("#paneAgent");
+        await app.waitFor("the Dub Agent's column to close", 5000, () => !document.body.classList.contains("agent-open"));
+        await sleep(400);
+      }
       const m = await app.inPage(() => ({ w: document.querySelector("#videoPane").offsetWidth,
                                            room: document.querySelector("#doneMain").offsetWidth }));
       // Wider by 80 when there is room for it, else narrower by 80.
@@ -456,7 +462,7 @@ export const steps = [
       const s = ctx.state.dub2;
       await onDub(app, s);
       const job = await app.api(`/api/dub/jobs/${s.jobId}`);
-      const dir = (process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS, job.day, job.project) : join(homedir(), "Downloads", job.day, job.project));
+      const dir = join(downloadsDir(), job.day, job.project);
       const t0 = Date.now();
       try {
         await app.click("#ratioBtn");
@@ -469,7 +475,7 @@ export const steps = [
         for (const r of await app.inPage(() => [...document.querySelectorAll("#exportList a[data-row]")]
           .map((a) => ({ id: a.dataset.row, on: a.getAttribute("aria-checked") === "true" })))) {
           if (r.on === (r.id === "video")) continue;
-          await app.click(`#exportList a[data-row="${r.id}"]`);
+          await app.click(`#exportList a[data-row="${r.id}"] .export-check`);
           await app.waitFor(`${r.id} ${r.on ? "unticked" : "ticked"}`, 5000, (id, on) => document.querySelector(`#exportList a[data-row="${id}"]`)
             .getAttribute("aria-checked") === String(on), r.id, !r.on);
         }
@@ -496,7 +502,7 @@ export const steps = [
           + `(9:16 wants ${(h * 9 / 16).toFixed(1)}), ${(statSync(path).size / 1e6).toFixed(2)} MB, moved into dub2-export-9x16/; "${end.where}"`;
       } finally {
         if (await app.inPage(isOpen, "#exportOverlay")) {
-          await app.click("#exportCloseBtn", 120000);
+          await app.click("#exportCloseX", 120000);
           await app.waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
         }
         for (const k of ["persodub.exportTicks", "persodub.exportAudio"]) await putBack(app, k, s.saved[k]);

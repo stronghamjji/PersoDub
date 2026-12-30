@@ -136,15 +136,20 @@ Presses the app's own buttons over the Chrome DevTools Protocol, as a person wou
 with a screenshot and a time for each step. Node 22 or later (global WebSocket), no packages.
 
     cd desktop && npx electron . --remote-debugging-port=9333
-    node tests/e2e/click.mjs --video <short mp4 with speech> --out <folder> [--port 9333] [--translator hunyuan]
+    E2E_DOWNLOADS=<test folder> node tests/e2e/click.mjs --video <short mp4 with speech> --out <folder> [--port 9333] [--translator hunyuan]
 
-Nine steps: Home (its four menu pages); Settings > Models; a new dubbing of the video into
-Korean on this computer, from Home's Dubbing page (the video held there, then Next); the finished script table and timeline; the subtitles turned on by the
+`E2E_DOWNLOADS` is required, here and by sweep.mjs: a folder made for the test, which the
+app under test already saves its downloads into (`PERSODUB_DOWNLOAD_DIR` in its kit.env).
+The run takes its files out of there, so it stops before its first step when the folder is
+not named, is the person's own Downloads, or is not where the app saves.
+
+Nine steps: Home (its four menu tools); Settings > Models; a new dubbing of the video into
+Korean on this computer, from the menu's Dubbing (the video into its tab's Import block); the finished script table and timeline; the subtitles turned on by the
 timeline's eye and the Subtitle style chip over them (12 looks, Sticker pressed, the
 panel closes and the project saves sticker; Download lists "Dubbed video with
 subtitles" and "Script (original + translation, .xlsx)"); Export; Home again with
-the new project's card; Burn in subtitles from Home's page: the video and a three-line .srt fed into
-its two boxes, then Next, the files row, Sticker, and Download's two rows both saved and
+the new project's card; Burn in subtitles from the menu: the video and a three-line .srt fed into
+its tab's two blocks, the files row, Sticker, and Download's two rows both saved and
 measured (the video as long as the input within 1 s, the .srt 3 cues); then its
 Dubbing tab's "Prepare this video for dubbing", the prep screen's Back, and Home.
 Leave the app on Home. A dub already in the queue makes step 4 wait (30 minutes at
@@ -159,7 +164,7 @@ It needs an app whose translator is ready: an installed build with ChatGPT signe
 `<folder>` gets `NN-<step>.png` (step 5 also `05-look-looks.png` with the looks open,
 step 8 `08-captions-files.png`, step 9 `09-captions-dub-card.png`), `report.md` and
 `report.json`. A failed step exits 1 and the report has its screenshot and a DOM
-snippet. Export's file is moved out of Downloads into `<folder>/export`, the subtitle
+snippet. Export's file is moved out of `E2E_DOWNLOADS` into `<folder>/export`, the subtitle
 project's two into `<folder>/export-captions`, and the language and options the run
 picked and the Download dialog's ticks are put back as the app's remembered choices
 afterwards. A `<select>` is set through the page:
@@ -167,7 +172,7 @@ its macOS menu is native and CDP cannot press it.
 
 ## agent-tools.py
 
-Calls each of the Dub Agent's 23 tools (`app/mcp_server.py`) the way a terminal AI
+Calls each of the Dub Agent's 30 tools (`app/mcp_server.py`) the way a terminal AI
 does: it starts its own `python -m app.mcp_server` against the app and speaks MCP
 (JSON-RPC over stdin/stdout) to it. Each agent reply is a new server process, as the
 CLI starts one per message, so the confirm gates are met as the user meets them: the
@@ -188,7 +193,7 @@ It spends no Perso credits and downloads nothing: the dub, the erase and the
 subtitles are all on this computer, `change_speaker` and `proofread_dub` are only
 asked of a local dub (and must refuse), `download_model` only ever offers a button,
 and `download_video` gets `not-a-link`, which the app refuses before going online.
-The steps and their numbers: 23 tools listed with descriptions; get_setup's six
+The steps and their numbers: 30 tools listed with descriptions; get_setup's six
 stages; list_videos against the folder; a local dub cancelled once running
 (cancelled within 60 s), and another run to done (within 400 s out of line) and
 listed done; list_jobs against the app; get_job_status on the newest finished
@@ -198,7 +203,10 @@ line 1's voice and then every voice made again (the dub's video rewritten, 10.0 
 ± 0.1); the script exported as .srt (3 cues; the tool has no other format, the
 .xlsx is regress.py's step 5); two subtitle looks burned, each 10.0 s ± 0.1; 3 cues
 extracted; a 5.5 s cut ± 0.2; an erase within 700 s with `frames_with_text` 0, saved
-where asked; voice_quality set, read back and put back; and no line of any tool
+where asked; voice_quality set, read back and put back; the cancelled dub resumed and
+cancelled again; two sentences read by the free voice, laid on the clip and saved as an
+.mp3 and an .mp4 (10.0 s ± 0.1); the three tools for an AI outside the app refused
+inside it; and no line of any tool
 answer holds an e-mail address, a key of a shape `app/report_mask.py` masks (`sk-`,
 `AIza`, `ghp_`, `hf_`, a JWT) or a run of 32+ letters and digits (only the kind is
 reported, never the text; a hyphen or underscore ends a run, as in Perso's export names). It leaves two `e2e-agent-<time>` dubs (one
@@ -219,8 +227,7 @@ and puts the line back. Node 22 or later, no packages.
   in `dl/<day>/<project>/`, and Use default makes the line name Downloads and the
   kit.env value empty.
 - P3: the value set to a folder that is not there; the dialog says it cannot find it
-  once, before and after a download, and the file lands in `~/Downloads/<day>/<project>/`
-  (moved into `<folder>/p3`).
+  once. Nothing is downloaded: the file would land in the person's own Downloads.
 - P4: `dl` again; the newest finished `e2e-` erase's video (skipped with a note when
   there is none) and a Save video of a copy of `--video` each land as one .mp4 under
   `dl`, with no new file under `~/Downloads`; the draft card Save video leaves is deleted.

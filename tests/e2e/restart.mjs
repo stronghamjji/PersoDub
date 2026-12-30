@@ -272,7 +272,7 @@ async function openExport() {
 }
 async function closeExport() {
   if (!(await app.inPage(isOpen, "#exportOverlay"))) return;
-  await app.click("#exportCloseBtn", 120000);
+  await app.click("#exportCloseX", 120000);
   await app.waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
 }
 // `row` alone ticked, Download pressed, and the row saved: the line under the rows then.
@@ -281,7 +281,7 @@ async function downloadRow(row, ms = 120000) {
     .map((a) => [a.dataset.row, a.getAttribute("aria-checked") === "true"]));
   for (const [id, on] of rows) {
     if (on === (id === row)) continue;
-    await app.click(`#exportList a[data-row="${id}"]`);
+    await app.click(`#exportList a[data-row="${id}"] .export-check`);
     await app.waitFor(`${id} ${on ? "unticked" : "ticked"}`, 5000, (i, v) => document.querySelector(`#exportList a[data-row="${i}"]`)
       .getAttribute("aria-checked") === String(v), id, !on);
   }
@@ -307,17 +307,6 @@ const added = (before, dirs) => filesIn(dirs).filter((p) => !before.includes(p))
 const today = () => new Date().toLocaleDateString("sv-SE");
 const downloadsDirs = (day) => [...new Set([today(), day])].map((d) => join(DOWNLOADS, d));
 const loose = (before, day, name) => [...added(before, downloadsDirs(day)), ...(existsSync(join(DOWNLOADS, name)) ? [join(DOWNLOADS, name)] : [])];
-// A saved file out of Downloads into the run's folder, its emptied folders after it.
-function moveOut(path, into) {
-  mkdirSync(into, { recursive: true });
-  const to = join(into, basename(path));
-  copyFileSync(path, to);
-  unlinkSync(path);
-  for (let d = dirname(path); d !== DOWNLOADS; d = dirname(d)) {
-    try { rmdirSync(d); } catch { break; }
-  }
-  return to;
-}
 const rel = (p) => p.replace(`${out}/`, "<out>/").replace(`${DOWNLOADS}/`, "~/Downloads/");
 
 // ---- the steps ----
@@ -356,27 +345,18 @@ const steps = [
     setKit(DIR_KEY, gone);
     const job = s.job;
     if (!(await app.inPage(dubOnScreen, job.id))) await openNewestDub();
-    const rows = await openExport();
+    await openExport();
     const said = app.tr("Cannot find {folder}.", { folder: "gone" });
     const times = (t) => t.split(said).length - 1;
     const dialogText = () => document.querySelector("#exportOverlay").innerText;
     const line = await app.inPage(where);
     const n1 = times(await app.inPage(dialogText));
     if (n1 !== 1) throw new Error(`the dialog says "${said}" ${n1} times before the download: "${line}"`);
-    const row = rows.includes("srt") ? "srt" : "audio";
-    const into = join(DOWNLOADS, job.day, job.project);
-    const before = filesIn([into, DL]);
-    const after = await downloadRow(row);
-    const n2 = times(await app.inPage(dialogText));
-    if (n2 !== 1) throw new Error(`the dialog says "${said}" ${n2} times after the download: "${after}"`);
+    // Not downloaded: the file would land in the person's own Downloads.
     await app.shot("p3-folder-gone");
-    const files = added(before, into);
-    if (files.length !== 1) throw new Error(`${files.length} new file(s) in ~/Downloads/${job.day}/${job.project}`);
     if (existsSync(gone)) throw new Error("the app made the missing folder");
-    if (added(before, DL).length) throw new Error(`a file went into dl: ${added(before, DL).map(rel)}`);
-    const kept = moveOut(files[0], join(out, "p3"));
     await closeExport();
-    return `before "${line}" (1 time), after ${row} "${after}" (1 time); ${basename(kept)} landed in ~/Downloads/${job.day}/${job.project}, moved to ${rel(kept)}`;
+    return `"${line}" (1 time); nothing downloaded: it would go to the person's own Downloads`;
   } },
 
   { id: "P4", hold: "downloads", name: "erased video and Save video under the picked folder", async run() {

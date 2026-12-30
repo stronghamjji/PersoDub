@@ -6,7 +6,7 @@
 // the one dub it starts runs on this computer and is stopped at once.
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
-import { shown, isOpen, isClosed, onHome, textOf, sleep } from "../lib/cdp.mjs";
+import { shown, isOpen, isClosed, onHome, textOf, sleep, Skip } from "../lib/cdp.mjs";
 import { dubFromHome, openAdvanced } from "../lib/home.mjs";
 
 export const area = "prep";
@@ -196,7 +196,8 @@ export const steps = [
       await needPrep(app);
       const rows = await app.api("/api/models");
       const sep = (rows.models || rows).find((m) => m.id === "vocal-separator");
-      if (!sep || sep.state === "ready") throw new Error(`Mel-Band RoFormer is ${sep ? sep.state : "not listed"}: Start would dub, not ask`);
+      if (!sep) throw new Error("Mel-Band RoFormer is not listed");
+      if (sep.state === "ready") throw new Skip("Mel-Band RoFormer is downloaded here: Start would dub, not ask");
       const was = await app.inPage(() => document.querySelector("#sepSelect").value);
       await pickStage(app, "sepSelect", "roformer");
       try {

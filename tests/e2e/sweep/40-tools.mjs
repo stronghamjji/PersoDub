@@ -17,8 +17,8 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, unlinkSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
-import { homedir } from "node:os";
 import { sleep, shown, onHome, textOf } from "../lib/cdp.mjs";
+import { downloadsDir } from "../lib/downloads.mjs";
 import { eraseFromHome, captionsFromHome } from "../lib/home.mjs";
 
 export const area = "tools";
@@ -27,7 +27,7 @@ const TICKS_KEY = "persodub.exportTicks";
 const AUDIO_KEY = "persodub.exportAudio";
 const FFPROBE = process.env.PERSODUB_FFPROBE || "ffprobe";
 const FFMPEG = process.env.PERSODUB_FFMPEG || "ffmpeg";
-const DOWNLOADS = (process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS) : join(homedir(), "Downloads"));
+const DOWNLOADS = downloadsDir();
 
 // ---- files ------------------------------------------------------------------
 
@@ -120,7 +120,7 @@ async function downloadTicked(app) {
   });
 }
 async function closeExport(app) {
-  await app.click("#exportCloseBtn");
+  await app.click("#exportCloseX");
   await app.waitFor("the Download dialog to close", 5000, () => !document.querySelector("#exportOverlay").classList.contains("open"));
 }
 
@@ -212,7 +212,7 @@ const ALL = [
       s.video = join(ctx.out, `${s.name}.mp4`);
       copyFileSync(ctx.video, s.video);
       await home(app);
-      // Home's Erase subtitles page: the file in its box, then Next.
+      // The menu's Erase subtitles: the file into its tab's Import block.
       await eraseFromHome(app, s.video);
     }
     // The held video's id is in the picture's address from the start.
@@ -308,15 +308,15 @@ const ALL = [
   } },
 
   { group: "erase", name: "erase column", looks: ["#eraseBody"], async run(app) {
-    // The "What you get" card under the Area card is gone (owner, 2026-11-29).
+    // The "What you get" card stands under the Area card while the box is placed (ui/src/eraseScreen.mjs).
     const c = await app.inPage(() => {
       const body = document.querySelector("#eraseBody");
-      return { w: innerWidth, h: innerHeight, scroll: body.scrollHeight, client: body.clientHeight, card: !!document.querySelector("#eraseResult") };
+      return { w: innerWidth, h: innerHeight, scroll: body.scrollHeight, client: body.clientHeight, card: document.querySelector("#eraseResult")?.getClientRects().length > 0 };
     });
     if (c.w !== 1280 || c.h !== 800) throw new Error(`the window is ${c.w}x${c.h}; this check is for 1280x800`);
-    if (c.card) throw new Error("the What you get card is back");
+    if (!c.card) throw new Error("the What you get card is not shown under the Area card");
     if (c.scroll !== c.client) throw new Error(`the left column scrolls: scrollHeight ${c.scroll}, clientHeight ${c.client}`);
-    return `${c.w}x${c.h}; no What you get card; column scrollHeight ${c.scroll} = clientHeight ${c.client}`;
+    return `${c.w}x${c.h}; the What you get card shown; column scrollHeight ${c.scroll} = clientHeight ${c.client}`;
   } },
 
   { group: "erase", name: "erase run", looks: ["#erasePartCard", "#tabErase"], async run(app, ctx) {
@@ -404,7 +404,7 @@ const ALL = [
     await downloadsSoFar(app);
     s.capVideo = join(ctx.out, `e2e-tools-${ctx.stamp}-cap.mp4`);
     copyFileSync(ctx.video, s.capVideo);
-    // Home's Burn in subtitles page: the video and the .srt in its two boxes, then Next.
+    // The menu's Burn in subtitles: the video and the .srt into its tab's two blocks.
     await home(app);
     await captionsFromHome(app, s.capVideo, ctx.srt);
     const f = await app.waitFor("the files row over the looks", 120000, () => {

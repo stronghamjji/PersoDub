@@ -10,6 +10,7 @@
 // Download button is counted, never pressed; a sign-in is never started.
 // Notes never carry an account address or a home folder's name.
 import { onHome, shown, sleep, Skip } from "../lib/cdp.mjs";
+import { signedIn } from "../lib/home.mjs";
 
 export const area = "agent";
 
@@ -62,10 +63,11 @@ const rowAt = (w, models) => {
     && (!w || k.querySelector(".menu-name").firstChild.nodeValue.trim() === w));
 };
 async function pick(app, vendor, model) {
+  if (!(await signedIn(app, vendor.toLowerCase()))) throw new Skip(`${vendor} not signed in`);
   if (await app.inPage(() => document.querySelector("#assistantMenu").hidden)) await app.click("#assistantModelBtn");
   const v = await app.waitFor(`${vendor} in the model menu`, 10000, rowAt, vendor, false);
   await app.click(`#assistantMenu > :nth-child(${v})`);
-  // Codex not signed in opens the ChatGPT sign-in instead of its models:
+  // Codex signed out meanwhile opens the ChatGPT sign-in instead of its models:
   // closed with its Cancel, never signed in, and the pass skipped.
   const opened = await app.waitFor(`${vendor}'s models`, 30000, () => document.querySelector("#chatgptSignInOverlay").classList.contains("open")
     ? "sign-in" : !!document.querySelector("#assistantMenu .menu-back"));
@@ -336,7 +338,9 @@ export const steps = [
       try { p = JSON.parse(st.pick || "null"); } catch { p = null; }
       p = p && p.agent ? p : { agent: "claude", model: "opus" };
       const vendor = p.agent === "claude" ? "Claude" : "Codex";
-      await pick(app, vendor, p.agent === "claude" ? (CLAUDE_LABELS[p.model] || p.model) : p.model);
+      // Signed out, it cannot be picked in the menu; the saved words below bring it back.
+      const there = await signedIn(app, p.agent);
+      if (there) await pick(app, vendor, p.agent === "claude" ? (CLAUDE_LABELS[p.model] || p.model) : p.model);
       // The saved words exactly as they were, or none, as at the start.
       await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; }, PICK_KEY, st.pick);
       const label = await app.inPage(() => document.querySelector("#assistantModelLabel").textContent.trim());
@@ -345,6 +349,6 @@ export const steps = [
       await app.click("#topbarBackHome");
       await app.waitFor("Home", 10000, onHome);
       await app.waitFor("the panel to be off Home", 5000, () => !document.querySelector("#agentStrip").getClientRects().length);
-      return `picked ${vendor} · ${p.model} again, label "${label}" (was "${st.label}"), saved pick restored; conversation folded, on Home, panel closed`;
+      return `${there ? `picked ${vendor} · ${p.model} again` : `${vendor} not signed in, not picked in the menu`}, label "${label}" (was "${st.label}"), saved pick restored; conversation folded, on Home, panel closed`;
     } },
 ];

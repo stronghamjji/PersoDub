@@ -419,8 +419,8 @@ export const steps = [
       if (!r) throw new Error("step 1 did not run");
       await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; }, CHOICES_KEY, r.choices);
       await toHome(app);
-      // This run's, and any an earlier run of the area left behind.
-      const mine = async () => (await app.api("/api/dub/jobs")).jobs.filter((j) => nameOf(j).startsWith(AREA_PREFIX));
+      // This run's only: Delete is for good.
+      const mine = async () => (await app.api("/api/dub/jobs")).jobs.filter((j) => nameOf(j).startsWith(r.prefix));
       // Anything of this area's still in line is taken out with its row's X.
       let stopped = 0;
       for (const j of (await mine()).filter((x) => LIVE.includes(x.status) && x.status !== "cancelling")) {
@@ -432,12 +432,11 @@ export const steps = [
         await until(`job ${j.id} to stop`, 60000, async () => !LIVE.includes((await getJob(app, j.id)).status));
         stopped += 1;
       }
-      const made = (await mine()).filter((j) => nameOf(j).startsWith(r.prefix)).length;
-      const older = (await mine()).length - made;
+      const made = (await mine()).length;
       const peak = await app.js(`document.querySelectorAll("#projectsGrid .proj-card").length`);
       // Each card of this area's: ... → Delete → Delete.
       let deleted = 0;
-      for (let sel = await app.inPage(cardOf, AREA_PREFIX); sel; sel = await app.inPage(cardOf, AREA_PREFIX)) {
+      for (let sel = await app.inPage(cardOf, r.prefix); sel; sel = await app.inPage(cardOf, r.prefix)) {
         if (deleted > 20) throw new Error("more than 20 cards to delete; something keeps coming back");
         // Its ... shows on a card that has the pointer or the focus: the focus, as Tab gives it,
         // with the card in the middle of the window so its menu has room under it.
@@ -456,7 +455,7 @@ export const steps = [
       const still = await mine();
       if (still.length) throw new Error(`${still.length} job(s) of this area are still listed: ${still.map((j) => `${j.id} ${j.status}`).join(", ")}`);
       await toHome(app);
-      return `${made} job(s) made${older ? ` (+${older} left by an earlier run)` : ""}, ${stopped} taken out of line here; cards ${r.cardsBefore ?? "?"} at the start, ${peak} before tidying, `
-        + `${deleted} deleted → ${after}; none of this area's left; Home, no dialog`;
+      return `${made} job(s) made, ${stopped} taken out of line here; cards ${r.cardsBefore ?? "?"} at the start, ${peak} before tidying, `
+        + `${deleted} deleted → ${after}; none of this run's left; Home, no dialog`;
     } },
 ];

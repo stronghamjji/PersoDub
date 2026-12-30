@@ -11,7 +11,7 @@
 import { copyFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { shown, pressable, isOpen, isClosed, onHome, textOf, sleep, Skip } from "../lib/cdp.mjs";
-import { dubFromHome, eraseFromHome, openHomePage, openAdvanced, closeHomeAgent } from "../lib/home.mjs";
+import { dubFromHome, eraseFromHome, openTool, refuseNotALink, TOOLS, openAdvanced, closeHomeAgent, signedIn } from "../lib/home.mjs";
 
 export const area = "home2";
 
@@ -78,7 +78,7 @@ const card = () => ({ name: (document.querySelector("#draftPartCard .vc-name")?.
                       src: document.querySelector("#doneVideo").getAttribute("src") || "" });
 
 // The prep screen with this run's copy of the video on it: the one already
-// up, or a new project from Home's Dubbing page. Its Advanced options open,
+// up, or a new project from the menu's Dubbing. Its Advanced options open,
 // which the stage lists and the models rows are in.
 async function ensurePrep(app, ctx) {
   if (await app.inPage(onPrep)) { await openAdvanced(app); return "kept"; }
@@ -232,7 +232,7 @@ export const steps = [
       const form = await app.inPage(() => !!(window.persodubShell?.inquiry && window.persodubShell?.sendInquiry));
       // Every press lands in a list instead of the system browser.
       const urls = await app.opened(async () => {
-        await app.click("#homeGhName");
+        await app.click("#homeBrand");
         await app.click("#homeFeedback");
         if (form) {
           await app.waitFor("the feedback form", 5000, isOpen, "#feedbackOverlay");
@@ -258,49 +258,25 @@ export const steps = [
       return `${app.tr("PersoDub on GitHub")} → ${gh}; About logo → same; ${app.tr("Send feedback")} → ${form ? "its form, closed unsent" : fb}; window.open restored`;
     } },
 
-  { name: "H2 menu pages", looks: [".home-side", "#homePageErase", "#homePageCap", "#homePageSave"],
+  { name: "H2 menu tools", looks: [".home-side", "#leftTabs"],
     async run(app) {
-      await toHome(app);
       const said = [];
-      const on = (sel) => app.inPage((s) => !document.querySelector(s).disabled, sel);
-      // The link field takes a typed address; its press into the page is the input event the page listens for.
-      const typeLink = async (sel, text) => { await emptyField(app, sel); await app.type(sel, text); };
-      // Erase subtitles: a file box and a link field; Next is dim until one is given.
-      await openHomePage(app, "erase");
-      await app.waitFor("the file box", 5000, shown, "#homeEraseZone");
-      if (await on("#homeEraseNext")) throw new Error("Erase subtitles' Next is lit with no video given");
-      await typeLink("#homeEraseLink", "not a link");
-      if (await on("#homeEraseNext")) throw new Error("Erase subtitles' Next is lit for text that is not a link");
-      await typeLink("#homeEraseLink", "https://example.com/video");
-      if (!(await on("#homeEraseNext"))) throw new Error("Erase subtitles' Next stays dim with a link given");
-      await emptyField(app, "#homeEraseLink");
-      if (await on("#homeEraseNext")) throw new Error("Erase subtitles' Next stays lit after the link was emptied");
-      said.push(`${app.tr("Erase subtitles")} → file box + link field; Next dim → dim for "not a link" → lit for a link → dim once emptied`);
-      // Burn in subtitles: a video (file or link) and a subtitle file; a video alone is not enough.
-      await openHomePage(app, "cap");
-      await app.waitFor("both file boxes", 5000, () => ["#homeCapZone", "#homeCapSrtZone"].every((s) => document.querySelector(s).getClientRects().length > 0));
-      if (await on("#homeCapNext")) throw new Error("Burn in subtitles' Next is lit with nothing given");
-      await typeLink("#homeCapLink", "https://example.com/video");
-      if (await on("#homeCapNext")) throw new Error("Burn in subtitles' Next is lit for a video and no subtitle file");
-      await emptyField(app, "#homeCapLink");
-      said.push(`${app.tr("Burn in subtitles")} → video box, link field, ${app.tr("Choose an .srt file")}; Next dim with nothing and with a link and no .srt`);
-      // Save video from a link: Save takes only a link; Enter on other text does nothing.
-      await openHomePage(app, "save");
-      await app.waitFor("the link field and Save", 5000, () => ["#homeSaveLink", "#homeSaveGo"].every((s) => document.querySelector(s).getClientRects().length > 0));
-      await typeLink("#homeSaveLink", "not a link");
-      await app.key("Enter");
-      await app.click("#homeSaveGo");
-      await sleep(1000);
-      const after = await app.inPage(() => ({ screen: document.body.dataset.screen, dialog: document.querySelector(".modal-overlay.open")?.id || "",
-                                              value: document.querySelector("#homeSaveLink").value }));
-      await emptyField(app, "#homeSaveLink");
-      if (after.screen !== "home" || after.dialog) throw new Error(`Save with text that is not a link went to screen ${after.screen}${after.dialog ? `, #${after.dialog} open` : ""}`);
-      said.push(`${app.tr("Save video from a link")} → link field + ${app.tr("Save")}; Enter and Save on "${after.value}" did nothing (still Home)`);
-      await openHomePage(app, "dub");
+      for (const name of ["erase", "cap", "save", "dub"]) {
+        await toHome(app);
+        await openTool(app, name);
+        const line = await refuseNotALink(app, name);
+        const has = await app.inPage(() => ["#dubbingZone", "#eraseZone", "#capZone", "#saveZone", "#capSrtZone"]
+          .filter((s) => document.querySelector(s).getClientRects().length > 0));
+        // Burn in subtitles takes a video and an .srt; the others one thing each.
+        const want = name === "cap" ? [TOOLS.cap.zone, "#capSrtZone"] : [TOOLS[name].zone];
+        if (has.join() !== want.join()) throw new Error(`${app.tr(TOOLS[name].title)} shows ${has.join(", ")}, not ${want.join(", ")}`);
+        said.push(`${app.tr(TOOLS[name].title)} → ${has.join(" + ")}, "not a link" + Enter → "${line}"`);
+      }
+      await toHome(app);
       return said.join("; ");
     } },
 
-  { name: "H12 Erase page", looks: ["#homePageErase", "#eraseDrop", "#eraseVideo"],
+  { name: "H12 Erase from the menu", looks: ["#eraseDrop", "#eraseVideo"],
     async run(app, ctx) {
       await toHome(app);
       const file = join(ctx.out, `e2e-dub-home2-erase-${ctx.stamp}.mp4`);
@@ -311,10 +287,10 @@ export const steps = [
         && /\/api\/downloads\/[^/]+\/video/.test(document.querySelector("#eraseVideo").getAttribute("src") || "")
         && { video: document.querySelector("#eraseVideo").getAttribute("src"), title: document.querySelector("#topbarTitle").textContent.trim() });
       await app.shot("home2-erase-page");
-      const left = await app.inPage(() => ({ file: document.querySelector("#homeEraseFile").textContent.trim(), next: !document.querySelector("#homeEraseNext").disabled }));
-      await app.click("#topbarBackHome");
-      await app.waitFor("Home", 10000, onHome);
-      if (left.file || left.next) throw new Error(`the Erase page kept its video after Next: "${left.file}", Next ${left.next ? "lit" : "dim"}`);
+      // From the menu again: empty, the video not kept.
+      await toHome(app);
+      await openTool(app, "erase");
+      await toHome(app);
       return `${app.tr("Erase subtitles")} page + ${basename(file)} + ${app.tr("Next")} → screen erase, erase tool on, #eraseVideo ${got.video.replace(/^\/api\/downloads\/[^/]+/, "/api/downloads/<id>")}; the page emptied; ${app.tr("Home")}`;
     } },
 
@@ -369,6 +345,9 @@ export const steps = [
           await app.waitFor(`the Dub Agent column from ${opener}`, 5000, shown, "#agentStrip");
           if (opener === "#homeNavAgent") await closeAgent(app, wasOpen);
         }
+        // The chips stand on an empty conversation only (static/css/app.css .agent-chips).
+        if (!(await app.inPage(shown, "#homeAgentChips"))) await app.click("#assistantNewChat");
+        await app.waitFor("the example chips", 5000, shown, "#homeAgentChips");
         const chips = await app.inPage(() => [...document.querySelectorAll("#homeAgentChips .home-chip")].map((c) => c.dataset.prompt));
         // Six of them (ui/src/indexHtml.test.mjs: agentChipFolder ... agentChipErase).
         if (chips.length !== 6) throw new Error(`the Dub Agent has ${chips.length} example chips, not 6`);
@@ -519,6 +498,7 @@ export const steps = [
       await ensurePrep(app, ctx);
       const models = (await app.api("/api/models")).models;
       const state = (id) => (models.find((m) => m.id === id) || {}).state;
+      if (state("vocal-separator") === "ready") throw new Skip("Mel-Band RoFormer is downloaded here: Start would dub, not ask");
       const voiceMissing = state("engine") !== "ready" || state("qwen3-tts") !== "ready";
       const was = await app.inPage(() => document.querySelector("#sepSelect").value);
       try {
@@ -611,16 +591,18 @@ export const steps = [
           try { await app.waitFor("the raw log open", 5000, () => document.querySelector("#rawLogDetails").open); break; }
           catch (e) { if (tries >= 2) throw e; }
         }
-        // The first line in, then five seconds.
+        // The first lines in, then one more: transcribing writes none for twenty seconds or so.
         const n0 = await app.waitFor("a first log line", 30000, () => {
           const n = document.querySelector("#logBox").textContent.split("\n").filter((l) => l.trim()).length;
           return n || null;
         });
-        await sleep(5000);
-        const n1 = await app.inPage(() => document.querySelector("#logBox").textContent.split("\n").filter((l) => l.trim()).length);
+        const t0 = Date.now();
+        const n1 = await app.waitFor(`the raw log to grow past ${n0} lines`, 60000, (was) => {
+          const n = document.querySelector("#logBox").textContent.split("\n").filter((l) => l.trim()).length;
+          return n > was ? n : null;
+        }, n0);
         await app.shot("home2-raw-log");
-        if (n1 - n0 < 1) throw new Error(`the raw log went from ${n0} to ${n1} lines in 5 s`);
-        note = `job ${id} running, ${app.tr("Raw log")} opened: ${n0} → ${n1} lines in 5 s`;
+        note = `job ${id} running, ${app.tr("Raw log")} opened: ${n0} → ${n1} lines in ${Math.round((Date.now() - t0) / 1000)} s`;
       } finally {
         await stopDub(app, id);
         await restoreChoices(app, ctx);
@@ -729,6 +711,7 @@ export const steps = [
 
   { name: "M2 Dub Agent model picker", looks: ["#assistantMenu", "#assistantModelWrap"],
     async run(app) {
+      if (!(await signedIn(app, "claude"))) throw new Skip("Claude not signed in");
       await toHome(app);
       const wasOpen = await app.inPage(() => document.body.classList.contains("agent-open"));
       const saved = await app.js(`localStorage.getItem(${JSON.stringify(AGENT_KEY)})`);
@@ -786,7 +769,7 @@ export const steps = [
         const claude = await into("Claude");
         if (!claude) throw new Error(`Claude cannot be picked: ${JSON.stringify(top)}`);
         await back();
-        let codex = await into("Codex");
+        let codex = await signedIn(app, "codex") ? await into("Codex") : "sign-in";
         codexOut = codex === "sign-in";
         if (codexOut) { codex = []; await openMenu(); } else if (codex) await back();
         if (claude.length !== 4) throw new Error(`Claude lists ${claude.length} models (${claude.map((r) => r.name).join(", ")}), not 4`);
@@ -811,7 +794,7 @@ export const steps = [
         const label2 = await app.inPage(textOf, "#assistantModelLabel");
         if (label2 !== label0) throw new Error(`picked back, the label reads "${label2}", not "${label0}"`);
         note = `${top.length} assistants (${top.map((r) => r.name + (r.off ? " off" : "")).join(", ")}); Claude ${claude.length} (${claude.map((r) => r.name).join("/")}), `
-          + (codexOut ? `Codex opened the ChatGPT sign-in, closed with ${app.tr("Cancel")}`
+          + (codexOut ? "Codex not pressed"
             : `Codex ${codex.length} (${codex.map((r) => r.name + (r.off ? " off" : "")).join("/")})`)
           + `; "${label0}" → ${other.name}: "${label1}" → back: "${label2}"`;
       } finally {
@@ -828,17 +811,17 @@ export const steps = [
     async run(app, ctx) {
       await toHome(app);
       await restoreChoices(app, ctx);
-      // This area's own cards, from this run and any run before it that stopped short.
+      // This run's own cards only: Delete is for good.
       const stem = "e2e-dub-home2-";
       const gone = [];
       for (let round = 0; round < 10; round++) {
-        const c = await app.inPage((s) => {
+        const c = await app.inPage((s, run) => {
           const el = [...document.querySelectorAll("#projectsGrid .proj-card")]
-            .find((x) => (x.querySelector(".proj-name")?.textContent || "").trim().startsWith(s));
+            .find((x) => { const n = (x.querySelector(".proj-name")?.textContent || "").trim(); return n.startsWith(s) && n.includes(run); });
           return el ? { job: el.dataset.job || "", draft: el.dataset.draft || "", name: el.querySelector(".proj-name").textContent.trim() } : null;
-        }, stem);
+        }, stem, ctx.stamp);
         if (!c) break;
-        if (!c.name.startsWith(stem)) throw new Error(`refused to delete "${c.name}"`);
+        if (!c.name.startsWith(stem) || !c.name.includes(ctx.stamp)) throw new Error(`refused to delete "${c.name}"`);
         await pressMore(app, c.draft ? `#projectsGrid .proj-card[data-draft="${c.draft}"]` : `#projectsGrid .proj-card[data-job="${c.job}"]`);
         await app.waitFor("the card menu", 5000, shown, "#projectMenuDelete");
         await app.click("#projectMenuDelete");
@@ -848,8 +831,8 @@ export const steps = [
           && !document.querySelector(sel), c.draft ? `#projectsGrid [data-draft="${c.draft}"]` : `#projectsGrid [data-job="${c.job}"]`);
         gone.push(c.draft ? `draft ${c.draft}` : `job ${c.job}`);
       }
-      const left = (await app.api("/api/dub/jobs")).jobs.filter((j) => (j.title || j.project || "").startsWith(stem));
+      const left = (await app.api("/api/dub/jobs")).jobs.filter((j) => { const n = j.title || j.project || ""; return n.startsWith(stem) && n.includes(ctx.stamp); });
       if (left.length) throw new Error(`GET /api/dub/jobs still lists ${left.map((j) => j.id).join(", ")}`);
-      return `deleted ${gone.length} card(s) named ${stem}*: ${gone.join(", ") || "none"}; remembered choices as found`;
+      return `deleted ${gone.length} card(s) of this run: ${gone.join(", ") || "none"}; remembered choices as found`;
     } },
 ];

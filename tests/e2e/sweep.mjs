@@ -8,6 +8,7 @@
 //   node tests/e2e/sweep.mjs --video <clip> [--srt <file>] [--out <folder>] [--port 9333] [--only home,settings]
 //       [--fixtures <folder>]
 //
+// E2E_DOWNLOADS=<folder> is required: a test folder the app under test saves its downloads into (lib/downloads.mjs).
 // --fixtures is where the import area finds (or makes) its odd inputs; --video's folder when left out.
 // PERSODUB_KIT_DIR=<the app's kit>: Settings > Privacy's switch is turned only on a kit whose kit.env has the three preview lines (lib/kit.mjs), skipped otherwise.
 // Writes NN-<area>-<step>.png, report.md and report.json into <folder>; exits 1 when a step fails.
@@ -16,6 +17,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { connect, Skip } from "./lib/cdp.mjs";
+import { downloadsDir, savesThere } from "./lib/downloads.mjs";
 
 const { values: opt } = parseArgs({ options: {
   video: { type: "string" }, srt: { type: "string" }, out: { type: "string" }, port: { type: "string", default: "9333" },
@@ -24,6 +26,7 @@ if (!opt.video || !existsSync(opt.video)) {
   console.error("usage: node tests/e2e/sweep.mjs --video <short mp4 with speech> [--srt <file>] [--out <folder>] [--port 9333] [--only a,b] [--fixtures <folder>]");
   process.exit(2);
 }
+downloadsDir();
 const dir = join(import.meta.dirname, "sweep");
 const only = opt.only ? new Set(opt.only.split(",")) : null;
 const modules = [], known = [];
@@ -44,6 +47,7 @@ const stamp = clock(startedAt).replace(/[-:]/g, "").replace(" ", "-");
 const out = resolve(opt.out || `e2e-sweep-${stamp}`);
 mkdirSync(out, { recursive: true });
 const app = await connect({ port: opt.port, out });
+await savesThere(app);
 const ctx = { video: resolve(opt.video), srt: opt.srt ? resolve(opt.srt) : "", out, stamp, state: {},
               fixtures: resolve(opt.fixtures || dirname(resolve(opt.video))) };
 

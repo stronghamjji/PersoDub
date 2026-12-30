@@ -17,9 +17,9 @@ import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
 import { connect, isClosed, isOpen, onHome, shown, sleep } from "./lib/cdp.mjs";
-import { dubFromHome, captionsFromHome, openHomePage, PAGES } from "./lib/home.mjs";
+import { dubFromHome, captionsFromHome, openTool, TOOLS } from "./lib/home.mjs";
+import { downloadsDir, savesThere } from "./lib/downloads.mjs";
 
 const { values: opt } = parseArgs({ options: {
   video: { type: "string" }, out: { type: "string" }, port: { type: "string", default: "9333" },
@@ -28,6 +28,7 @@ if (!opt.video || !existsSync(opt.video)) {
   console.error("usage: node tests/e2e/click.mjs --video <short mp4 with speech> [--out <folder>] [--port 9333] [--translator hunyuan]");
   process.exit(2);
 }
+const DOWNLOADS = downloadsDir();
 const startedAt = new Date();
 // "2026-10-21 00:40:12": the computer's own clock, as the report says it.
 const clock = (d = new Date()) => d.toLocaleString("sv-SE");
@@ -63,6 +64,7 @@ function seconds(path) {
 // ---- the control port ------------------------------------------------------
 // The connection and the presses are tests/e2e/lib/cdp.mjs's, shared with the other runs.
 const app = await connect({ port: opt.port, out });
+await savesThere(app);
 const { origin, page, send, js, inPage, waitFor, api, click, choose, shot, snippet, tr } = app;
 
 // The look a project has saved, once its debounced save lands: how long that took.
@@ -96,15 +98,15 @@ async function downloadTicked() {
   }).catch(() => null);
 }
 async function closeExport() {
-  await click("#exportCloseBtn");
+  await click("#exportCloseX");
   await waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
 }
-// A job's saved files, out of the person's Downloads and into the run's
+// A job's saved files, out of the run's downloads folder (lib/downloads.mjs) and into the run's
 // folder, so a nightly run leaves nothing behind there -- and only ever out of
 // this run's own folder: [name, path, bytes] for each.
 function moveOut(job, project, count, into) {
   if (job.project !== project) throw new Error(`the job's project is "${job.project}", not ${project}; Downloads left alone`);
-  const dir = (process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS, job.day, job.project) : join(homedir(), "Downloads", job.day, job.project));
+  const dir = join(DOWNLOADS, job.day, job.project);
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => !f.startsWith(".")) : [];
   if (files.length !== count) throw new Error(`${dir} holds ${files.length} file(s) for ${count} saved`);
   mkdirSync(join(out, into), { recursive: true });
@@ -136,18 +138,22 @@ async function homeStep() {
   if (dialog) throw new Error(`#${dialog} is open; the run starts with no dialog in the way`);
   if (!(await inPage(onHome))) await click("#topbarBackHome");
   await waitFor("the Home screen", 10000, onHome);
-  for (const sel of ["#homePerso", "#homeGhName", "#homeNavDub", "#homeNavErase", "#homeNavCaptions", "#homeNavSave"]) {
+  for (const sel of ["#homePerso", "#homeBrand", "#homeNavDub", "#homeNavErase", "#homeNavCaptions", "#homeNavSave"]) {
     await waitFor(`${sel} on show`, 5000, shown, sel);
   }
-  // Each menu button shows its own page under its name; the run ends on the Dubbing page, where it starts.
-  for (const name of ["erase", "cap", "save", "dub"]) await openHomePage(app, name);
+  // Each menu button opens the work screen on its own tab, empty; Home again after each.
+  for (const name of ["erase", "cap", "save", "dub"]) {
+    await openTool(app, name);
+    await click("#topbarBackHome");
+    await waitFor("the Home screen", 10000, onHome);
+  }
   if (!(await js(`document.querySelector("#homePerso img").naturalWidth`))) throw new Error("the Perso pill's wordmark did not load");
   const grid = await waitFor("the project grid to paint", 15000, () => {
     const g = document.querySelector("#projectsGrid");
     const n = g.querySelectorAll(".proj-card").length;
     return n ? `${n} cards` : g.querySelector(".projects-empty") ? "no projects yet" : "";
   });
-  return { note: `Perso pill, GitHub button, four menu pages (${Object.values(PAGES).map((p) => tr(p.title)).join(", ")}); grid ${grid}` };
+  return { note: `Perso pill, GitHub button, four menu tools (${Object.values(TOOLS).map((p) => tr(p.title)).join(", ")}); grid ${grid}` };
 }
 
 async function settingsStep(snap) {
@@ -164,7 +170,7 @@ async function settingsStep(snap) {
 }
 
 async function newProjectStep(snap, base) {
-  // Home's Dubbing page: the file in its box, held on the page, then Next.
+  // The menu's Dubbing: the file into its tab's Import block.
   await dubFromHome(app, video);
   const ready = await waitFor("the draft card with Start lit", 120000, () => {
     const s = document.querySelector("#dubbingImportStatus");
@@ -331,7 +337,7 @@ async function backHomeStep(snap) {
 async function captionsStep(snap, base) {
   if (!(await inPage(onHome))) await click("#topbarBackHome");
   await waitFor("the Home screen", 10000, onHome);
-  // Home's Burn in subtitles page: the video and the subtitle file in its two boxes, then Next.
+  // The menu's Burn in subtitles: the video and the subtitle file into its tab's two blocks.
   await captionsFromHome(app, capVideo, capSrt);
   const files = await waitFor("the files row over the looks", 60000, () => {
     const s = document.querySelector("#capImportStatus");
@@ -359,7 +365,7 @@ async function captionsStep(snap, base) {
   }
   // Both ticked, the way a person ticks them.
   for (const r of rows.filter((r) => !r.ticked)) {
-    await click(`#exportList a[data-row="${r.id}"]`);
+    await click(`#exportList a[data-row="${r.id}"] .export-check`);
     await waitFor(`${r.id} ticked`, 5000, (id) => document.querySelector(`#exportList a[data-row="${id}"]`)
       .getAttribute("aria-checked") === "true", r.id);
   }

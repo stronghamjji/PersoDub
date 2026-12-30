@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Dub Agent's tools, every one of the 23 in app/mcp_server.py, called the
+"""The Dub Agent's tools, every one of the 30 in app/mcp_server.py, called the
 way a terminal AI calls them: over MCP on stdio, against a running app.
 
     python tests/e2e/agent-tools.py --base http://127.0.0.1:51404 \\
@@ -32,7 +32,8 @@ from regress import Fail, Skip, cue_count, run_step, seconds
 TOOLS = ("get_script", "edit_script_line", "check_fit", "export_script", "get_job_status", "remake_voices",
          "remake_line_voice", "proofread_dub", "retranslate_lines", "change_speaker", "extract_subtitles",
          "queue_dub", "get_setup", "set_default", "download_model", "list_videos", "cut_clip", "download_video",
-         "erase_subtitles", "save_erased", "list_jobs", "cancel_dub", "burn_subtitles")
+         "erase_subtitles", "save_erased", "list_jobs", "cancel_dub", "burn_subtitles", "resume_dub", "make_voice",
+         "put_voice_on_video", "save_voice", "list_perso_workspaces", "set_perso_workspace", "sign_in_chatgpt")
 # What get_script's docstring promises on every line ("reworded" is a Perso dub's only).
 LINE_FIELDS = ("line", "start", "end", "slot", "source", "source_line", "text", "estimated", "fits", "over",
                "speaker", "audio_sec", "voice_stale", "untranslated")
@@ -47,7 +48,8 @@ REFUSE_LIMIT = 20
 QUEUE_TIMEOUT = 45 * 60
 RUN_TIMEOUT = 20 * 60
 ENDED = ("done", "error", "cancelled")
-EDIT_MARKER = "에이전트 시험 문장입니다"
+# Longer than any translation of line 2: Hunyuan's new words are kept only when no longer than the old (app/retranslate.py).
+EDIT_MARKER = "이것은 에이전트 도구를 시험하느라 일부러 아주 길게 적어 넣은 문장입니다"
 # The gate's own words when a confirm comes in the reply that asked.
 NOT_ANSWERED = "The user has not answered yet."
 # What no tool answer may carry: an e-mail address, a key in one of the shapes
@@ -172,7 +174,7 @@ def follow(ctx, jid, what, until=ENDED):
             break
         since, limit = (joined, QUEUE_TIMEOUT) if began is None else (began, RUN_TIMEOUT)
         if now - since > limit:
-            agent.call("cancel_dub", job_id=jid)
+            agent.call("cancel_dub", job_id=jid, refers_to="named")
             raise Fail(f"{what} {jid} still {status['status']} after {limit // 60} min; cancelled it")
         line = ((status.get("logs") or [""])[-1])[:100]
         if (status["status"], line) != shown:
@@ -221,7 +223,7 @@ def video_of(ctx):
 # ---------------------------------------------------------------------------
 
 def step_tools_list(ctx):
-    """tools/list names the 23 tools, each with a description."""
+    """tools/list names the 30 tools, each with a description."""
     tools = ctx["agent"].request("tools/list", {}, 60)["tools"]
     names = {t["name"] for t in tools}
     short = [t["name"] for t in tools if len(t.get("description") or "") < 40]
@@ -229,7 +231,7 @@ def step_tools_list(ctx):
         raise Fail(f"{len(tools)} tools; missing {sorted(set(TOOLS) - names)}, unexpected "
                    f"{sorted(names - set(TOOLS))}, description under 40 characters {short}")
     least = min(len(t["description"]) for t in tools)
-    return f"{len(tools)} tools, the 23 expected, every description {least}+ characters"
+    return f"{len(tools)} tools, the {len(TOOLS)} expected, every description {least}+ characters"
 
 
 def step_setup(ctx):
@@ -325,12 +327,13 @@ def step_cancel(ctx):
         raise Fail(f"{jid} ended {status['status']} before it could be cancelled")
     percent = status.get("percent")
     asked = time.monotonic()
-    ctx["agent"].call("cancel_dub", job_id=jid)
+    ctx["agent"].call("cancel_dub", job_id=jid, refers_to="running")
     status, _, _ = follow(ctx, jid, "cancelling")
     took = time.monotonic() - asked
     if status["status"] != "cancelled" or took > CANCEL_LIMIT:
         raise Fail(f"{jid} {status['status']} {took:.0f}s after cancel_dub")
-    again = ctx["agent"].refused("cancel_dub", job_id=jid)
+    ctx["cancelled"] = jid
+    again = ctx["agent"].refused("cancel_dub", job_id=jid, refers_to="named")
     return (f"plan: \"{plan['message'][:70]}...\" {plan['seconds']}s; a yes in the same reply refused; "
             f"next reply started {jid}; running after {queued:.0f}s in line (at {percent}%), "
             f"cancelled {took:.0f}s after cancel_dub; again: \"{again}\"")
@@ -658,15 +661,67 @@ def step_download_video(ctx):
     return f"\"{said}\" in {took:.1f}s, the app's own sentence"
 
 
+def step_resume(ctx):
+    """resume_dub carries on the dub step 4 cancelled; it is then cancelled again.
+    A finished dub has nothing to resume and is refused."""
+    if not ctx.get("cancelled"):
+        raise Skip("needs the dub step 4 cancelled")
+    agent, jid = ctx["agent"], ctx["cancelled"]
+    done = agent.refused("resume_dub", job_id=dub(ctx))
+    agent.call("resume_dub", job_id=jid)
+    ctx["job"] = jid
+    status, queued, _ = follow(ctx, jid, "resumed dub", until=("running",) + ENDED)
+    if status["status"] != "running":
+        raise Fail(f"{jid} ended {status['status']} after resume_dub")
+    agent.call("cancel_dub", job_id=jid, refers_to="running")
+    status, _, _ = follow(ctx, jid, "cancelling")
+    if status["status"] != "cancelled":
+        raise Fail(f"{jid} {status['status']} after the second cancel_dub")
+    return f"{jid} running again after {queued:.0f}s, then cancelled; the finished dub refused: \"{done[:120]}\""
+
+
+def step_voice(ctx):
+    """make_voice, put_voice_on_video and save_voice: two sentences read by the free voice, laid on the clip
+    with its own sound removed, saved as an .mp3 and as an .mp4 as long as the clip. Perso's voice and a video
+    with no word on its sound are refused."""
+    agent = ctx["agent"]
+    models = {m["id"]: m["state"] for m in agent.call("get_setup")["models"]}
+    if models.get("supertonic") == "not_downloaded":
+        raise Skip("the free voice model is not downloaded here")
+    paid = agent.refused("make_voice", text="Hello.", language="en", model="perso")
+    jid = agent.call("make_voice", text="Hello there. This is a short test.", language="en")["job_id"]
+    video = copy_to(ctx, "voice", f"e2e-agent-voice-{ctx['stamp']}.mp4")
+    unsaid = agent.refused("put_voice_on_video", job_id=jid, video_path=video)
+    put = agent.call("put_voice_on_video", job_id=jid, video_path=video, starts={"1": 0.5}, sound="none", timeout=300)
+    into = os.path.join(ctx["out"], "voice")
+    for kind in ("mp3", "mp4"):
+        agent.call("save_voice", job_id=jid, format=kind, dir=into, timeout=300)
+    saved = {k: [f for f in os.listdir(into) if f.endswith(k) and os.path.join(into, f) != video] for k in (".mp3", ".mp4")}
+    if any(len(v) != 1 for v in saved.values()):
+        raise Fail(f"saved {saved}; put_voice_on_video said {put}")
+    length = near("the .mp4", os.path.join(into, saved[".mp4"][0]), ctx["clip_sec"], LENGTH_TOLERANCE)
+    return (f"{jid}: .mp3 {seconds(os.path.join(into, saved['.mp3'][0])):.2f}s, {length}; Perso's voice refused "
+            f"(\"{paid[:60]}...\"), a video with no word on its sound refused (\"{unsaid[:60]}...\")")
+
+
+def step_app_only(ctx):
+    """The three tools for an AI outside the app each refuse inside it, and say where in Settings the user does it."""
+    agent = ctx["agent"]
+    said = [agent.refused("list_perso_workspaces"), agent.refused("set_perso_workspace", workspace=1), agent.refused("sign_in_chatgpt")]
+    if any(not w.startswith("Inside the app the user ") or "in Settings" not in w for w in said):
+        raise Fail(f"answered {said}")
+    return f"\"{said[0]}\"; \"{said[2]}\""
+
+
 def step_leaks(ctx):
     """No line of any tool answer carries an e-mail address, an sk- key or a 32+
-    character token; and every one of the 23 tools was called."""
+    character token; and every one of the 30 tools was called."""
     leaks = ctx["leaks"]
     uncalled = sorted(set(TOOLS) - ctx["called"])
     if leaks or uncalled:
         found = sorted({f"{kind} in {tool}" for tool, kind in leaks})
         raise Fail(f"{len(leaks)} lines with {', '.join(found) or 'nothing'}; not called: {uncalled}")
-    return f"{ctx['answers']} answers checked, 0 lines leaking; {len(ctx['called'])} of 23 tools called"
+    return f"{ctx['answers']} answers checked, 0 lines leaking; {len(ctx['called'])} of {len(TOOLS)} tools called"
 
 
 STEPS = (("1. tools/list", step_tools_list),
@@ -693,7 +748,10 @@ STEPS = (("1. tools/list", step_tools_list),
          ("21. set_default", step_set_default),
          ("22. download_model", step_download_model),
          ("23. download_video", step_download_video),
-         ("24. No secrets, every tool", step_leaks))
+         ("24. resume_dub", step_resume),
+         ("25. make_voice, put_voice_on_video, save_voice", step_voice),
+         ("26. the Settings-only three", step_app_only),
+         ("27. No secrets, every tool", step_leaks))
 
 
 def write_report(ctx, rows, began):
@@ -721,7 +779,7 @@ def write_report(ctx, rows, began):
 
 def main():
     repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    parser = argparse.ArgumentParser(description="Call the Dub Agent's 23 tools against a running app.")
+    parser = argparse.ArgumentParser(description="Call the Dub Agent's 30 tools against a running app.")
     parser.add_argument("--base", required=True, help="the running app, e.g. http://127.0.0.1:51404")
     parser.add_argument("--clip", required=True, help="about 10 seconds of English speech with burned-in subtitles")
     parser.add_argument("--srt", required=True, help="a three-cue .srt for that clip")
@@ -739,9 +797,9 @@ def main():
     stamp = datetime.now().strftime("%H%M%S")
     ctx = {"args": args, "repo": repo, "out": out, "job": None, "called": set(), "answers": 0, "leaks": [],
            "python": args.python or (venv if os.path.exists(venv) else sys.executable),
-           "clip_sec": seconds(args.clip), "t0": time.monotonic()}
+           "clip_sec": seconds(args.clip), "stamp": stamp, "t0": time.monotonic()}
     os.makedirs(out, exist_ok=True)
-    # Short names: a 32-character run of letters would read as a token to step 24.
+    # Short names: a 32-character run of letters would read as a token to step 27.
     ctx["dub_clip"] = copy_to(ctx, "input", f"e2e-agent-{stamp}.mp4")
     ctx["erase_clip"] = copy_to(ctx, "erase", f"e2e-agent-erase-{stamp}.mp4")
     began = datetime.now().astimezone()

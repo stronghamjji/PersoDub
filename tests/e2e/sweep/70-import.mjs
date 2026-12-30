@@ -1,8 +1,8 @@
-// Every way a video gets in, and the odd inputs: Home's Dubbing page (file
+// Every way a video gets in, and the odd inputs: the menu's Dubbing (file
 // box, the held video, Next), two videos at once (the New project dialog,
 // Cancel, then Start and both stopped from the queue), a file that is
 // not a video, a silent video dubbed to its end, a video over 30 minutes and
-// Remove, the Dubbing page's link field (not a link, a link that cannot be fetched),
+// Remove, the Dubbing tab's link field (not a link, a link that cannot be fetched),
 // Save video from a link and a kept stretch saved to Downloads, a draft kept on Home and
 // opened again, the remembered choices, and every card the area made deleted.
 // Each video goes in as a copy named e2e-imp-<what>-<stamp> in the run's
@@ -12,9 +12,9 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
-import { homedir } from "node:os";
 import { sleep, shown, pressable, isOpen, isClosed, onHome, textOf, Skip } from "../lib/cdp.mjs";
-import { dubFromHome, holdOnDubbingPage, openHomePage, openAdvanced } from "../lib/home.mjs";
+import { downloadsDir } from "../lib/downloads.mjs";
+import { dubFromHome, openTool, refuseNotALink, TOOLS, openAdvanced } from "../lib/home.mjs";
 
 export const area = "import";
 
@@ -79,7 +79,7 @@ const card = () => ({ name: (document.querySelector("#draftPartCard .vc-name")?.
                       len: (document.querySelector("#draftPartCard .vc-len")?.textContent || "").trim(),
                       label: (document.querySelector("#draftSetup .draft-label > span")?.textContent || "").trim(),
                       src: document.querySelector("#doneVideo").getAttribute("src") || "" });
-// The six stage rows' labels where the options block is now.
+// Advanced options' three rows (quality, speakers, original language) where the block is now.
 const rowLabels = (within) => [...document.querySelectorAll(`${within} #advancedBody .opt-row > label`)].map((l) => l.textContent.trim());
 // Home's cards as drawn.
 const cards = () => [...document.querySelectorAll("#projectsGrid .proj-card")].map((c) => ({
@@ -105,7 +105,7 @@ async function waitPrep(app, ms = 120000, before = {}) {
   return app.inPage(card);
 }
 
-// Home → Dubbing page → `src` as a copy in its file box → Next: the Before dubbing card.
+// Home → the menu's Dubbing → `src` as a copy in its Import block: the Before dubbing card.
 async function newDraft(app, ctx, tag, src = ctx.video, ms = 120000) {
   const file = copyIn(ctx, tag, src);
   await toHome(app);
@@ -264,49 +264,34 @@ async function deleteCard(app, card, more) {
 }
 
 export const steps = [
-  { name: "Dubbing page import", looks: ["#homePageDub", "#draftSetup", "#projectOverlay"],
+  { name: "Dubbing page import", looks: ["#dubbingImport", "#draftSetup", "#projectOverlay"],
     async run(app, ctx) {
       await toHome(app);
       ctx.state.impKeys = {};
       for (const k of KEYS) ctx.state.impKeys[k] = await app.js(`localStorage.getItem(${JSON.stringify(k)})`);
       ctx.state.impCardsAtStart = (await app.inPage(cards)).length;
       ctx.state.impJobs = [];
-      const file = copyIn(ctx, "card", ctx.video);
+      const file2 = copyIn(ctx, "card", ctx.video);
       const was = await app.inPage(refusalLines, REFUSALS);
-      // The file box holds the video on the page, beside the languages and choices, until Next.
-      await holdOnDubbingPage(app, file);
-      const held = await app.inPage(() => ({ name: document.querySelector("#homeVideoName").textContent.trim(),
-        meta: document.querySelector("#homeVideoMeta").textContent.trim(), box: document.querySelector("#uploadZone").getClientRects().length > 0,
-        replace: document.querySelector("#homeVideoReplace").getClientRects().length > 0, remove: document.querySelector("#homeVideoRemove").getClientRects().length > 0 }));
-      if (held.name !== basename(file) || held.box || !held.replace || !held.remove) throw new Error(`the held video card: ${JSON.stringify(held)}`);
-      await app.shot("import-dubbing-page-held");
-      // Take out and the file box is back, Next dim; then a video in again. A second copy under another
-      // name: the same file picked again fires no change (the box does not empty its input), and nothing is held.
-      await app.click("#homeVideoRemove");
-      await app.waitFor("the file box back", 5000, () => document.querySelector("#homeVideoCard").hidden && document.querySelector("#uploadZone").getClientRects().length > 0
-        && document.querySelector("#homeNextBtn").disabled);
-      const file2 = copyIn(ctx, "card2", ctx.video);
       await dubFromHome(app, file2);
       const c = await waitPrep(app, 120000, was);
       if (c.label !== app.tr("Before dubbing")) throw new Error(`the card is headed "${c.label}", not "${app.tr("Before dubbing")}"`);
       if (c.name !== basename(file2) || c.len !== "00:10") throw new Error(`the video card reads "${c.name}" "${c.len}"`);
       ctx.state.impPrepRows = await app.inPage(rowLabels, "#draftOptionsSlot");
-      if (ctx.state.impPrepRows.length !== 6) throw new Error(`Before dubbing has ${ctx.state.impPrepRows.length} stage rows: ${ctx.state.impPrepRows.join(", ")}`);
+      if (ctx.state.impPrepRows.length !== 3) throw new Error(`Before dubbing has ${ctx.state.impPrepRows.length} rows under Advanced options: ${ctx.state.impPrepRows.join(", ")}`);
       await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
-      return `${app.tr("Dubbing")} page → file box → held "${held.name}" ${held.meta} (box gone, ${app.tr("Replace")} and ${app.tr("Take out")} shown) → ${app.tr("Take out")}: box back, Next dim → another copy → ${app.tr("Next")} → ${c.name} → "${c.label}" ${c.len}, ${ctx.state.impPrepRows.length} stage rows; ${app.tr("Home")}`;
+      return `${app.tr("Dubbing")} → Import block → ${c.name} ${c.len}, "${c.label}", ${ctx.state.impPrepRows.length} rows under Advanced options`;
     } },
 
   { name: "two videos at once", looks: ["#projectOverlay", "#newProjOverlay", "#queueCard"],
     async run(app, ctx) {
       const a = copyIn(ctx, "batchA", ctx.video), b = copyIn(ctx, "batchB", ctx.video);
-      // Several files in the Dubbing page's file box open the dialog (one file is held on the page instead).
+      // Several files in Home's file box open the dialog (one file opens the work screen instead).
       // The top bar's + (the New project window's way in, which took several as well) is hidden now.
       const openDialog = async () => {
         await toHome(app);
-        await openHomePage(app, "dub");
-        if (await app.inPage(shown, "#homeVideoCard")) await app.click("#homeVideoRemove");
-        await feedMany(app, "#uploadZone", [a, b]);
+        await feedMany(app, "#homeQuickDrop", [a, b]);
         return app.waitFor("the New project dialog", 10000, () => {
           const err = document.querySelector("#formError").textContent.trim();
           if (err) return { refused: err };
@@ -317,7 +302,7 @@ export const steps = [
         });
       };
       const d = await openDialog();
-      if (d.refused) throw new Error(`the Dubbing page refused the two videos: ${d.refused}`);
+      if (d.refused) throw new Error(`Home refused the two videos: ${d.refused}`);
       const want = app.tr("New project · {n} videos", { n: 2 });
       if (d.title !== want) throw new Error(`the dialog is titled "${d.title}", not "${want}"`);
       const rows = await app.inPage(rowLabels, "#projectOverlay");
@@ -326,17 +311,17 @@ export const steps = [
       }
       const named = [a, b].filter((f) => d.text.includes(basename(f))).length;
       await app.shot("import-two-videos-dialog");
-      await app.click("#projectClose");
+      await app.click("#projectCloseX");
       await app.waitFor("the dialog to close", 5000, isClosed, "#projectOverlay");
       const closedTo = await app.js("document.body.dataset.screen");
       // Again, and Start this time: both go in line, and both are stopped from the queue.
       const d2 = await openDialog();
-      if (d2.refused || d2.title !== want) throw new Error(`the Dubbing page gave ${JSON.stringify(d2).slice(0, 200)}`);
+      if (d2.refused || d2.title !== want) throw new Error(`Home gave ${JSON.stringify(d2).slice(0, 200)}`);
       await toWhisper(app);
       const c = await app.inPage(choices);
       // Refused here, the dialog is closed first, so the steps after this one start clear.
       try { assertNoCredits(c); } catch (e) {
-        await app.click("#projectClose").catch(() => app.key("Escape"));
+        await app.click("#projectCloseX").catch(() => app.key("Escape"));
         throw e;
       }
       const before = new Set((await jobsNow(app)).map((j) => j.id));
@@ -358,7 +343,7 @@ export const steps = [
         if (mine.length !== 2) throw new Error(`${mine.length} new job(s) after Start, not 2`);
         for (const id of mine) assertLocalJob(await app.api(`/api/dub/jobs/${id}`));
         // The line of running work stands on Home's own page only (ui/src/indexHtml.test.mjs,
-        // owner 2026-11-27), and Start leaves the Dubbing page up: Home in the menu shows it.
+        // owner 2026-11-27), and Start may leave another screen up: Home in the menu shows it.
         if (!(await app.inPage(shown, "#queueCard"))) await app.click("#homeNavHome");
         const queued = await app.waitFor("the two in the queue card", 10000, (s) => {
           const names = [...document.querySelectorAll("#queueRows .queue-line .q-name")].map((n) => n.textContent.trim());
@@ -387,12 +372,12 @@ export const steps = [
         if (!st.every((s) => s === "cancelled")) throw new Error(`the two jobs are ${st.join(", ")} 60 s after Start`);
         const took = Math.round((Date.now() - t0) / 1000);
         return `"${d.title}", names shown ${named} of 2${named ? "" : " (GAP: the dialog lists no names or lengths, only the count)"}, length "${d.dur || d.len || "none"}"; `
-          + `stage rows the same 6 as ${app.tr("Before dubbing")} (${rows.join(", ")}); ${app.tr("Cancel")} closed it (to ${closedTo}); again from the Dubbing page, ${app.tr("Start dubbing")} (${c.mode}, ${c.translator}) → `
+          + `the same ${rows.length} rows under Advanced options as ${app.tr("Before dubbing")} (${rows.join(", ")}); ${app.tr("Cancel")} closed it (to ${closedTo}); again from Home, ${app.tr("Start dubbing")} (${c.mode}, ${c.translator}) → `
           + `jobs ${mine.join(", ")} in the queue card (${queued.length} rows) → ${how.join("; ")} → both cancelled ${took} s after Start`;
       } finally {
         // A refused Start leaves the dialog up with its reason: it is closed, as Cancel does.
         if (await app.inPage(isOpen, "#projectOverlay").catch(() => false)) {
-          await app.click("#projectClose").catch(() => app.key("Escape"));
+          await app.click("#projectCloseX").catch(() => app.key("Escape"));
         }
         // Never leave them running: whatever the queue card did not stop, the API does.
         for (const id of mine) {
@@ -405,23 +390,21 @@ export const steps = [
       }
     } },
 
-  { name: "not a video", looks: ["#homePageDub", "#formError"],
+  { name: "not a video", looks: ["#homeQuickDrop", "#formError"],
     async run(app, ctx) {
       const txt = fixture(ctx, "not-a-video.txt");
       await toHome(app);
-      await openHomePage(app, "dub");
-      if (await app.inPage(shown, "#homeVideoCard")) await app.click("#homeVideoRemove");
       const was = (await app.inPage(refusalLines, REFUSALS)).formError;
-      await app.feed("#uploadZone", txt);
-      const said = await app.waitFor("the refusal under the page", 10000, (w) => { const t = document.querySelector("#formError").textContent.trim(); return t && t !== w ? t : ""; }, was);
-      // Nothing is held, Next is dim, no draft opened and no dialog: Home as it was.
-      const stayed = await app.inPage(() => document.body.dataset.screen === "home" && document.querySelector("#homeVideoCard").hidden
-        && document.querySelector("#uploadZone").getClientRects().length > 0 && document.querySelector("#homeNextBtn").disabled
+      await app.feed("#homeQuickDrop", txt);
+      const said = await app.waitFor("the refusal on Home", 10000, (w) => { const t = document.querySelector("#formError").textContent.trim(); return t && t !== w ? t : ""; }, was);
+      // No draft opened and no dialog: Home as it was, with the line on show.
+      const stayed = await app.inPage(() => document.body.dataset.screen === "home" && document.querySelector("#homeQuickDrop").getClientRects().length > 0
+        && document.querySelector("#formError").getClientRects().length > 0
         && !document.querySelector(".modal-overlay.open"));
-      await app.shot("import-not-a-video-page");
-      if (!stayed) throw new Error("the Dubbing page did not stay empty (no video held, Next dim, on Home) after the refusal");
+      await app.shot("import-not-a-video");
+      if (!stayed) throw new Error("Home did not stay as it was, with the line on show, after the refusal");
       if (said !== app.tr("Only MP4 or MOV video and WAV, FLAC, MP3 or M4A audio can be used.")) throw new Error(`the page says "${said}"`);
-      return `not-a-video.txt → Dubbing page: "${said}", no video held, Next dim, stays on Home`;
+      return `not-a-video.txt → Home's file box: "${said}", stays on Home`;
     } },
 
   { name: "silent video", looks: ["#doneFail", "#progressCard", "#scriptBox", "#draftSetup"],
@@ -514,56 +497,37 @@ export const steps = [
       return `long-31min → card "${d.len}", "${hint}"; ${app.tr("Remove")} → "${title}" → ${app.tr("Delete")}: empty Dubbing tab, no Home card`;
     } },
 
-  { name: "link field", looks: ["#linkCard", "#homeUrlBox"],
+  { name: "link field", looks: ["#dubbingImport"],
     async run(app) {
       if (process.env.E2E_SKIP_LINK === "1") throw new Skip("left out on this run: a failed link makes the app pip-install yt-dlp into the kit (the Windows run, 2026-11-25)");
       await toHome(app);
-      await openHomePage(app, "dub");
-      if (await app.inPage(shown, "#homeVideoCard")) await app.click("#homeVideoRemove");
-      // The link field is the Dubbing page's Paste a URL tab.
-      await app.click("#homeTabUrl");
-      await app.waitFor("the link field", 5000, shown, "#linkInput");
-      try {
-        await app.type("#linkInput", "not a link");
-        await app.key("Enter");
-        const no = await app.waitFor("the not-a-link line", 5000, () => {
-          const c = document.querySelector("#linkCard");
-          return !c.hidden && c.classList.contains("error") ? c.querySelector(".lc-msg")?.textContent.trim() : null;
-        });
-        const kept = await app.inPage(() => document.querySelector("#linkInput").value);
-        if (no !== app.tr("That is not a link. Paste one that starts with https://")) throw new Error(`the card says "${no}"`);
-        if (kept !== "not a link" || !(await app.inPage(onHome))) throw new Error(`the field holds "${kept}" on ${await app.js("document.body.dataset.screen")}`);
-        if (!(await app.inPage(shown, "#linkCard"))) throw new Error("the not-a-link line is in the page but not on show");
-        await emptyField(app, "#linkInput");
-        const t0 = Date.now();
-        await app.type("#linkInput", "https://example.com/video");
-        await app.key("Enter");
-        const got = await app.waitFor("the link to be refused", 60000, () => {
-          if (document.body.dataset.screen !== "home") return { left: document.body.dataset.screen };
-          if (!document.querySelector("#homeVideoCard").hidden) return { held: document.querySelector("#homeVideoName").textContent.trim() };
-          const c = document.querySelector("#linkCard");
-          return !c.hidden && c.classList.contains("error")
-            ? { msg: c.querySelector(".lc-msg")?.textContent.trim(), sub: c.querySelector(".lc-sub")?.textContent.trim() || "" } : null;
-        });
-        await app.shot("import-link-refused");
-        if (got.left) throw new Error(`the link opened the ${got.left} screen`);
-        if (got.held) throw new Error(`the link was read as a video and held on the page: "${got.held}"`);
-        if (RAW.test(got.msg)) throw new Error(`the link card shows raw words: "${got.msg}"`);
-        return `${app.tr("Paste a URL")} tab: "not a link" + Enter → "${no}", field kept; "https://example.com/video" + Enter → in ${((Date.now() - t0) / 1000).toFixed(1)} s "${got.msg}" / "${got.sub}"`;
-      } finally {
-        await emptyField(app, "#linkInput").catch(() => {});
-        await app.click("#homeTabFile").catch(() => {});
-      }
+      await openTool(app, "dub");
+      const { link, zone } = TOOLS.dub;
+      const no = await refuseNotALink(app, "dub");
+      await emptyField(app, link);
+      const t0 = Date.now();
+      await app.type(link, "https://example.com/video");
+      await app.key("Enter");
+      const got = await app.waitFor("the link to be refused", 60000, (z, w) => {
+        if (!document.querySelector(z).getClientRects().length) return { left: true };
+        const s = document.querySelector("#dubbingImportStatus"), said = s.textContent.trim();
+        return s.classList.contains("error") && said && said !== w ? { msg: said } : null;
+      }, zone, no);
+      await app.shot("import-link-refused");
+      if (got.left) throw new Error("the link was read as a video: the Import block went");
+      if (RAW.test(got.msg)) throw new Error(`the tab shows raw words: "${got.msg}"`);
+      await toHome(app);
+      return `Dubbing tab: "not a link" + Enter → "${no}", field kept; "https://example.com/video" + Enter → in ${((Date.now() - t0) / 1000).toFixed(1)} s "${got.msg}"`;
     } },
 
-  { name: "save video", looks: ["#exportOverlay", "#homePageSave", "#timeline"],
+  { name: "save video", looks: ["#exportOverlay", "#saveImport", "#timeline"],
     async run(app, ctx) {
       await toHome(app);
-      await openHomePage(app, "save");
-      // The page takes a link only (Save beside its field): the field and Save, nothing more.
-      const told = await app.inPage(() => document.querySelector("#homePageSave .home-save").innerText.replace(/\s+/g, " ").trim());
-      await app.waitFor("the link field and Save", 5000, () => ["#homeSaveLink", "#homeSaveGo"].every((s) => document.querySelector(s).getClientRects().length > 0));
-      // The video itself goes in through the Dubbing page, and Save video (the Download dialog with that one row) is the project's.
+      // The tab takes a link only: its field, nothing more.
+      await openTool(app, "save");
+      const told = await app.inPage(() => document.querySelector("#saveImport").innerText.replace(/\s+/g, " ").trim());
+      await toHome(app);
+      // The video itself goes in through Dubbing, and Save video (the Download dialog with that one row) is the project's.
       const file = copyIn(ctx, "save", ctx.video);
       const was = await app.inPage(refusalLines, REFUSALS);
       await dubFromHome(app, file);
@@ -585,7 +549,7 @@ export const steps = [
         const rows = await app.inPage(() => [...document.querySelectorAll("#exportList a[data-row]")].map((r) => ({ id: r.dataset.row, ticked: r.getAttribute("aria-checked") === "true" })));
         if (!rows.some((r) => r.id === "video")) throw new Error(`the dialog has no Video row: ${rows.map((r) => r.id).join(", ")}`);
         for (const r of rows) {
-          if (r.ticked !== (r.id === "video")) await app.click(`#exportList a[data-row="${r.id}"]`);
+          if (r.ticked !== (r.id === "video")) await app.click(`#exportList a[data-row="${r.id}"] .export-check`);
         }
         await app.waitFor("Video alone ticked", 5000, () => [...document.querySelectorAll("#exportList a[data-row]")]
           .every((r) => (r.getAttribute("aria-checked") === "true") === (r.dataset.row === "video")));
@@ -596,7 +560,7 @@ export const steps = [
           .catch(async () => { throw new Error(`the Video row was not saved in 60 s; the dialog says "${await app.inPage(textOf, "#exportWhere")}"`); });
         await app.shot("import-save-video-saved");
         const day = new Date().toLocaleDateString("sv-SE");
-        const found = newFiles((process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS, day) : join(homedir(), "Downloads", day)), t0);
+        const found = newFiles(join(downloadsDir(), day), t0);
         if (found.length !== 1) throw new Error(`${found.length} new .mp4 file(s) under Downloads/${day} (the dialog says "${where.ok}")`);
         const into = join(ctx.out, "save");
         mkdirSync(into, { recursive: true });
@@ -606,11 +570,11 @@ export const steps = [
         try { rmdirSync(dirname(found[0])); } catch { /* not empty: something else is kept there */ }
         const len = seconds(kept);
         if (Math.abs(len - 4.0) > 0.2) throw new Error(`${basename(kept)} is ${len.toFixed(2)} s, not 4.0 ± 0.2`);
-        return `${app.tr("Download video")} → "${told}"; ${c.name} through the Dubbing page, playhead ${a.toFixed(2)}→${app.tr("Delete left of playhead")}, ${b.toFixed(2)}→${app.tr("Delete right of playhead")} (card "${kept4}"); `
+        return `${app.tr("Download video")} → "${told}"; ${c.name} through Dubbing, playhead ${a.toFixed(2)}→${app.tr("Delete left of playhead")}, ${b.toFixed(2)}→${app.tr("Delete right of playhead")} (card "${kept4}"); `
           + `${app.tr("Download")}, Video alone → "${where.ok}"; ${basename(kept)} ${len.toFixed(2)} s by ffprobe, moved to save/`;
       } finally {
         if (await app.inPage(isOpen, "#exportOverlay")) {
-          await app.click("#exportCloseBtn", 60000);
+          await app.click("#exportCloseX", 60000);
           await app.waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
         }
         await app.click("#topbarBackHome").catch(() => {});
@@ -683,7 +647,7 @@ export const steps = [
         await toHome(app);
         await app.waitFor("the project grid to paint", 15000, () => document.querySelectorAll("#projectsGrid .proj-card").length);
         const before = await app.inPage(cards);
-        const todo = before.filter((c) => MINE.test(c.name));
+        const todo = before.filter((c) => MINE.test(c.name) && c.name.includes(ctx.stamp));   // this run's only: Delete is for good
         let drafts = 0, projects = 0;
         for (const c of todo) {
           const sel = c.draft ? `#projectsGrid .proj-card[data-draft="${c.draft}"]` : `#projectsGrid .proj-card[data-job="${c.job}"]`;
@@ -693,7 +657,7 @@ export const steps = [
           if (c.draft) drafts += 1; else projects += 1;
         }
         const after = await app.inPage(cards);
-        const stray = after.filter((c) => MINE.test(c.name));
+        const stray = after.filter((c) => MINE.test(c.name) && c.name.includes(ctx.stamp));
         if (stray.length) throw new Error(`still on Home: ${stray.map((c) => c.name).join(", ")}`);
         const jobs = new Set((await jobsNow(app)).map((j) => j.id));
         const kept = (ctx.state.impJobs || []).filter((id) => jobs.has(id));

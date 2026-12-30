@@ -1,18 +1,24 @@
 // Home: the project grid, folding it, its search, What's new, Help, deleting a test
 // project from its card's menu, and a finished dub's card opening its screen.
-// Only a card named e2e-click-* or e2e-dub* is ever deleted.
+// Delete is for good, so the only project deleted is one the step has just made.
+import { copyFileSync } from "node:fs";
+import { join } from "node:path";
 import { shown, pressable, isOpen, isClosed, onHome, textOf, Skip } from "../lib/cdp.mjs";
-import { openHomePage, PAGES } from "../lib/home.mjs";
+import { captionsFromHome, openTool, TOOLS, unfoldMenu } from "../lib/home.mjs";
 
 export const area = "home";
-
-const DELETABLE = /^(e2e-click-|e2e-dub)/;
 
 async function toHome(app) {
   const dialog = await app.js(`document.querySelector(".modal-overlay.open")?.id || ""`);
   if (dialog) throw new Error(`#${dialog} is open; the step starts with no dialog in the way`);
   if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
+}
+
+// Home starts on the last four projects; the fold and the search are the full list's.
+async function seeAll(app) {
+  if (await app.inPage(shown, "#projectsSeeAll")) await app.click("#projectsSeeAll");
+  await app.waitFor("the full list", 5000, shown, "#projectFoldBtn");
 }
 
 // The pointer moved onto the middle of an element (brought into view first).
@@ -36,11 +42,12 @@ export const steps = [
     async run(app) {
       await toHome(app);
       const n = await app.waitFor("the project grid to paint", 15000, () => document.querySelectorAll("#projectsGrid .proj-card").length);
-      // The four pages in the left menu: each button shows its own page, named in the header, and the button lights.
-      const pages = [];
+      // The four tools in the left menu: each button opens the work screen on its own tab, empty.
+      const tools = [];
       for (const name of ["erase", "cap", "save", "dub"]) {
-        await openHomePage(app, name);
-        pages.push(app.tr(PAGES[name].title));
+        await openTool(app, name);
+        tools.push(app.tr(TOOLS[name].title));
+        await toHome(app);
       }
       for (const sel of ["#homeNavAgent", "#homeNavSettings", "#homeAgentBtn"]) await app.waitFor(`${sel} on show`, 5000, shown, sel);
       const pill = await app.inPage(() => {
@@ -48,14 +55,16 @@ export const steps = [
         return { label: b.getAttribute("aria-label"), alt: img.alt, loaded: img.naturalWidth > 0, on: b.getClientRects().length > 0 };
       });
       if (!pill.on || !pill.loaded || pill.label !== "Perso Dubbing") throw new Error(`the Perso pill: ${JSON.stringify(pill)}`);
-      const gh = await app.inPage(textOf, "#homeGhName");
-      if (gh !== app.tr("PersoDub on GitHub") || !(await app.inPage(pressable, "#homeGhName"))) throw new Error(`the GitHub button reads "${gh}"`);
-      return `${n} cards; menu pages ${pages.join(", ")} each shown alone under its name; Perso pill "${pill.label}" with its wordmark; "${gh}"`;
+      // The menu's one way to the project's GitHub page is its mark (2026-12-29).
+      const gh = await app.js(`document.querySelector("#homeBrand").getAttribute("aria-label")`);
+      if (gh !== app.tr("PersoDub on GitHub") || !(await app.inPage(pressable, "#homeBrand"))) throw new Error(`the GitHub button reads "${gh}"`);
+      return `${n} cards; menu tools ${tools.join(", ")} each open on their own tab, empty; Perso pill "${pill.label}" with its wordmark; "${gh}"`;
     } },
 
   { name: "projects fold and unfold", looks: ["#projectsHead", "#projectsGrid"],
     async run(app) {
       await toHome(app);
+      await seeAll(app);
       const KEY = "persodub.home.projectsFolded";
       const was = await app.inPage((k) => localStorage.getItem(k), KEY);
       const state = () => ({ grid: !document.querySelector("#projectsGrid").hidden,
@@ -84,6 +93,7 @@ export const steps = [
   { name: "search filters cards", looks: ["#projectsHead", "#projectsGrid"],
     async run(app) {
       await toHome(app);
+      await seeAll(app);
       const before = await app.inPage(cards);
       // A word some cards have and others lack: "e2e-", else a card's whole
       // name (a fresh workspace holds only e2e- cards). Matched as the page does.
@@ -113,6 +123,7 @@ export const steps = [
     async run(app) {
       await toHome(app);
       const title = await app.inPage(textOf, "#homeWhatsNewTitle");
+      const fold = await unfoldMenu(app);
       await app.click("#homeWhatsNew");
       await app.waitFor("the update window", 5000, isOpen, "#updateOverlay");
       // A build with no update address names the version in the
@@ -124,6 +135,7 @@ export const steps = [
       await app.shot("home-whats-new-open");
       await app.key("Escape");
       await app.waitFor("the update window to close", 5000, isClosed, "#updateOverlay");
+      await fold();
       return `"${title}" opened "${head.h}" (${head.v}, ${head.notes} notes); Escape closed it`;
     } },
 
@@ -146,19 +158,24 @@ export const steps = [
     } },
 
   { name: "delete a test project", looks: ["#deleteOverlay", "#projectCardMenu", "#projectsGrid"],
-    async run(app) {
+    async run(app, ctx) {
+      if (!ctx.srt) throw new Skip("needs --srt, to make a project of its own to delete");
+      // The quickest project there is: a burn-in one, a copy of the video and its .srt.
+      const name = `e2e-delete-${ctx.stamp}`;
+      const file = join(ctx.out, `${name}.mp4`);
+      copyFileSync(ctx.video, file);
       await toHome(app);
+      await captionsFromHome(app, file, ctx.srt);
+      const made = await app.waitFor("the project to delete", 120000, () => document.querySelector("#capFiles").getClientRects().length > 0
+        && document.body.dataset.jobId);
+      await toHome(app);
+      await seeAll(app);
+      await app.waitFor("its card", 15000, (id) => !!document.querySelector(`#projectsGrid .proj-card[data-job="${id}"]`), made);
       const jobs = (await app.api("/api/dub/jobs")).jobs;
-      const byId = new Map(jobs.map((j) => [j.id, j]));
       const before = await app.inPage(cards);
-      // Job cards only (a draft is not a project), none of whose jobs is still
-      // on its way (the server keeps those); the oldest by its record.
-      const busy = new Set(jobs.filter((j) => ["queued", "running", "cancelling"].includes(j.status)).map((j) => j.project_id || j.id));
-      const pick = before.filter((c) => c.job && DELETABLE.test(c.name) && byId.has(c.job)
-        && !busy.has(byId.get(c.job).project_id || c.job))
-        .sort((a, b) => String(byId.get(a.job).created).localeCompare(String(byId.get(b.job).created)))[0];
-      if (!pick) throw new Error("no card named e2e-click-* or e2e-dub* to delete");
-      const job = byId.get(pick.job);
+      const pick = before.find((c) => c.job === made);
+      if (!pick.name.startsWith(name)) throw new Error(`the card made is "${pick.name}", not ${name}; left alone`);
+      const job = jobs.find((j) => j.id === made);
       const members = jobs.filter((j) => (j.project_id || j.id) === (job.project_id || job.id)).map((j) => j.id);
       // Its "..." shows only while the pointer is over the card, as for a person.
       await hover(app, `#projectsGrid .proj-card[data-job="${pick.job}"]`);

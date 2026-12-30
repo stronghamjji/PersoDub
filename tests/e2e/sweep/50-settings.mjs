@@ -8,18 +8,18 @@
 // Notes never carry a key, an account address or a home folder's name.
 import { isClosed, isOpen, onHome, pressable, shown, sleep, textOf, Skip } from "../lib/cdp.mjs";
 import { needQuietKit } from "../lib/kit.mjs";
-import { dubFromHome, openFirstProject, closeHomeAgent } from "../lib/home.mjs";
+import { dubFromHome, openFirstProject, closeHomeAgent, unfoldMenu } from "../lib/home.mjs";
 
 export const area = "settings";
 
-const TABS = ["keys", "models", "storage", "privacy", "shortcuts", "about"];
-const TAB_WORDS = ["API keys", "Models", "Storage", "Privacy", "Shortcuts", "About"];
+const TABS = ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"];
+const TAB_WORDS = ["API keys", "Connections", "Models", "Storage", "Privacy", "Shortcuts", "About"];
 const GROUPS = ["Audio separation", "Speech-to-text", "Translation", "Text-to-speech", "Required programs"];
 // Names that stay English in the Korean page: products, engines, units, keys, the 12 looks.
-const ALLOW = ["PersoDub", "Perso API", "Perso", "ChatGPT", "Claude", "Codex", "Whisper", "Demucs", "Mel-Band RoFormer",
-  "Qwen3-TTS", "OmniVoice", "MOSS-TTS-Nano", "Hunyuan", "Gemma 3", "Gemini", "Ollama", "Python", "PyTorch", "GitHub", "API", "MP3", "WAV", "YouTube",
+const ALLOW = ["PersoDub", "Perso API", "Perso Dubbing", "Perso", "ChatGPT", "Claude Code", "Claude", "Codex", "Whisper", "Demucs", "Mel-Band RoFormer",
+  "Qwen3-TTS", "CustomVoice", "Supertonic", "OmniVoice", "MOSS-TTS-Nano", "Hunyuan", "Gemma 3", "Gemini", "Ollama", "Python", "PyTorch", "GitHub", "API", "MP3", "WAV", "YouTube",
   "TikTok", "Reels", "Fast mode", "High quality", "Linnet", "Oriole", "Wren", "Finch", "Nightingale", "GB", "MB", "OK",
-  "A-", "A+", "Esc", "Clean", "Bold Punch", "Sticker", "Neon Yellow", "Soft Card", "Rainbow", "Broadcast", "Streaming",
+  "A-", "A+", "Esc", "Space", "Enter", "Delete", "Shift", "Clean", "Bold Punch", "Sticker", "Neon Yellow", "Soft Card", "Rainbow", "Broadcast", "Streaming",
   "Lower Bar", "Neon", "Black Box", "White Box",
   // Two more names, beyond the list the sweep was asked for: the agent's and the copyright holder's.
   "Dub Agent", "ESTsoft corp.",
@@ -32,9 +32,9 @@ const ALLOW = ["PersoDub", "Perso API", "Perso", "ChatGPT", "Claude", "Codex", "
   // The language button on Home shows the page language's code (ui/src/homeSidebar.mjs #homeLangCode: "KO").
   "KO"];
 // What the person put there, not the app's words: project and file names, the
-// workspace list, the conversation.
+// workspace list, the conversation. A command to copy is no words either.
 const USER_TEXT = [".proj-name", ".proj-rename", "#topbarTitle", "#topbarForwardName", "#queueRows", "#persoSpaceSelect",
-  "#assistantLog", "#assistantState", "#draftPartCard", "#homeBannerLink"].join(",");
+  "#assistantLog", "#assistantState", "#draftPartCard", "#homeBannerLink", "code"].join(",");
 
 // An address or a home folder never goes into a note.
 const clean = (s) => String(s).replace(/[^\s@"'<>]+@[^\s@"'<>]+\.[A-Za-z]{2,}/g, "<account>").replace(/\/Users\/[^/\s]+/g, "~")
@@ -159,7 +159,7 @@ const scan = (app, root, mode, kept = []) => app.inPage((rootSel, m, allow, skip
   return { checked: texts.length, bad: odd.filter((s) => !keep.includes(s)), kept: odd.filter((s) => keep.includes(s)) };
 }, root, mode, ALLOW, USER_TEXT, kept);
 
-// Home, the Dubbing tab's prep screen with ctx.video in it, and Settings' six tabs.
+// Home, the Dubbing tab's prep screen with ctx.video in it, and Settings' seven tabs.
 async function scanScreens(app, ctx, mode) {
   const found = {}, counts = {}, kept = new Set();
   const table = mode === "english" ? await (await fetch(`${app.origin}/i18n/ui.ko.json`)).json() : {};
@@ -196,7 +196,7 @@ async function scanScreens(app, ctx, mode) {
 const listed = (found) => Object.entries(found).map(([where, l]) => `${where}: ${l.map((s) => `"${clean(s)}"`).join(", ")}`).join("; ");
 
 export const steps = [
-  { name: "Settings opens, six tabs", looks: ["#settingsTabs"],
+  { name: "Settings opens, seven tabs", looks: ["#settingsTabs"],
     async run(app, ctx) {
       await toHome(app);
       // For the last step: the notice and what the page had last seen, as they were when the run began.
@@ -332,9 +332,9 @@ export const steps = [
         if (shownAs !== "text/text" || back !== "password/password") throw new Error(`Show turned them ${shownAs}, then ${back}`);
         const said = await app.inPage(() => ["#persoKeyHint", "#geminiKeyHint", "#chatgptHint", "#chatgptState"]
           .map((s) => document.querySelector(s).textContent.replace(/\s+/g, " ").trim()));
-        const want = ["Used when Choose a model is set to All-in-one dubbing model, or Background separation or Speech-to-text is set to Perso API. Uses Perso credits.",
+        const want = ["For any step set to Perso API. Uses Perso credits.",
           "Used only when Translation is set to Gemini API. Uses your own Google API quota.",
-          "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too."].map((k) => app.tr(k));
+          "Used when Translation is ChatGPT, and by the Dub Agent's Codex."].map((k) => app.tr(k));
         const wrong = want.filter((w, i) => said[i] !== w);
         if (wrong.length) throw new Error(`hints read ${said.slice(0, 3).map((s) => `"${s}"`).join(", ")}`);
         const claude = await app.inPage(() => /Claude/.test(document.querySelector("#settingsPanel-keys").textContent));
@@ -474,9 +474,11 @@ export const steps = [
     async run(app, ctx) {
       await toHome(app);
       const words = await app.inPage(() => ["#homeHelp", "#homeFeedback", "#homeWhatsNew"].map((s) => document.querySelector(s).textContent.trim()));
+      let fold = await unfoldMenu(app);
       for (const s of ["#homeHelp", "#homeFeedback", "#homeWhatsNew"]) {
         if (!(await app.inPage(pressable, s))) throw new Error(`${s} is not pressable`);
       }
+      await fold();
       // Send feedback: a build with an address to send to opens its form (ui/src/app.mjs openFeedback);
       // one without opens the issues page in the browser, whose address the home2 area reads.
       let fb = "pressable, not pressed (this build opens the issues page in the browser)";
@@ -511,11 +513,13 @@ export const steps = [
       await app.key("Escape");
       await app.waitFor("Escape to close Help", 5000, isClosed, "#helpOverlay");
       help += ", Escape closed it";
+      fold = await unfoldMenu(app);
       await app.click("#homeWhatsNew");
       await app.waitFor("the update window", 5000, isOpen, "#updateOverlay");
       const upd = await app.inPage(() => `${document.querySelector("#updTitle").textContent.trim()} · ${document.querySelectorAll("#updNotes li").length} notes`);
       await app.key("Escape");
       await app.waitFor("Escape to close the update window", 5000, isClosed, "#updateOverlay");
+      await fold();
       return `${app.tr("Home")} (from a project, ${1 + (ctx.state.homeBtn || 0)} presses) back to Home; [${words[0]}] → ${help}; `
         + `[${words[2]}] → "${upd}", Escape closed it; [${words[1]}] → ${fb}`;
     } },

@@ -1,72 +1,77 @@
-// Home's four pages (Dubbing, Erase subtitles, Burn in subtitles, Save video
-// from a link), driven the way a person does: the left menu's button, the
-// file box or link field, then Next. Shared by the runs in tests/e2e/ so each
-// does not repeat the path. ui/src/homePages.mjs is the page's own code.
-import { basename } from "node:path";
+// Home's four tools (Dubbing, Erase subtitles, Burn in subtitles, Download
+// video), driven the way a person does: the left menu's button opens the work
+// screen, empty, on the tool's own tab (ui/src/app.mjs openBench, 2026-12-22),
+// and the video goes into that tab's Import block. Shared by the runs in
+// tests/e2e/ so each does not repeat the path.
 import { shown, sleep, onHome } from "./cdp.mjs";
 
-// The menu button, the panel it shows and the header's name (an English key).
-export const PAGES = {
-  dub: { nav: "#homeNavDub", panel: "#homePageDub", title: "Dubbing" },
-  erase: { nav: "#homeNavErase", panel: "#homePageErase", title: "Erase subtitles" },
-  cap: { nav: "#homeNavCaptions", panel: "#homePageCap", title: "Burn in subtitles" },
-  save: { nav: "#homeNavSave", panel: "#homePageSave", title: "Download video" },
+// The menu button, the tab it opens, that tab's Import block and link field, and the tool's name (an English key).
+export const TOOLS = {
+  dub: { nav: "#homeNavDub", tab: "dubbing", zone: "#dubbingZone", link: "#dubbingLinkInput", title: "Dubbing" },
+  erase: { nav: "#homeNavErase", tab: "erase", zone: "#eraseZone", link: "#eraseLinkInput", title: "Erase subtitles" },
+  cap: { nav: "#homeNavCaptions", tab: "captions", zone: "#capZone", link: "#capLinkInput", title: "Burn in subtitles" },
+  save: { nav: "#homeNavSave", tab: "save", zone: "#saveZone", link: "#saveLinkInput", title: "Download video" },
 };
 
-/** The left menu's button for a page pressed; its panel shown alone, the header named for it (in the page's language
- *  now, which a step that switched it may not have told `app.tr` about: the English key counts too), the button lit. */
-export async function openHomePage(app, name) {
-  const p = PAGES[name];
-  await app.click(p.nav);
-  await app.waitFor(`the ${p.title} page`, 5000, (all, mine, titles, nav) => {
-    const others = Object.values(all).filter((o) => o.panel !== mine);
-    return !document.querySelector(mine).hidden && others.every((o) => document.querySelector(o.panel).hidden)
-      && titles.includes(document.querySelector("#homePageTitle").textContent.trim()) && document.querySelector(nav).classList.contains("on");
-  }, PAGES, p.panel, [p.title, app.tr(p.title)], p.nav);
+/** The left menu's button for a tool pressed on Home; the work screen follows on the tool's tab, alone lit, with
+ *  its Import block and an empty link field on show. */
+export async function openTool(app, name) {
+  const tool = TOOLS[name];
+  await app.click(tool.nav);
+  await app.waitFor(`the ${tool.title} tab, empty`, 10000, ({ tab, zone, link }) => {
+    const lit = [...document.querySelectorAll("#leftTabs [data-tab].on")].map((b) => b.dataset.tab);
+    return document.body.dataset.screen !== "home" && lit.length === 1 && lit[0] === tab
+      && [zone, link].every((s) => document.querySelector(s).getClientRects().length > 0) && !document.querySelector(link).value;
+  }, tool);
 }
 
-/** A video put into a page's file box (the box is pressed, the picker is not drawn) and its name shown. */
-async function putFile(app, zone, shownIn, file) {
-  await app.feed(zone, file);
-  await app.waitFor(`${basename(file)} named on the page`, 15000, (sel, name) => document.querySelector(sel).textContent.trim() === name,
-    shownIn, basename(file));
+/** Words that are no link, entered in a tool's link field: the tab says so and stays as it was. Returns the line. */
+export async function refuseNotALink(app, name) {
+  const { tab, zone, link } = TOOLS[name];
+  const says = { dub: "#dubbingImportStatus", erase: "#eraseDropError", cap: "#capImportStatus", save: "#saveImportStatus" }[name];
+  const want = app.tr("That is not a link. Paste one that starts with https://");
+  await app.type(link, "not a link");
+  await app.key("Enter");
+  await app.waitFor(`the ${tab} tab's not-a-link line`, 5000, (s, w) => document.querySelector(s).getClientRects().length > 0
+    && document.querySelector(s).textContent.trim() === w, says, want);
+  const kept = await app.inPage((l, z) => ({ value: document.querySelector(l).value, zone: document.querySelector(z).getClientRects().length > 0,
+    dialog: document.querySelector(".modal-overlay.open")?.id || "" }), link, zone);
+  if (kept.value !== "not a link" || !kept.zone || kept.dialog) throw new Error(`the ${tab} tab after "not a link": ${JSON.stringify(kept)}`);
+  return want;
 }
 
-/** Dubbing's page with one video held on it (#homeVideoCard), Next not yet pressed. */
-export async function holdOnDubbingPage(app, file) {
-  await openHomePage(app, "dub");
-  // Another video still held from before comes out first, and the File tab is the one on.
-  if (await app.inPage(shown, "#homeVideoCard")) await app.click("#homeVideoRemove");
-  if (!(await app.inPage(shown, "#uploadZone"))) await app.click("#homeTabFile");
-  await app.feed("#uploadZone", file);
-  await app.waitFor(`${basename(file)} held on the Dubbing page`, 15000, (name) => !document.querySelector("#homeVideoCard").hidden
-    && document.querySelector("#homeVideoName").textContent.trim() === name && !document.querySelector("#homeNextBtn").disabled, basename(file));
+/** The left menu unfolded (What's new shows only then). Returns the press that folds it again, if it was folded. */
+export async function unfoldMenu(app) {
+  const open = () => document.body.classList.contains("side-open");
+  if (await app.inPage(open)) return async () => {};
+  await app.click("#sideFold");
+  await app.waitFor("the menu to unfold", 5000, open);
+  return () => app.click("#sideFold");
 }
 
-/** Dubbing from Home: the video held, Next pressed; the editor's Before dubbing card follows. */
+/** Dubbing from Home: the video into the Dubbing tab's Import block; the Before dubbing card follows. */
 export async function dubFromHome(app, file) {
-  await holdOnDubbingPage(app, file);
   // Home reads the starting choices each time it is shown (startOnDefaults in
-  // ui/src/newProject.mjs). A Next pressed before they settle (a run's speed,
-  // not a person's) left the editor's Start dim for good, since nothing paints
-  // it again (measured 2026-11-25), so it waits.
+  // ui/src/newProject.mjs), and the menu's Dubbing keeps them. A press before they
+  // settle (a run's speed, not a person's) left the editor's Start dim for good, since
+  // nothing paints it again (measured 2026-11-25), so it waits.
   await sleep(4000);
-  await app.click("#homeNextBtn");
+  await openTool(app, "dub");
+  await app.feed(TOOLS.dub.zone, file);
 }
 
-/** Erase subtitles from Home: the video in the page's box, Next pressed; the Erase tab follows with that video on it. */
+/** Erase subtitles from Home: the video into the Erase tab's Import block. */
 export async function eraseFromHome(app, file) {
-  await openHomePage(app, "erase");
-  await putFile(app, "#homeEraseZone", "#homeEraseFile", file);
-  await app.click("#homeEraseNext");
+  await openTool(app, "erase");
+  await app.feed(TOOLS.erase.zone, file);
 }
 
-/** Burn in subtitles from Home: the video and the .srt in the page's two boxes, Next pressed. */
+/** Burn in subtitles from Home: the video and the .srt into the Captions tab's two blocks. The .srt first: it waits for
+ *  its video (ui/src/captionsTab.mjs takeSrt), and its block goes once the video is in. */
 export async function captionsFromHome(app, video, srt) {
-  await openHomePage(app, "cap");
-  await putFile(app, "#homeCapZone", "#homeCapFile", video);
-  await putFile(app, "#homeCapSrtZone", "#homeCapSrtFile", srt);
-  await app.click("#homeCapNext");
+  await openTool(app, "cap");
+  await app.feed("#capSrtZone", srt);
+  await app.feed(TOOLS.cap.zone, video);
 }
 
 /** The Dubbing options' Advanced face open, whichever face the project started on (Default shows a summary, no stage lists).
@@ -84,6 +89,15 @@ export async function openFirstProject(app) {
   if (!card) throw new Error("no project card on Home to open");
   await app.click(`#projectsGrid .proj-card${card}`);
   await app.waitFor("a project's top bar", 15000, shown, "#topbarBackHome");
+}
+
+/** Whether an assistant ("claude" or "codex") is signed in, once the app knows (null while it is still looking). */
+export async function signedIn(app, id) {
+  for (const end = Date.now() + 20000; ; await sleep(1000)) {
+    const { agents } = await app.api("/api/agent/status?login=1");
+    const on = agents.find((a) => a.id === id)?.logged_in;
+    if (on != null || Date.now() > end) return !!on;
+  }
 }
 
 /** The Dub Agent column put away after Home opened it (the menu's Bangul or the header's Ask Bangul). Home has no

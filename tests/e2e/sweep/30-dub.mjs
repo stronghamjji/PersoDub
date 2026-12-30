@@ -7,8 +7,8 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { homedir } from "node:os";
 import { sleep, shown, pressable, isOpen, isClosed, onHome, textOf } from "../lib/cdp.mjs";
+import { downloadsDir } from "../lib/downloads.mjs";
 
 export const area = "dub";
 
@@ -16,6 +16,8 @@ export const area = "dub";
 const KEYS = ["persodub.lastChoices", "persodub.exportTicks", "persodub.exportAudio"];
 const FFPROBE = process.env.PERSODUB_FFPROBE || "ffprobe";
 // The two words line 2 is edited to, whichever it does not say already.
+// Longer than any translation of line 2: Hunyuan's new words are kept only when no longer than the old (app/retranslate.py).
+const LONG = "이것은 다시 번역을 시험하느라 일부러 아주 길게 적어 넣은 문장이에요.";
 const EDITS = ["여기가 파리에서 제일 멋진 풍경이에요.", "파리에서 가장 아름다운 풍경이에요."];
 
 const row = (n) => `#scriptBox .sc-row[data-line="${n}"]`;
@@ -69,7 +71,7 @@ async function onDub(app, s) {
 async function tidy(app) {
   if (await app.inPage(() => !!document.fullscreenElement)) await app.js("document.exitFullscreen().catch(() => {})");
   if (await app.inPage(isOpen, "#exportOverlay")) {
-    await app.click("#exportCloseBtn", 120000);
+    await app.click("#exportCloseX", 120000);
     await app.waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
   }
   if (await app.inPage(() => !document.querySelector("#videoStylePop").hidden)) await app.key("Escape");
@@ -92,7 +94,7 @@ const exportRows = () => [...document.querySelectorAll("#exportList a[data-row]"
 async function tickOnly(app, want) {
   for (const r of await app.inPage(exportRows)) {
     if (r.ticked === want.includes(r.id)) continue;
-    await app.click(`#exportList a[data-row="${r.id}"]`);
+    await app.click(`#exportList a[data-row="${r.id}"] .export-check`);
     await app.waitFor(`${r.id} ${r.ticked ? "unticked" : "ticked"}`, 5000, (id, on) => document.querySelector(`#exportList a[data-row="${id}"]`)
       .getAttribute("aria-checked") === String(on), r.id, !r.ticked);
   }
@@ -110,7 +112,7 @@ async function download(app, ms) {
 // A job's saved files out of Downloads/<day>/<project> into the run's folder,
 // as click.mjs moves them: [name, path, bytes] for each.
 function moveOut(job, count, into) {
-  const dir = (process.env.E2E_DOWNLOADS ? join(process.env.E2E_DOWNLOADS, job.day, job.project) : join(homedir(), "Downloads", job.day, job.project));
+  const dir = join(downloadsDir(), job.day, job.project);
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => !f.startsWith(".")) : [];
   if (files.length !== count) throw new Error(`${dir} holds ${files.length} file(s) for ${count} saved`);
   mkdirSync(into, { recursive: true });
@@ -244,6 +246,8 @@ export const steps = [
     async run(app, ctx) {
       const s = ctx.state.dub;
       await onDub(app, s);
+      await app.api(`/api/dub/jobs/${s.jobId}/script/2`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: LONG }) });
+      await app.waitFor("the row to show the long words", 20000, (sel, w) => document.querySelector(sel).textContent === w, `${row(2)} .sc-dst`, LONG);
       const before = (await script(app, s.jobId))[1];
       await app.click(`${row(2)} label.sc-n`);
       await app.waitFor("line 2 ticked", 5000, (sel) => document.querySelector(sel).checked, `${row(2)} .sc-pick`);
@@ -371,6 +375,12 @@ export const steps = [
       if (!srcs[1].includes("/original") || srcs[1] === srcs[0] || srcs[2] !== srcs[0]) throw new Error(`the sources were ${srcs.join(" → ")}`);
       // Ratio: its menu, 9:16 on the player, then Original again.
       const box = () => { const r = document.querySelector("#doneVideo").getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
+      // A run stopped halfway may have left the dub in another shape.
+      if (await app.inPage(() => document.querySelector("#videoWrap").classList.contains("has-ratio"))) {
+        await app.click("#ratioBtn");
+        await app.click('#ratioMenu [data-id="original"]');
+        await app.waitFor("the Original shape", 5000, () => !document.querySelector("#videoWrap").classList.contains("has-ratio"));
+      }
       const size0 = await app.inPage(box);
       await app.click("#ratioBtn");
       const offered = await app.waitFor("the Ratio menu", 5000, () => !document.querySelector("#ratioMenu").hidden
@@ -493,6 +503,8 @@ export const steps = [
         && document.querySelector("#capVideoCard").textContent.trim());
       await app.click('#leftTabs .left-tab.on:not([data-tab="dubbing"])');
       await app.waitFor("the Dubbing tab", 5000, shown, "#scriptBox");
+      // The chip follows the video to its place a frame or two after the tab: pressed once it stands still.
+      await sleep(300);
       // The look and the switch it had, back.
       if (was.preset !== "bold-punch") looks.push(`back to ${await pick(was.preset)}`);
       await eye(was.enabled);
@@ -540,7 +552,7 @@ export const steps = [
           + `${measured.join(", ")}; WAV on ${app.tr("Dubbed audio")} → ${wav[0]} ${wavSec.toFixed(2)} s; "${end2.where}"; moved into dub-export*/`;
       } finally {
         if (await app.inPage(isOpen, "#exportOverlay")) {
-          await app.click("#exportCloseBtn", 120000);
+          await app.click("#exportCloseX", 120000);
           await app.waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
         }
         for (const k of ["persodub.exportTicks", "persodub.exportAudio"]) {
