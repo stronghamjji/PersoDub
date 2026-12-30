@@ -6,22 +6,14 @@
 //
 // The <select> stays the value. Hidden, it keeps every listener the page
 // hangs on it, and a pick sets it and fires its change, as the dropdown did.
-import { placeList, listKeys, arrowsOpen } from "./pickList.mjs";
+import { placeList, listKeys, arrowsOpen, typeToFind } from "./pickList.mjs";
+
+export { typedChoice } from "./pickList.mjs";
 
 /** What the button and the list show, from the <select>: {name, options: [{value, name, on, disabled}]}. */
 export function pickView(sel) {
   const options = [...sel.options].map((o) => ({ value: o.value, name: o.textContent, on: o.value === sel.value, disabled: !!o.disabled }));
   return { name: (options.find((o) => o.on) || options[0] || { name: "" }).name, options };
-}
-
-/** Where a typed letter goes: to the first choice whose name starts with the letters typed in a row, either case;
-    the same letter again goes on to the next that starts with it. {index, typed}: -1 when no name starts so, and
-    what is left of the letters. `at` is the choice that has the focus. */
-export function typedChoice(names, typed, at) {
-  const starts = (s) => names.flatMap((n, i) => (n.toLocaleLowerCase().startsWith(s.toLocaleLowerCase()) ? [i] : []));
-  let hits = starts(typed);
-  if (!hits.length) hits = starts(typed = typed.slice(-1));
-  return { index: (typed.length > 1 && hits.includes(at) ? at : hits[(hits.indexOf(at) + 1) % hits.length]) ?? -1, typed };
 }
 
 /**
@@ -51,23 +43,7 @@ export function initPlainPicks(selects) {
     btn.addEventListener("click", () => (p.list ? close() : open(p)));
     arrowsOpen(btn, () => !!p.list);
     sel.addEventListener("change", paint);
-    // A letter finds a choice, as it did in the dropdown. It moves the focus and picks nothing: with the list
-    // closed it opens it there, so a key never changes a setting unseen.
-    let typed = "", typedAt = 0;
-    box.addEventListener("keydown", (e) => {
-      if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey || e.altKey) return;
-      typed = e.timeStamp - typedAt > 700 ? e.key : typed + e.key;
-      typedAt = e.timeStamp;
-      const go = () => {
-        if (!p.list) return;
-        const opts = [...p.list.querySelectorAll(".model-opt:not([disabled])")];
-        const to = typedChoice(opts.map((o) => o.textContent), typed, opts.indexOf(document.activeElement));
-        typed = to.typed;
-        opts[to.index]?.focus();
-      };
-      if (p.list) go();
-      else { open(p); setTimeout(go, 0); }   // after the list has given the chosen option the focus (pickList.mjs listKeys)
-    });
+    typeToFind(box, () => p.list, () => open(p));
     // Tab carries the focus out past the last choice: an open list with the focus elsewhere answered no key,
     // and Escape then asked about unsaved changes over it (Windows check, 2026-12-30).
     box.addEventListener("focusout", (e) => { if (p.list && !box.contains(e.relatedTarget)) close(); });

@@ -44,6 +44,37 @@ export function arrowsOpen(btn, isOpen) {
   });
 }
 
+/** Where a typed letter goes: to the first choice whose name starts with the letters typed in a row, either case;
+    the same letter again goes on to the next that starts with it. {index, typed}: -1 when no name starts so, and
+    what is left of the letters. `at` is the choice that has the focus. */
+export function typedChoice(names, typed, at) {
+  const starts = (s) => names.flatMap((n, i) => (n.toLocaleLowerCase().startsWith(s.toLocaleLowerCase()) ? [i] : []));
+  let hits = starts(typed);
+  if (!hits.length) hits = starts(typed = typed.slice(-1));
+  return { index: (typed.length > 1 && hits.includes(at) ? at : hits[(hits.indexOf(at) + 1) % hits.length]) ?? -1, typed };
+}
+
+/** A letter finds a choice, as it did in the dropdown, in every list of this kind (Windows check, 2026-12-31: the step
+    models' and the all-in-one model's lists answered no letter). It moves the focus and picks nothing: with the list
+    closed it opens it there, so a key never changes a setting unseen. `el` holds the button and its list. */
+export function typeToFind(el, list, open) {
+  let typed = "", typedAt = 0;
+  el.addEventListener("keydown", (e) => {
+    if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey || e.altKey) return;
+    typed = e.timeStamp - typedAt > 700 ? e.key : typed + e.key;
+    typedAt = e.timeStamp;
+    const go = () => {
+      if (!list()) return;
+      const opts = [...list().querySelectorAll(".model-opt:not([disabled])")];
+      const to = typedChoice(opts.map((o) => o.textContent), typed, opts.indexOf(document.activeElement));
+      typed = to.typed;
+      opts[to.index]?.focus();
+    };
+    if (list()) go();
+    else { open(); setTimeout(go, 0); }   // after the list has given the chosen option the focus (listKeys)
+  });
+}
+
 export function listKeys(list, close) {
   // A press on what cannot take the focus -- a greyed option, the gap
   // between two -- hands it to the list itself, so Escape still reaches it:

@@ -6,7 +6,7 @@
 // Run with: node --test ui/src/pickList.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listKeys, placeList, arrowsOpen } from "./pickList.mjs";
+import { listKeys, placeList, arrowsOpen, typeToFind } from "./pickList.mjs";
 
 // The focus, as the arrows read it.
 function useDocument(t) {
@@ -122,4 +122,24 @@ test("Tab leaves an open list in one press, and the arrows open a closed one wit
   open = true;
   press("ArrowDown");
   assert.equal(clicks, 2, "an open list keeps the arrows to itself");
+});
+
+test("a letter on a closed list opens it and goes to the first choice it starts, picking nothing; on an open one it moves", async (t) => {
+  const doc = useDocument(t);
+  const opts = ["Demucs", "Mel-Band RoFormer", "MOSS-TTS-Nano"].map((textContent) => ({ textContent, focus() { doc.activeElement = this; } }));
+  const list = { querySelectorAll: () => opts };
+  let open = null, opened = 0;
+  const keydown = [];
+  typeToFind({ addEventListener: (type, fn) => keydown.push(fn) }, () => open, () => { opened++; open = list; });
+  const key = (k, timeStamp) => keydown.forEach((fn) => fn({ key: k, timeStamp }));
+  key("m", 1000);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(opened, 1, "a closed list opens");
+  assert.equal(doc.activeElement, opts[1], "m: the first that starts with it");
+  key("o", 1100);
+  assert.equal(doc.activeElement, opts[2], "mo in a row: MOSS-TTS-Nano");
+  key("Enter", 1200);
+  key("x", 3000);
+  assert.equal(doc.activeElement, opts[2], "nothing starts with x: the focus stays");
+  assert.equal(opened, 1);
 });

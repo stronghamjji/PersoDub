@@ -30,7 +30,7 @@ import { stateWord } from "./stagePicker.mjs";
 import { gb, stageNeeds } from "./modelsUi.mjs";
 import { basicChoices, startPreset } from "./presetChoice.mjs";
 import { lucide } from "./icons.mjs";
-import { placeList, listKeys, arrowsOpen } from "./pickList.mjs";
+import { placeList, listKeys, arrowsOpen, typeToFind } from "./pickList.mjs";
 import { languageName, t } from "./i18n.mjs";
 import { fileKind } from "./mediaKind.mjs";
 import { quickLanguages, toggleTarget } from "./langChips.mjs";
@@ -479,6 +479,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     if (e.target && typeof e.target.closest === "function" && e.target.closest("#persoModelList")) return;
     closePick();
   }, true);
+  typeToFind($("persoModelPick"), () => (pickOpen ? $("persoModelList") : null), () => { pickOpen = true; paintPersoModel(); });
   // A press anywhere else closes the list.
   document.addEventListener("pointerdown", (e) => {
     if (!pickOpen || !e.target || typeof e.target.closest !== "function") return;
