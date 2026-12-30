@@ -116,7 +116,10 @@ export function languageName(code, english) {
   try {
     // "standard": "Spanish (Spain)" as the list says it, not "European Spanish".
     const name = new Intl.DisplayNames([language], { type: "language", languageDisplay: "standard" }).of(tag);
-    return name && name.toLowerCase() !== tag.toLowerCase() ? name : fallback;
+    // A name that is only the code again, or the newer code the browser files an old one under ("mhr" said as "chm":
+    // seven languages showed a code for a name, 2026-12-30), is no name.
+    const codes = [tag, ...Intl.getCanonicalLocales(tag)].map((c) => c.toLowerCase());
+    return name && !codes.includes(name.toLowerCase()) ? name : fallback;
   } catch {
     return fallback;   // a code the browser will not take
   }

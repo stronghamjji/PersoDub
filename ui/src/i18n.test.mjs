@@ -187,7 +187,7 @@ test("a language's name: the app's English on an English page, the browser's nam
     constructor(locales, opts) { asked.push([locales[0], opts.type, opts.languageDisplay]); }
     of(tag) {
       if (tag === "bad!") throw new RangeError("invalid");
-      return { es: "스페인어", "es-MX": "스페인어(멕시코)", "en-GB": "영어(영국)" }[tag] ?? tag;
+      return { es: "스페인어", "es-MX": "스페인어(멕시코)", "en-GB": "영어(영국)", mhr: "chm" }[tag] ?? tag;
     }
   };
   t.after(() => { Intl.DisplayNames = real; });
@@ -198,6 +198,8 @@ test("a language's name: the app's English on an English page, the browser's nam
   assert.equal(languageName("en-GB", "English (UK)"), "영어(영국)");
   // Nothing from the browser, or a code it will not take: the English stays.
   assert.equal(languageName("dgo", "Dogri"), "Dogri");
+  // Nor the newer code an old one is filed under (Chrome says "mhr" as "chm").
+  assert.equal(languageName("mhr", "Eastern Mari"), "Eastern Mari");
   assert.equal(languageName("bad!", "Odd"), "Odd");
   assert.equal(languageName("xx", ""), "xx");
 });
