@@ -4331,4 +4331,11 @@ body.agent-open .notice-toast { bottom: 80px; }
   .project-replace, .menu-item { border-radius: var(--ctl-radius); }
   .home-card, #screen-home .proj-card, .tour-item, .home-side .home-promo, .import-block { border-radius: var(--card-radius); }
   .tour-close { top: 16px; right: 16px; width: 20px; height: 20px; border-radius: 0; color: var(--foreground); }
+  /* One mark for what folds open: a small chevron at the words' left, pointing right while shut and down while open.
+     Advanced said it with an up and a down one, Text to Speech's with right and down (2026-12-30). */
+  .voice-adv::before, .stage-toggle::before, :is(#homeOptionsSlot, #draftOptionsSlot) .stage-toggle::before {
+    content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg); transition: transform .15s ease; }
+  .voice-adv[aria-expanded="true"]::before, .stage-toggle[aria-expanded="true"]::before,
+  :is(#homeOptionsSlot, #draftOptionsSlot) .stage-toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg); }
   /* ---- end of one set of shapes ---- */

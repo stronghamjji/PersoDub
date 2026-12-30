@@ -24,6 +24,11 @@
      own line breaks ("Needs: … / Free: …") still show. */
   #message { white-space: pre-wrap; line-height: 1.5; }
   summary { color: var(--s-muted); font-size: 13px; cursor: pointer; }
+  /* The app's own fold mark: right while shut, down while open. */
+  summary { list-style: none; display: flex; align-items: center; gap: 8px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: ""; width: 6px; height: 6px; margin-left: 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+  details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
   /* The app's own large button: 40px high, 4px corners, 14px semibold (2026-12-30). */
   button { height: 40px; font-size: 14px; font-weight: 600; padding: 0 20px; border-radius: 4px; border: 1px solid var(--s-accent);
            background: var(--s-accent); color: var(--s-on-accent); cursor: pointer; }
