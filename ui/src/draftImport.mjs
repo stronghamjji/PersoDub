@@ -209,14 +209,12 @@ export function initDraftImport({ $, state = {}, getScreen = () => "done",
         overlay.classList.remove("open");
         $("mediaReplaceConfirmBtn").removeEventListener("click", onYes);
         $("mediaReplaceCancelBtn").removeEventListener("click", onNo);
-        $("mediaReplaceCloseX").removeEventListener("click", onNo);
         resolve(ok);
       }
       function onYes() { close(true); }
       function onNo() { close(false); }
       $("mediaReplaceConfirmBtn").addEventListener("click", onYes);
       $("mediaReplaceCancelBtn").addEventListener("click", onNo);
-      $("mediaReplaceCloseX").addEventListener("click", onNo);
     });
   }
 

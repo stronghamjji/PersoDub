@@ -1714,17 +1714,12 @@
      the sheet (ui/src/settingsDialog.mjs). Escape and the backdrop keep editing. -->
 <div class="modal-overlay" id="settingsDiscardOverlay">
   <div class="modal modal-alert" role="dialog" aria-modal="true" aria-labelledby="settingsDiscardTitle">
-    <div class="modal-head">
-      <button class="modal-close" id="settingsDiscardCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
-        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
-      </button>
-    </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2 data-i18n id="settingsDiscardTitle">Discard changes?</h2>
     </div>
     <div class="modal-foot">
-      <button data-i18n class="btn btn-secondary" id="settingsDiscardKeep" type="button">Keep editing</button>
+      <button data-i18n class="btn btn-secondary" id="settingsDiscardKeep" type="button">Cancel</button>
       <button data-i18n class="btn btn-primary" id="settingsDiscardYes" type="button">Discard</button>
     </div>
   </div>
@@ -1766,17 +1761,12 @@
      (found on Windows, 2026-09-10). -->
 <div class="modal-overlay" id="cancelDubOverlay">
   <div class="modal modal-alert">
-    <div class="modal-head">
-      <button class="modal-close" id="cancelDubCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
-        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
-      </button>
-    </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2 id="cancelDubTitle">Stop dubbing?</h2>
     </div>
     <div class="modal-foot">
-      <button data-i18n class="btn btn-secondary" id="cancelDubKeepBtn" type="button">Keep going</button>
+      <button data-i18n class="btn btn-secondary" id="cancelDubKeepBtn" type="button">Cancel</button>
       <button data-i18n class="btn btn-primary" id="cancelDubConfirmBtn" type="button">Stop</button>
     </div>
   </div>
@@ -1788,11 +1778,6 @@
      the stop-this-dub dialog above. Its words are written by the script, one set per ask. -->
 <div class="modal-overlay" id="outsideAskOverlay">
   <div class="modal modal-alert">
-    <div class="modal-head">
-      <button class="modal-close" id="outsideAskCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
-        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
-      </button>
-    </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2 id="outsideAskTitle"></h2>
@@ -1812,11 +1797,6 @@
      Electron shell until it is dismissed. -->
 <div class="modal-overlay" id="deleteOverlay">
   <div class="modal modal-alert">
-    <div class="modal-head">
-      <button class="modal-close" id="deleteCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
-        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
-      </button>
-    </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2 id="deleteTitle">Delete this project?</h2>
@@ -1824,7 +1804,7 @@
       <p class="delete-error" id="deleteError"></p>
     </div>
     <div class="modal-foot">
-      <button data-i18n class="btn btn-secondary" id="deleteCancelBtn" type="button">Keep it</button>
+      <button data-i18n class="btn btn-secondary" id="deleteCancelBtn" type="button">Cancel</button>
       <button data-i18n class="btn btn-primary" id="deleteConfirmBtn" type="button">Delete</button>
     </div>
   </div>
@@ -1835,18 +1815,13 @@
      confirm-dialog style (ui/src/draftImport.mjs). -->
 <div class="modal-overlay" id="mediaReplaceOverlay">
   <div class="modal modal-alert">
-    <div class="modal-head">
-      <button class="modal-close" id="mediaReplaceCloseX" type="button" aria-label="Close" data-i18n-aria-label="Close">
-        <svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
-      </button>
-    </div>
     <div class="modal-body">
       <div class="alert-icon"><svg class="alert-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="alert-badge"><img src="/logo.png" alt=""></span></div>
       <h2>Replace this video?</h2>
       <p>Cuts are reset.</p>
     </div>
     <div class="modal-foot">
-      <button data-i18n class="btn btn-secondary" id="mediaReplaceCancelBtn" type="button">Keep it</button>
+      <button data-i18n class="btn btn-secondary" id="mediaReplaceCancelBtn" type="button">Cancel</button>
       <button data-i18n class="btn btn-primary" id="mediaReplaceConfirmBtn" type="button">Replace</button>
     </div>
   </div>

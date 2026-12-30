@@ -80,10 +80,10 @@ test("a waiting ask is shown with its cost and Approve answers yes", async (t) =
   assert.deepEqual(p.records.filter(([n]) => n === "outside_ask_answered"), [["outside_ask_answered", { tool: "queue_dub", approve: true, by: "window" }]]);
 });
 
-test("Decline, the X, the backdrop and Escape all answer no", async (t) => {
+test("Decline, the backdrop and Escape all answer no", async (t) => {
   const p = page();
   t.after(p.restore);
-  const ways = [() => p.$("outsideAskDeclineBtn").click(), () => p.$("outsideAskCloseX").click(),
+  const ways = [() => p.$("outsideAskDeclineBtn").click(),
     () => p.$("outsideAskOverlay").listeners.click.forEach((fn) => fn({ target: p.$("outsideAskOverlay") })), () => p.escape()];
   for (const [i, way] of ways.entries()) {
     await p.poll([{ ...ASK, id: `n${i}` }]);

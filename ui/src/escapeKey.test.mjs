@@ -218,15 +218,14 @@ test("a press on a dialog's corner X is its own way out, and the X's old listene
   assert.deepEqual(told, ["dismiss"]);
 });
 
-test("every warning shows Perso's corner X, and each way out is still a button in its foot", () => {
+test("every dialog that only closes shows Perso's corner X, a question of two answers none, and each way out is a button in its foot", () => {
   const shown = [...html.matchAll(/<button class="modal-close" id="([A-Za-z]+)"[^>]*>/g)];
   for (const m of shown) assert.doesNotMatch(m[0], / hidden/, `#${m[1]} is hidden`);
-  // Every dialog now, the other eight too (owner, 2026-11-26): one way to close them all.
-  assert.deepEqual(shown.map((m) => m[1]).sort(), ["cancelDubCloseX", "creditCloseX", "csCloseX", "deleteCloseX", "exportCloseX",
-    "feedbackCloseX", "helpCloseX", "keyCloseX", "mediaReplaceCloseX", "mnCloseX", "newProjCloseX", "outsideAskCloseX", "projectCloseX",
-    "settingsCloseBtn", "settingsDiscardCloseX", "spaceCloseX", "updCloseX", "voicePutCloseX", "wnCloseX"]);
-  for (const id of ["modelsNeededOverlay", "settingsDiscardOverlay", "creditOverlay", "cancelDubOverlay", "outsideAskOverlay", "deleteOverlay",
-                    "mediaReplaceOverlay", "spaceOverlay", "projectOverlay", "whatsNewOverlay", "feedbackOverlay",
+  // Every dialog that only closes (owner, 2026-11-26); a question of two answers has its two buttons alone (2026-12-30).
+  assert.deepEqual(shown.map((m) => m[1]).sort(), ["creditCloseX", "csCloseX", "exportCloseX",
+    "feedbackCloseX", "helpCloseX", "keyCloseX", "mnCloseX", "newProjCloseX", "projectCloseX",
+    "settingsCloseBtn", "spaceCloseX", "updCloseX", "voicePutCloseX", "wnCloseX"]);
+  for (const id of ["modelsNeededOverlay", "creditOverlay", "spaceOverlay", "projectOverlay", "whatsNewOverlay", "feedbackOverlay",
                     "helpOverlay", "updateOverlay", "chatgptSignInOverlay", "keyOverlay", "newProjOverlay"]) {
     const at = html.indexOf(`id="${id}"`);
     assert.match(html.slice(at, html.indexOf('<div class="modal-overlay"', at + 1)), /<div class="modal-head">\s*<button class="modal-close"/, id);

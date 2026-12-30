@@ -427,7 +427,7 @@ export const steps = [
       await app.waitFor("the question to close", 5000, isClosed, "#mediaReplaceOverlay");
       await sleep(2000);
       const kept = await app.inPage(card);
-      if (kept.src !== was.src) throw new Error(`${app.tr("Keep it")} changed the video: ${was.src} → ${kept.src}`);
+      if (kept.src !== was.src) throw new Error(`${app.tr("Cancel")} changed the video: ${was.src} → ${kept.src}`);
       await dropFile(app, "#timeline", ctx.state.h2Video);
       await app.waitFor("the replace question again", 5000, isOpen, "#mediaReplaceOverlay");
       await app.click("#mediaReplaceConfirmBtn");
@@ -438,7 +438,7 @@ export const steps = [
       }, was.src);
       if (q !== app.tr("Replace this video?")) throw new Error(`the question reads "${q}"`);
       if (now.len !== "00:10") throw new Error(`the card reads ${now.len} after ${app.tr("Replace")}`);
-      return `prep (${how}); drop → "${q}" 1 → ${app.tr("Keep it")}: src the same → drop → ${app.tr("Replace")}: src changed, card ${now.len}`;
+      return `prep (${how}); drop → "${q}" 1 → ${app.tr("Cancel")}: src the same → drop → ${app.tr("Replace")}: src changed, card ${now.len}`;
     } },
 
   { name: "N10 High quality", looks: ["#advancedBody", "#progressCard"],
@@ -708,7 +708,7 @@ export const steps = [
         await app.waitFor("the question to close, Settings still open", 5000, () => !document.querySelector("#settingsDiscardOverlay").classList.contains("open")
           && document.querySelector("#settingsOverlay").classList.contains("open"));
         const kept = await app.inPage(() => document.querySelector("#uiLanguageSelect").value);
-        if (kept !== other) throw new Error(`${app.tr("Keep editing")} left the language on ${kept}, not ${other}`);
+        if (kept !== other) throw new Error(`${app.tr("Cancel")} left the language on ${kept}, not ${other}`);
         await app.click("#settingsCloseBtn");
         await app.waitFor("the discard question again", 5000, isOpen, "#settingsDiscardOverlay");
         await app.click("#settingsDiscardYes");
@@ -717,7 +717,7 @@ export const steps = [
         const after = (await app.api("/api/settings")).ui_language;
         if (q !== app.tr("Discard changes?")) throw new Error(`the question reads "${q}"`);
         if (after !== before) throw new Error(`GET /api/settings ui_language is ${after}, was ${before}`);
-        return `language ${before} → ${other}, ${app.tr("Cancel")} → "${q}" → ${app.tr("Keep editing")}: still ${kept} → ${app.tr("Cancel")} → ${app.tr("Discard")}: closed, ui_language ${after}`;
+        return `language ${before} → ${other}, ${app.tr("Cancel")} → "${q}" → ${app.tr("Cancel")}: still ${kept} → ${app.tr("Cancel")} → ${app.tr("Discard")}: closed, ui_language ${after}`;
       } finally {
         if (await app.inPage(isOpen, "#settingsDiscardOverlay")) await app.click("#settingsDiscardYes");
         if (await app.inPage(isOpen, "#settingsOverlay")) {

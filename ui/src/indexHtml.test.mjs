@@ -368,14 +368,14 @@ test("the estimate and the Erase button stand at the foot of the Erase tab", () 
 // no confirm() is left anywhere on the page.
 test("stopping a dub is asked in the app's own dialog, not the browser's", () => {
   const html = readPage();
-  for (const id of ["cancelDubOverlay", "cancelDubCloseX", "cancelDubKeepBtn", "cancelDubConfirmBtn"]) {
+  for (const id of ["cancelDubOverlay", "cancelDubKeepBtn", "cancelDubConfirmBtn"]) {
     assert.ok(html.includes(`id="${id}"`), `${id} is missing from the stop-this-dub dialog`);
   }
-  // The same head/body/foot the other alert dialogs have, and the same
+  // The body and foot the other questions have (no X: its two buttons are the answers), and the same
   // grammar: the way out is a ghost button, the deed is the app's own blue
   // (mockup 2026-09-29: no red fill on a destructive answer, like the mockup's).
   const dlg = html.slice(html.indexOf('id="cancelDubOverlay"'), html.indexOf('id="deleteOverlay"'));
-  assert.match(dlg, /class="modal-head"[^]*class="modal-body"[^]*class="modal-foot"/);
+  assert.match(dlg, /class="modal-body"[^]*class="modal-foot"/);
   assert.match(dlg, /class="btn btn-secondary" id="cancelDubKeepBtn"/);
   assert.match(dlg, /class="btn btn-primary" id="cancelDubConfirmBtn"/);
   // Backdrop and Escape both answer no, and the promise is settled either way
@@ -720,7 +720,7 @@ test("every small confirm wears the warning sign, a question and at most one sho
   assert.match(confirms, /\$\("deleteMessage"\)\.textContent = deleteLine\(job\.draftId \? 1 : projectLanguages\(members\)\.length\);/);
   assert.match(confirms, /\$\("deleteMessage"\)\.textContent = line;/);
   assert.match(html, /<h2>Replace this video\?<\/h2>\s*<p>Cuts are reset\.<\/p>/);
-  assert.match(html, /id="cancelDubKeepBtn" type="button">Keep going<[^]*?id="cancelDubConfirmBtn" type="button">Stop</);
+  assert.match(html, /id="cancelDubKeepBtn" type="button">Cancel<[^]*?id="cancelDubConfirmBtn" type="button">Stop</);
   assert.match(html, /\.modal\.modal-alert \{ width: 280px;/);
   assert.match(html, /\.modal-alert \.modal-foot \.btn \{ flex: 1;/);
 });
@@ -1536,15 +1536,17 @@ test("an all-in-one dubbing shows no step field and no stage row, and no line un
   assert.ok(!html.includes('ENGINE_HINTS.dubMode'), "and nothing paints one");
 });
 
-test("the confirms show their corner X again, as Perso's dialogs do", () => {
+test("a dialog that only closes has its corner X and no Cancel; a question of two answers has its two buttons and no X", () => {
   const html = readPage();
-  // The dialog rule (2026-09-30) hid every corner X; Perso's dialogs carry
-  // one, and the warnings are Perso's down to the buttons (owner,
-  // 2026-11-26). The windows that only close have no Cancel beside it (owner, 2026-12-30).
-  for (const id of ["creditCloseX", "cancelDubCloseX", "deleteCloseX", "spaceCloseX", "mnCloseX", "settingsDiscardCloseX"]) {
+  // Perso's dialogs carry a corner X (owner, 2026-11-26). Beside it no button did the same thing twice (2026-12-30):
+  // the windows that only close lost their Cancel, and the questions of two answers their X.
+  for (const id of ["settingsDiscardCloseX", "cancelDubCloseX", "outsideAskCloseX", "deleteCloseX", "mediaReplaceCloseX"]) {
+    assert.ok(!html.includes(`id="${id}"`), id);
+  }
+  for (const id of ["creditCloseX", "spaceCloseX", "mnCloseX"]) {
     assert.match(html, new RegExp(`<button class="modal-close" id="${id}" type="button" aria-label="Close" data-i18n-aria-label="Close">`));
   }
-  for (const id of ["exportCloseX", "settingsCloseBtn", "mediaReplaceCloseX"]) {
+  for (const id of ["exportCloseX", "settingsCloseBtn"]) {
     assert.match(html, new RegExp(`<button class="modal-close" id="${id}"[^>]*>`));
     assert.doesNotMatch(html, new RegExp(`<button class="modal-close" id="${id}"[^>]* hidden>`));
   }

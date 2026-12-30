@@ -6,8 +6,8 @@
 // own language. Lifted out of the page's script unchanged (2026-10-10).
 //
 // The elements this file touches: #cancelDubOverlay (#cancelDubTitle,
-// #cancelDubCloseX, #cancelDubKeepBtn, #cancelDubConfirmBtn), #deleteOverlay
-// (#deleteTitle, #deleteMessage, #deleteError, #deleteCloseX, #deleteCancelBtn,
+// #cancelDubKeepBtn, #cancelDubConfirmBtn), #deleteOverlay
+// (#deleteTitle, #deleteMessage, #deleteError, #deleteCancelBtn,
 // #deleteConfirmBtn) and #spaceOverlay (#spaceMessage, #spaceCloseX,
 // #spaceCloseBtn).
 import { clearDraft, getDraft } from "./draft.mjs";
@@ -77,7 +77,6 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
   function jobSeen(job) {
     if (answerCancelDub && askedJob && job.id === askedJob && !["running", "cancelling", "queued"].includes(job.status)) closeCancelDub(false);
   }
-  $("cancelDubCloseX").addEventListener("click", () => closeCancelDub(false));
   $("cancelDubKeepBtn").addEventListener("click", () => closeCancelDub(false));
   $("cancelDubConfirmBtn").addEventListener("click", () => closeCancelDub(true));
   // Backdrop and Escape both mean "no", the way they do on the delete dialog:
@@ -128,7 +127,6 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
     answerDelete = null;
     if (answer) answer(false);
   }
-  $("deleteCloseX").addEventListener("click", closeDelete);
   $("deleteCancelBtn").addEventListener("click", closeDelete);
   // Backdrop and Escape, the same way out the other dialogs give. Especially
   // Escape: backing out is the reflex in front of a destructive question, and

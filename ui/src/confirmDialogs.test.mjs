@@ -55,10 +55,10 @@ test("the Delete dialog asks what is asked of it and answers Delete with yes", a
   assert.deepEqual(p.calls, [], "the dialog itself deletes nothing: the asker does");
 });
 
-test("Keep it, the X and the backdrop all answer no", async (t) => {
+test("Cancel and the backdrop answer no", async (t) => {
   const p = page();
   t.after(p.restore);
-  for (const out of ["deleteCancelBtn", "deleteCloseX", "deleteOverlay"]) {
+  for (const out of ["deleteCancelBtn", "deleteOverlay"]) {
     const answer = p.dialogs.askToDelete(PYTORCH);
     p.$(out).click();
     assert.equal(await answer, false, out);

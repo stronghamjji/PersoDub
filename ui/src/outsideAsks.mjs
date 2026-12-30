@@ -7,7 +7,7 @@
 // Settings installs it.
 //
 // The elements this file touches: #outsideAskOverlay (#outsideAskFrom,
-// #outsideAskTitle, #outsideAskNote, #outsideAskError, #outsideAskCloseX,
+// #outsideAskTitle, #outsideAskNote, #outsideAskError,
 // #outsideAskDeclineBtn, #outsideAskApproveBtn).
 
 /**
@@ -173,7 +173,6 @@ export function createOutsideAsks({ $, t, langName, notices, record, fetch = (..
     if (current && id === current.id && now() - shownAt >= APPROVE_GUARD_MS) answer(true);
   });
   $("outsideAskDeclineBtn").addEventListener("click", () => answer(false));
-  $("outsideAskCloseX").addEventListener("click", () => answer(false));
   $("outsideAskOverlay").addEventListener("click", (e) => {
     if (e.target === $("outsideAskOverlay")) answer(false);
   });
