@@ -30,7 +30,8 @@ function makeEl(id) {
     style: {}, dataset: {}, attrs: {}, classes: new Set(), listeners: {},
     children: [],
     set innerHTML(v) { this.html = v; if (!v) this.children = []; },
-    get innerHTML() { return this.html || ""; },
+    // Children are part of it, as on a page: the picker keeps rows that read the same.
+    get innerHTML() { return this.html || this.children.map((c) => JSON.stringify([c.tag, c.className, c.textContent, c.disabled, c.attrs]) + c.innerHTML).join(""); },
     querySelector(sel) { return this.qs1 && this.qs1[sel] ? this.qs1[sel] : null; },
     querySelectorAll(sel) {
       if (sel !== ".chip:not(.chip-done)") throw new Error(`unexpected query ${sel}`);
@@ -41,6 +42,7 @@ function makeEl(id) {
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
     appendChild(kid) { kid.parent = this; this.children.push(kid); return kid; },
     append(...kids) { this.children.push(...kids); },
+    replaceChildren(...kids) { this.children = []; kids.forEach((k) => this.appendChild(k)); },
     // The thinking dots are taken off the page, not just marked: the log's own
     // children are read back below, and a removed node is not on screen.
     remove() {
@@ -485,6 +487,20 @@ test("picking a model writes the choice down, and a saved one is read back", asy
     await flush();
     assert.equal(back.$("assistantModelLabel").textContent, "Codex · gpt");
   } finally { back.log.restore(); }
+});
+
+test("the sign-in check's answer, the same as what the picker shows, leaves its rows in place, so a press as it lands counts", async () => {
+  const h = harness({ agents: [CLAUDE, CODEX] });
+  try {
+    await flush();
+    const menu = h.$("assistantMenu");
+    await h.$("assistantModelBtn").fire("click");
+    const row = menu.children[1];
+    await flush();   // the check's answer is in, the menu drawn again
+    assert.equal(menu.children[1], row, "the same row, not a new one in its place");
+    await row.fire("click", { stopPropagation() {} });
+    assert.equal(menu.children[0].dataset.press, "agent_menu_back", "the press on it opened Claude's models");
+  } finally { h.log.restore(); }
 });
 
 test("a signed-in Codex lists its models by their own names, version and all", async () => {

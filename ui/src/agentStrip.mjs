@@ -530,14 +530,20 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
   // The one pending look at the list while a Codex model is still being checked.
   let statesTimer = null;
 
+  // Rows the same as those on show stay where they are: the sign-in check's answer, about 1.8s after opening, put new
+  // rows in place of the same ones, and a click that landed as it did was lost, the menu left open (e2e, 2026-12-31).
   function buildMenu() {
-    menu.innerHTML = "";
+    const box = document.createElement("div");
+    fillMenu(box);
+    if (box.innerHTML !== menu.innerHTML) menu.replaceChildren(...box.children);
+  }
+  function fillMenu(box) {
 
     if (!menuLevel) {
       const head = document.createElement("div");
       head.className = "menu-group";
       head.innerHTML = `<span>${t("Assistant")}</span>`;
-      menu.appendChild(head);
+      box.appendChild(head);
       for (const a of agentList) {
         const usable = a.installed && a.supported;
         // Signed out is greyed out. Picking one that cannot answer only moves
@@ -571,7 +577,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
           menu.hidden = true;
           emit("persodub:chatgpt-signin", () => recheckLogin());
         });
-        menu.appendChild(row);
+        box.appendChild(row);
       }
       return;
     }
@@ -587,7 +593,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     back.style.cursor = "pointer";
     back.dataset.press = "agent_menu_back";   // a div: no name of its own (G39)
     back.addEventListener("click", (e) => { e.stopPropagation(); menuLevel = ""; buildMenu(); });
-    menu.appendChild(back);
+    box.appendChild(back);
 
     // Codex's whole list, each model with its check, when it has one: a model
     // still being checked, or one the account cannot use, is shown greyed and
@@ -603,7 +609,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
           disabled: state !== "ok",
         });
         if (state === "ok") row.addEventListener("click", () => pickModel(a, m));
-        menu.appendChild(row);
+        box.appendChild(row);
       }
       if (states.some((s) => s.state === "checking") && !statesTimer) {
         const level = menuLevel;
@@ -622,7 +628,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
       const row = menuRow(MODEL_LABELS[m] || m || (a ? a.name : ""),
                           { press: `agent_menu_model_${m}`, tick: chosen.agent === menuLevel && chosen.model === m });
       row.addEventListener("click", () => pickModel(a, m));
-      menu.appendChild(row);
+      box.appendChild(row);
     }
   }
   // A row of a vendor's models picked: that model from now on.
