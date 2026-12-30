@@ -101,8 +101,12 @@ test("the focus leaving the field and its list closes the list and picks nothing
 });
 
 // The dubbing options and the voice screen set a value without a change event: the button says it all the same.
-test("a value the code sets without a change event reaches the button", async () => {
-  globalThis.HTMLSelectElement = class { get value() { return this._v; } set value(v) { this._v = v; } };
+test("a value the code sets without a change event reaches the button, by value or by place", async () => {
+  globalThis.HTMLSelectElement = class {
+    get value() { return this._v; } set value(v) { this._v = v; }
+    get selectedIndex() { return this.options.findIndex((o) => o.value === this._v); }
+    set selectedIndex(i) { this._v = this.options[i].value; }
+  };
   try {
     const body = el("div");
     globalThis.document = { createElement: el, querySelector: () => null, addEventListener() {}, activeElement: body };
@@ -115,5 +119,7 @@ test("a value the code sets without a change event reaches the button", async ()
     sel.value = "high";
     assert.equal(sel.value, "high");
     assert.equal(btn.children[0].textContent, "High quality");
+    sel.selectedIndex = 0;   // a sent inquiry's type, put back to the first
+    assert.equal(btn.children[0].textContent, "Fast");
   } finally { delete globalThis.HTMLSelectElement; }
 });
