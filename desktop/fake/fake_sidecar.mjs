@@ -19,7 +19,8 @@ const started = Date.now();
 // masked.
 // PERSODUB_FAKE_SIDECAR_DIE does the same for a boot with the fake engines,
 // whose command line the shell fixes (bootFlow.test.mjs).
-if (process.argv.includes("--die") || process.env.PERSODUB_FAKE_SIDECAR_DIE === "1") {
+const dies = process.argv.includes("--die") || process.env.PERSODUB_FAKE_SIDECAR_DIE === "1";
+if (dies) {
   process.stderr.write(`Traceback (most recent call last):\nRuntimeError: fake engine could not load (${homedir()}/secret)\n`);
   setTimeout(() => process.exit(3), 100);
 }
@@ -41,7 +42,8 @@ createServer((req, res) => {
     return;
   }
   const age = Date.now() - started;
-  const up = !neverReady && age > 200 + loadingMs;
+  // One that dies never says ok, as a real one whose start fails: a late exit on a slow machine made its start a success.
+  const up = !neverReady && !dies && !process.argv.includes("--die-out-of-memory") && age > 200 + loadingMs;
   const status = up ? "ok" : (loadingMs && age > 200 && !neverReady ? "loading" : "starting");
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ status, model_loaded: up && !noModel }));

@@ -110,7 +110,8 @@ test("Restart to update marks the update in runtime.json before the engines stop
     : { session: { fromPartition: () => ({ webRequest: web }) } });
   const ctx = { bootedKitDir: kitDir, engines: { stopAll: () => { seen.atStop = readRuntime(kitDir).app_updating_at; } } };
   const app = { isPackaged: true, getVersion: () => "0.9.1", getPath: () => mkdtempSync(join(tmpdir(), "updata-")) };
-  const { startUpdater, restartToUpdate } = createUpdater({ app, ctx, shellLog: () => {}, load });
+  // No other program holds the install folder: on Windows the real check reads the test machine's Node folder.
+  const { startUpdater, restartToUpdate } = createUpdater({ app, ctx, shellLog: () => {}, load, findLockers: async () => [] });
   await startUpdater({ isDestroyed: () => false, webContents: { send: () => {} } }, kitDir);
   const before = Date.now();
   await restartToUpdate();
@@ -134,6 +135,7 @@ test("an update downloaded, a failed check or download, and the restart pressed 
   const { startUpdater, restartToUpdate } = createUpdater({
     app: { isPackaged: true, getVersion: () => "1.2.0", getPath: () => kit }, ctx: { bootedKitDir: kit, engines: null },
     shellLog: (l) => lines.push(l), load, track: (name, props) => steps.push([name, props]), beforeQuit: async () => {},
+    findLockers: async () => [],
   });
   await startUpdater({ isDestroyed: () => false, webContents: { send: () => {} } }, null);
   handlers.error(new Error("net::ERR_INTERNET_DISCONNECTED"));   // the check, before any answer

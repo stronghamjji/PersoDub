@@ -22,7 +22,7 @@ import { classifyError } from "./analytics.js";
 // `beforeQuit` is waited for before Restart to update quits (the last batch
 // of events, which quitAndInstall may not give will-quit the time to send).
 export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => import(name),
-                                track = () => {}, beforeQuit = async () => {} }) {
+                                track = () => {}, beforeQuit = async () => {}, findLockers = findForeignLockers }) {
   let updaterStarted = false;
   let updateDownloaded = false;
   let readyVersion;   // the version downloaded, for the restart's line and step
@@ -179,7 +179,7 @@ export function createUpdater({ app, dialog, ctx, shellLog, load = (name) => imp
     // still a window to name that program in. findForeignLockers fails open,
     // so a broken probe can only ever skip the warning, never the update.
     if (process.platform === "win32") {
-      const lockers = await findForeignLockers({
+      const lockers = await findLockers({
         installDir: dirname(process.execPath),
         ownExePath: process.execPath,
       });
