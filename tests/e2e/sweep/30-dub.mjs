@@ -53,6 +53,13 @@ async function quiet(app, ms) {
   if (!free) throw new Error(`the app is still busy after ${ms / 1000} s with ${(await busy()).map((j) => `${j.project} ${j.kind} ${j.status}`).join(", ")}; not pressed`);
 }
 
+// The waveform on the timeline as it is drawn, with the box it is in; and the dub's own, from the server.
+const drawnWave = () => {
+  const el = document.querySelector("#timeline [data-wave]");
+  return el && el.innerHTML ? { box: el.style.cssText, svg: el.innerHTML } : null;
+};
+const soundOf = (app, jid) => app.api(`/api/media/dubbed/${jid}/waveform`).then((w) => w.peaks.join());
+
 // The finished dub this area works on, on screen: reopened from its card when
 // an earlier step left it (a failure, Home).
 async function onDub(app, s) {
@@ -286,6 +293,7 @@ export const steps = [
       const stale = before.filter((l) => l.voice_stale).map((l) => l.line);
       if (!stale.length) throw new Error("no line waits for its voice, so Remake voices rests (step 5 left none changed)");
       const count = await app.inPage(textOf, "#remakeVoicesCount");
+      s.wave = { drawn: await app.waitFor("the timeline's waveform", 20000, drawnWave), sound: await soundOf(app, s.jobId) };
       await quiet(app, 120000);
       const t0 = Date.now();
       await app.click("#remakeVoicesBtn");
@@ -301,6 +309,21 @@ export const steps = [
       const took = secs(t0);
       const audio = stale.map((n) => `line ${n} ${before[n - 1].audio_sec} → ${after[n - 1].audio_sec} s`).join(", ");
       return `${app.tr("All at once")} off on a local dub ("${all.tip}"), not pressed; ${app.tr("Apply changes")}${count}: ${audio} in ${took} s`;
+    } },
+
+  { name: "the waveform follows the new voices", looks: ["#timeline"],
+    async run(app, ctx) {
+      const s = ctx.state.dub;
+      const was = s && s.wave;
+      if (!was) throw new Error("the step before took no waveform, so there is nothing to compare");
+      if (await soundOf(app, s.jobId) === was.sound) throw new Error("the dub's sound is the same as before the remake, so its waveform cannot be judged");
+      // The same screen all along: opened anew, it could draw the new sound and hide an old one kept.
+      const now = await app.waitFor("the timeline to draw the new sound", 10000, (sel, old) => {
+        const el = document.querySelector(sel);
+        return el && el.innerHTML && el.innerHTML !== old ? { box: el.style.cssText, svg: el.innerHTML } : null;
+      }, "#timeline [data-wave]", was.drawn.svg);
+      if (now.box !== was.drawn.box) throw new Error(`the waveform's box moved (${was.drawn.box} → ${now.box}), so the two drawings cannot be compared`);
+      return "after the remake the timeline draws the new sound in the same box, without the page being loaded again";
     } },
 
   { name: "timeline zoom, captions eye, clock", looks: ["#timeline"],
