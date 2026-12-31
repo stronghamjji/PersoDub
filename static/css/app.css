@@ -1697,11 +1697,12 @@
     font-size: 12px; font-weight: 500; color: var(--destructive); white-space: nowrap; }
   .left-tab.on { border-color: var(--primary-line); background: var(--primary-soft); color: var(--primary-ink); }
   .left-tab.on .lu { color: var(--primary); }
-  /* shortcut: Home and New project are still written into the row, not shown -- the back arrow presses
-     Home; take them and the New project window out once the owner settles this bar. The tool on show is
-     always there, lit, as Erase and Burn in were: Dubbing on a dubbing (and as the way back from another
-     tool, 2026-11-29), Download video on its own screen only (2026-12-31). */
-  .way-out, .left-sep, .left-tab[data-tab="save"]:not(.on) { display: none; }
+  /* shortcut: Home, Download video and New project are still written into the row, not shown -- the back
+     arrow presses Home; take them and the New project window out once the owner settles this bar. The row
+     is the three tools a project moves between, the one on show lit, as Erase and Burn in were: Dubbing on
+     a dubbing too (and as the way back from another tool, 2026-11-29). Download video's screen is none of
+     them: nothing lit, its name by the title and in the menu (2026-12-31). */
+  .way-out, .left-sep, .left-tab[data-tab="save"] { display: none; }
   /* Each tab's body fills the panel under the row; position, for the Dubbing
      tab's floating save line. */
   .tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }

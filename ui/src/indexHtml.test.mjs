@@ -876,10 +876,11 @@ test("the top bar is the name, the tools that carry the video on, then the pane 
   assert.ok(home.includes("M15 21v-8a1 1 0 0 0-1-1h-4") && home.includes("<span>Home</span>") && !home.includes("data-tab"),
     "Home is the Lucide house with its word");
   assert.match(html, /<button class="left-tab way-out way-new" id="newProjectBtn"[^>]*>[^]*?<span>New project<\/span><\/button>/);
-  assert.match(html, /\.way-out, \.left-sep, \.left-tab\[data-tab="save"\]:not\(\.on\) \{ display: none; \}/,
-    "Home and New project are not shown, Download video only on its own screen");
-  // The tool on show is always in the row, lit: a dubbing's Dubbing and Download video's own were hidden,
-  // where Erase and Burn in showed lit (2026-12-31).
+  assert.match(html, /\.way-out, \.left-sep, \.left-tab\[data-tab="save"\] \{ display: none; \}/,
+    "Home, Download video and New project are not shown, on any screen");
+  assert.doesNotMatch(html, /\.left-tab\[data-tab="save"\][^{}]*\{[^}]*display: (inline-)?flex/, "nothing brings Download video back");
+  // The row is the three tools a project moves between, the one on show lit: a dubbing's Dubbing was
+  // hidden where Erase and Burn in showed lit (2026-12-31).
   assert.doesNotMatch(html, /\.left-tab(:is\([^)]*)?\[data-tab="dubbing"\][^{}]*\{ display: none/, "Dubbing is never hidden");
   // Perso's Export button, measured (2026-11-25): 14px/600, a 1px border,
   // 4px corners, 12px either side; 28px high to fit this 36px bar, not 40.
