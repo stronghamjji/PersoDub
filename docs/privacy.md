@@ -19,7 +19,7 @@ What each dubbing service receives, precisely:
 
 | If you add | What is sent | Where |
 |---|---|---|
-| **Perso API key** | **The video or audio file itself** (the part you kept) is uploaded. With Perso API dubbing, Perso transcribes, translates and voices it and sends back the finished dub; the project's name goes with it, as its title on your Perso workspace. **Step models**, the default, can set **Speech-to-text** and **Background separation** to **Perso API**; each of those uploads the file too, with the project's name, as does **Separate audio** on Perso. | Perso |
+| **Perso API key** | **The video or audio file itself** (the part you kept) is uploaded. With Perso API dubbing, Perso transcribes, translates and voices it and sends back the finished dub; the project's name goes with it, as its title on your Perso workspace. **Step models**, the default, can set **Speech-to-text** and **Background separation** to **Perso API**; each of those uploads the file too, with the project's name, as does **Separate audio** on Perso. **Text to Speech** with the **Perso** model sends the lines you wrote to Perso, which makes the voices; the project's name goes with them, as the title of a draft in your Perso workspace. Its other models run on this computer. | Perso |
 | **Google Gemini key** | **The transcript text only** — not the video, not the audio. | Google |
 | **ChatGPT sign-in** (the default translator) | **The transcript text**, with the translation instructions, sent through your own ChatGPT account, under that account's own data settings. The program that carries it (OpenAI's Codex) runs in a folder of PersoDub's own with every tool switched off, so it reads nothing else on your computer and none of your own Codex settings go along; OpenAI's program may send its own usage statistics. The sign-in is OpenAI's own flow and stays on your computer; PersoDub never sees the password or token. | OpenAI |
 
@@ -46,17 +46,28 @@ Codex can be your own copy or the one PersoDub downloads for the ChatGPT sign-in
 
 | Assistant | What it can reach here | Where the conversation goes |
 |---|---|---|
-| **Claude Code** | PersoDub's own script tools only. Reading files and running shell commands are denied, and your own MCP servers are left out. It runs apart from your own Claude Code setup: none of your settings files, hooks, plugins, `CLAUDE.md` or memory files are loaded, only your sign-in. | Anthropic |
+| **Claude Code** | PersoDub's own tools only: the script's, and the app's own jobs (dubbing, erasing and burning in subtitles, Text to Speech, fetching a link, downloading a model). One that would spend Perso credits asks you first. Reading files and running shell commands are denied, and your own MCP servers are left out. It runs apart from your own Claude Code setup: none of your settings files, hooks, plugins, `CLAUDE.md` or memory files are loaded, only your sign-in. | Anthropic |
 | **Codex** | Runs **read-only by default**, and its shell cannot reach the network. An escalation its own reviewer model approves may write to PersoDub's own agent folder (and the system temp folder) - not to the rest of your files. It can still **read any file on this computer that you can read**. It runs in a Codex folder of PersoDub's own, signed in with the app's ChatGPT sign-in, so your own Codex settings and `~/.codex/AGENTS.md` are not read. | OpenAI |
 
 **ChatGPT** is not a Dub Agent choice: it is the translator's sign-in, which the Codex assistant shares. Whichever assistant answers, an email address in its answer is shown as "(email hidden)", and the panel names only the kind of account that is signed in.
 
 In both cases the script of the job on screen is part of the conversation. With Codex,
-so is anything else it chooses to read. Your video is never uploaded for this.
+so is anything else it chooses to read. Your video is never sent to the assistant's vendor; a Perso
+job it starts uploads it to Perso, as that job does when you start it yourself.
 
 The conversation carries on from one job to the next, and the thread is kept by that
 assistant's own CLI on your machine — closing PersoDub does not end it. Picking no
 assistant means nothing runs and nothing is sent.
+
+## Use from Claude
+
+With PersoDub open, your own Claude (the Claude desktop app or Claude Code) can use
+PersoDub's tools once you connect it in **Settings → Connections**. What a tool answers
+becomes part of that Claude conversation, sent to Anthropic on your account: a job's
+script lines, the names and folders of video files, project names, how far a job has
+got, and your Perso workspace's name, plan and credit balance. The video itself is not
+sent to Claude. Work that spends Perso credits waits for your yes first. Quit PersoDub,
+or remove PersoDub from that Claude's MCP servers, to stop it.
 
 ## Help improve PersoDub
 
@@ -66,7 +77,7 @@ next sections describe: the usage counts, which screens and buttons were used, a
 job logs with their failure reports. It is on to begin with. It can be turned off at any
 time in **Settings → Privacy** and takes effect without a restart.
 
-What is never sent, by any of the three: your video or audio, a file's name, a project's
+What is never sent, by any of the three (Send feedback, below, sends what you write to it): your video or audio, a file's name, a project's
 name, a link you pasted, the script or any line of it, what you type, an e-mail address,
 and any number that names your computer's hardware (a serial number, a disk or network
 card's id). PersoDub has no account, and the one id it sends is the random install ID
@@ -97,7 +108,7 @@ language, each as a short code such as `en` or `pt-BR`. Burning in subtitles say
 whether it finished or failed, and on a failure its short code. A launch says whether a Perso key is set, as yes or no. Never your video, audio, subtitles, filenames, paths, error text, key,
 workspace or balance; no IP address is stored.
 
-From the release after 1.2.0 the day's launch also says what kind of computer it is: the
+From 1.3.0 the day's launch also says what kind of computer it is: the
 processor's name (for example `Apple M4` or `Intel(R) Core(TM) i7-9700K`), how many cores
 it has, its memory and its free disk space in whole gigabytes, whether it is `arm64` or
 `x64`, which of the three builds of the app's engines it runs (`mac`, `win-gpu`,
@@ -139,7 +150,7 @@ the app from a fixed list: never a title, a file name, a link, what an inquiry s
 address. The last batch is sent as the app closes, waiting three seconds at most; what does
 not get through goes the next time the app opens.
 
-From the release after 1.2.0 the steps say more, still as words and numbers the app
+From 1.3.0 the steps say more, still as words and numbers the app
 chooses and never as text of yours:
 
 - **A dubbing started or finished** also says which models it ran on, each as one short
@@ -191,9 +202,11 @@ was, the machine and the app version as a report below carries them, and how man
 seconds it took, in all and for each of separation, transcription, translation and
 voices. A job that finished never becomes an issue.
 
-When an install, a dub or a subtitle erase fails, the app also sends one report so the
-failure can be fixed. It becomes a public issue in this repository, so that a hundred
-machines that broke the same way land on one issue rather than a hundred.
+When an install, a dub, a subtitle erase or a Text to Speech job fails, the app also sends
+one report so the failure can be fixed. It becomes a public issue in this repository, so
+that a hundred machines that broke the same way land on one issue rather than a hundred.
+A Text to Speech failure carries no job: its one error code stands in for the error
+sentence, and the job's own log stays behind, since either could quote a line you wrote.
 
 A report carries the machine (operating system and version, CPU, memory, free disk,
 which torch build, which packs are installed), where it stopped, one error code off a
@@ -212,7 +225,7 @@ the install folder can be written. An engine that would not start: which Visual 
 files are missing, and the NVIDIA driver line. An out-of-memory error: the memory free.
 Product names, yes-or-no answers, error codes and numbers only.
 
-From the release after 1.2.0 a failure with no name of its own (the code `unknown`)
+From 1.3.0 a failure with no name of its own (the code `unknown`)
 carries all of these. On Windows, a program that would not start at all adds one more:
 for each of the kit's two Python programs, whether the file is there and its size in
 bytes, whether Windows marks it as downloaded from the internet, whether Windows started
@@ -249,6 +262,16 @@ PersoDub run from source never reports at all.
 
 With reports off, a failure can still be sent by hand: the bug report form on the
 Issues page asks for the same facts, and you choose what to paste.
+
+## Send feedback
+
+**Send feedback** sends what you write: its kind, the subject and details, and the email
+address the answer should go to, with the app version, the edition, your operating system
+and its version, a description of the device, the app's language and the random install
+ID. A bug report adds the app's logs and the newest job's, put through the same rules as a
+failure report, up to 20 MB. It goes only when you press Send after ticking the consent
+box, whatever **Help improve PersoDub** says, to PersoDub's support inbox through a Google
+Apps Script web app.
 
 ## Dubbing from a link
 
