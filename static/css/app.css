@@ -3883,6 +3883,10 @@
   .main:has(#screen-done:not([hidden])) { overflow-y: auto; }
   .mainrow:has(#screen-done:not([hidden])) { min-height: 440px; }
   .mainrow:has(#screen-done:not([hidden]) .done-main.stacked) { min-height: 660px; }
+  /* The agent's column stays in view as that column scrolls, its input row with it: it went under the window's
+     edge with the rest (960x642, 2026-12-31). As high as the scrolling column shows, no higher than its row. */
+  .main:has(#screen-done:not([hidden])) { container-type: size; }
+  .mainrow:has(#screen-done:not([hidden])) > #agentStrip { position: sticky; top: 0; max-height: 100cqh; }
   .done-main.stacked .video-tabs { margin-bottom: 8px; }
   .done-main.stacked .video-apply { padding-top: 8px; }
   .done-main.stacked .video-body { flex: 1; min-height: 0; }
