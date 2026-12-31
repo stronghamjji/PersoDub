@@ -4039,6 +4039,8 @@
   .storage-line > [aria-hidden] { display: none; }
   .storage-open { margin-left: 4px; padding: 2px 8px; border: 1px solid var(--control-line); border-radius: 6px; background: var(--canvas);
     font: inherit; color: var(--foreground); cursor: pointer; }
+  /* Its words on one line, the sentence beside it wrapping instead: squeezed, they went under its border (es, 960, 2026-12-31). */
+  .storage-open { flex: none; white-space: nowrap; }
   .storage-open:hover { background: var(--secondary); }
   .head-lang-btn { display: flex; align-items: center; gap: 6px; height: 32px; box-sizing: border-box; padding: 8px;
     border: 1px solid var(--border); border-radius: 32px; background: transparent; color: var(--foreground);
