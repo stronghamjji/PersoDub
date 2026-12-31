@@ -2603,6 +2603,12 @@ test("Settings wears Perso's settings page", () => {
   assert.match(html, /\.set-tabs \{ height: 41px; justify-content: space-between; gap: 8px; border-radius: 0; border-bottom: 1px solid var\(--secondary\); background: none; \}/);
   assert.match(html, /\.set-tab \{ flex: none; position: relative; height: 40px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; \}/);
   assert.match(html, /\.set-tab\[aria-selected="true"\]::after \{ content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var\(--primary\); \}/);
+  // Help's pages take the same look, blue words over a 2px blue line, no fill; under the pointer the one on
+  // show keeps its blue in both (2026-12-31).
+  assert.match(html, /\.help-tab\[aria-selected="true"\] \{ color: var\(--primary\); background: none; font-weight: 600;\s+text-decoration: underline 2px var\(--primary\); text-underline-offset: 6px; \}/);
+  assert.doesNotMatch(html, /\.help-tab\[aria-selected="true"\][^{}]*\{[^}]*background: var\(--primary(-soft)?\)/, "no fill on Help's page on show");
+  assert.doesNotMatch(html, /\.set-tab:hover \{ color: inherit; \}/, "the pointer does not take the blue off Settings' tab on show");
+  assert.match(html, /\.set-tab:not\(\[aria-selected="true"\]\):hover \{ color: inherit; \}/);
   assert.match(html, /\.set-row > label, \.set-row > span:first-child \{ font-size: 12px; line-height: 15\.6px; font-weight: 600; color: var\(--icon\); \}/);
   assert.match(html, /\.set-panel input\[type="password"\], \.set-panel input\[type="text"\], \.set-panel select \{ width: 100%; height: 40px; padding: 0 12px;\n    border: 1px solid var\(--divider\); border-radius: 4px; background-color: var\(--background\); font-size: 14px; font-weight: 600; color: var\(--icon\); \}/);
   assert.match(html, /\.set-panel \.btn \{ height: 32px; padding: 8px; border-radius: 4px; font-size: 12px; font-weight: 600; \}/);

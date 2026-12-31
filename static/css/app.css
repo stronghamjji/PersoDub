@@ -3753,7 +3753,9 @@
   .help-tab { flex: none; padding: 8px 10px; border: none; border-radius: var(--radius-sm); background: none;
     font: inherit; font-size: var(--font-ui); text-align: left; color: var(--muted-foreground); cursor: pointer; }
   .help-tab:hover { color: var(--foreground); background: var(--secondary); }
-  .help-tab[aria-selected="true"] { color: var(--primary-foreground); background: var(--primary); font-weight: 600; }
+  /* The page on show: Settings' own tab look, its blue words over a 2px blue line (2026-12-31). */
+  .help-tab[aria-selected="true"] { color: var(--primary); background: none; font-weight: 600;
+    text-decoration: underline 2px var(--primary); text-underline-offset: 6px; }
   .help-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .help-pane { min-width: 0; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 18px; }
   .help-say { display: flex; align-items: center; gap: 10px; }
@@ -4411,7 +4413,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   .home-chip:hover { border-color: var(--divider); color: var(--foreground); }
   :is(.upload-zone, .import-block):hover { border-color: var(--primary); }   /* a drop box is a card: its edge, as Home's cards */
   .voice-put .upload-zone.home-drop:not(.drag-over):hover { background: var(--hover-bg); }   /* no edge of its own: the step of background */
-  .set-tab:hover { color: inherit; }
+  .set-tab:not([aria-selected="true"]):hover { color: inherit; }   /* the one on show keeps its blue */
   .btn-primary:not(:disabled):hover { box-shadow: none; background: color-mix(in srgb, var(--primary) 88%, #000); }
   :is(.btn-danger, #deleteConfirmBtn, #settingsDiscardYes, #cancelDubConfirmBtn, #mediaReplaceConfirmBtn):not(:disabled):hover {
     background: color-mix(in srgb, var(--danger-fill) 88%, #000); }
@@ -4437,9 +4439,9 @@ body.agent-open .notice-toast { bottom: 80px; }
   :is(button, input, select, textarea, a):disabled, [aria-disabled="true"] { opacity: .5 !important; cursor: not-allowed !important; }
   :is(.tl-tool, .tl-zbtn):disabled { opacity: 1 !important; }
   :is(.tl-tool, .tl-zbtn):disabled svg { opacity: .5; }
-  /* Chosen: one look for each kind. A tab in a list of them or a chip: the soft blue with the blue ink, as the top
-     bar's tools and the tour's steps already wore. A half of a two-way switch keeps its raised half (a kind apart). */
-  .help-tab[aria-selected="true"], .proj-filters button[aria-pressed="true"] {
+  /* Chosen: one look for each kind. A chip: the soft blue with the blue ink, as the top bar's tools and the
+     tour's steps already wore. A half of a two-way switch keeps its raised half (a kind apart). */
+  .proj-filters button[aria-pressed="true"] {
     border-color: transparent; background: var(--primary-soft); color: var(--primary-ink); }
   /* Selected, one look a kind (2026-12-31). A chip or option box: the accent's edge, its pale fill, its ink. */
   :is(.lang-chip.on, .lang-chip[aria-pressed="true"], .voice-seg button.on, .voice-voice.on, .sc-voice-speeds button.on, .voice-put-sound label:has(input:checked)) {
