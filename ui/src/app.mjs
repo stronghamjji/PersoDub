@@ -2542,7 +2542,7 @@ const donePlayer = initDonePlayer({
   join: joinPlayer, picture: $("joinVideo"),
   // Reached for when called: the timeline is wired further down this file.
   timeline: { paintTimeline: (t, total, clock) => timeline.paintTimeline(t, total, clock),
-              redraw: () => timeline.redraw() },
+              redraw: () => timeline.redraw(), forgetPictures: () => timeline.forgetPictures() },
 });
 
 // ---------------- Export dialog ----------------

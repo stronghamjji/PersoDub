@@ -76,6 +76,27 @@ test("a job new to the player starts on the dubbed file with no remake mark; the
   }
 });
 
+// A voice made again keeps the sound's address: the timeline's kept waveform has to go with the old video.
+test("a voice made again has the timeline fetch the waveform afresh; opening, switching and the same job keep it", () => {
+  const { player, state, restore } = harness();
+  const forgot = [];
+  const own = initDonePlayer({ $: () => makeEl(), state, doneVideo: Object.assign(makeEl(), { paused: true, currentTime: 0, pause() {}, load() {} }),
+                               timeline: { paintTimeline() {}, redraw() {}, forgetPictures: () => forgot.push(1) } });
+  try {
+    own.openJob("a");
+    own.openJob("a");
+    own.showVideoSource("original");
+    assert.equal(forgot.length, 0, "nothing was made again: the kept pictures stay");
+    own.reloadDoneVideo();
+    assert.equal(forgot.length, 1);
+    own.openJob("v", true);   // a voice laid on its video again outside this screen
+    assert.equal(forgot.length, 2);
+    player.reloadDoneVideo();   // a timeline with no such call (the stand-ins above) is fine
+  } finally {
+    restore();
+  }
+});
+
 // Leaving a job puts the player back to nothing, so the next job's own first
 // look is a new one too, even when it is the job just left.
 test("letting go of the player forgets the job it showed", () => {

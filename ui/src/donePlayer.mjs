@@ -73,6 +73,7 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
     // and Chromium plays its own copy of an address it used in the last 30 s whatever the server answers: the old
     // video, or none, 3 ms after the new one was asked for (Windows and Mac, 2026-12-12). A mark of its own each time.
     doneVersion = rewritten ? Date.now() : 0;
+    if (rewritten) timeline.forgetPictures?.();   // and its waveform, kept by an address that does not change
     cancelRange(doneVideo);
     doneSource = "dubbed";
     paintVideoTabs();
@@ -293,6 +294,8 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
   function reloadDoneVideo() {
     const at = doneVideo.currentTime;
     doneVersion += 1;
+    // Its waveform too: kept by an address that a voice made again leaves as it was (2026-12-31).
+    timeline.forgetPictures?.();
     if (state.job) doneVideo.setAttribute("src", doneVideoSrc(state.job, doneSource));
     doneVideo.load();
     doneVideo.addEventListener("loadeddata", () => { doneVideo.currentTime = at; }, { once: true });
