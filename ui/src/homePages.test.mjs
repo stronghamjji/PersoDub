@@ -45,6 +45,20 @@ test("each page shows its own panel alone and names itself in the header", () =>
   assert.equal(h.pages.current(), "erase");
 });
 
+// Beside a job the menu lights the kind of work open, by the top bar's name for it: the Erase subtitles
+// screen lit nothing, where Text to Speech lit its item (2026-12-31).
+test("the menu lights exactly one item for every kind of work, by its title or its page's name", () => {
+  const h = harness();
+  const all = [...NAV, "homeNavVoice"];
+  const litAll = () => all.filter((id) => h.$(id).classList.contains("on"));
+  for (const [kind, id] of [["Dubbing", "homeNavDub"], ["Erase subtitles", "homeNavErase"], ["Burn in subtitles", "homeNavCaptions"],
+    ["Download video", "homeNavSave"], ["Text to Speech", "homeNavVoice"], ["home", "homeNavHome"], ["voice", "homeNavVoice"]]) {
+    h.pages.light(kind);
+    assert.deepEqual(litAll(), [id], kind);
+  }
+  assert.equal(h.pages.current(), "home", "lighting an item opens no page");
+});
+
 // Home is where a job is started from (owner, 2026-11-27): the five tools one
 // press away, and the last few projects under them. The dubbing card picks no
 // model: that is done where the dubbing is set up (owner, 2026-12-23).

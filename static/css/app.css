@@ -974,12 +974,12 @@
   .home-side .home-brand { display: flex; align-self: flex-start; align-items: center; gap: 10px; padding: 0 8px; border: none; background: none; font-size: 17px; font-weight: 700; }
   .home-brand img { width: 28px; height: 28px; border-radius: 7px; }
   .home-grp { color: var(--muted-foreground); font-size: 11px; font-weight: 700; padding: 12px 12px 6px; }
-  .home-grow { flex: 1; min-height: 12px; }
   .home-nav { display: flex; align-items: center; gap: 10px; height: 36px; padding: 6px 10px; border: none;
     border-radius: 6px; background: none; }
   .home-side .home-nav { font-weight: 600; }
   .home-nav:hover { background: var(--secondary); }
-  .home-side .home-nav.on { color: var(--primary-ink); }
+  /* The item for where the user is, on every screen, folded or open, and under the pointer too. */
+  .home-side .home-nav.on, .home-side .home-nav.on:hover { color: var(--primary-ink); background: var(--primary-soft); }
   .home-side .icon { width: 16px; height: 16px; flex: none; stroke-width: 1.7; }
   .home-badge { margin-left: auto; font-size: 10px; font-weight: 700; border-radius: 99px; padding: 1px 7px;
     background: var(--primary-soft); color: var(--primary-ink); }
@@ -1112,7 +1112,6 @@
   body.side-open:not([data-screen="home"]) :is(.home-side, .side-scroll) > * { align-self: stretch; }
   body.side-open:not([data-screen="home"]) .side-fold { margin-left: 8px; }
   body:not([data-screen="home"]) .home-side > * { flex: none; }
-  body:not([data-screen="home"]) .home-side .home-nav.on { color: inherit; }
   body:not(.side-open) .home-side :is(.home-grp, .home-promo, .home-out, .home-brand span, .home-nav span + span) { display: none; }
   body:not(.side-open) .home-side .home-nav { width: 40px; padding: 0; justify-content: center; position: relative; }
   /* Folded, each icon's own word is its name on hover or focus, to its right,
@@ -1137,17 +1136,16 @@
   /* Folded, the rail cannot scroll (its names show beside it), so a short window
      takes 4 off each row to keep Perso Dubbing, its last, inside the window. */
   @media (max-height: 720px) { body:not(.side-open) .home-side .home-nav { height: 40px; } }
-  /* Home's rail: the mark alone, 44 high over the fold button, and the page that is up in the accent's pale fill.
+  /* Home's rail: the mark alone, 44 high over the fold button.
      Open, the fold button stands at the name's own row, at its far end. */
   body[data-screen="home"]:not(.side-open) .home-side { width: 80px; padding: 0 0 16px; align-items: center; }
   body[data-screen="home"]:not(.side-open) .home-side > * { flex: none; }
   body[data-screen="home"]:not(.side-open) .home-gh { order: -1; padding: 8px 0; }
   body[data-screen="home"]:not(.side-open) .home-brand { padding: 0; }
-  body[data-screen="home"]:not(.side-open) .home-side .home-nav.on { background: var(--primary-soft); }
   /* The rows' own box: open, it scrolls above Perso Dubbing (its 3 of padding for the focus ring); folded, the
      rail does not scroll (its names show beside it) and the box is as tall as its rows. */
   .side-scroll { display: flex; flex-direction: column; gap: inherit; align-items: inherit; }
-  .side-scroll > :not(.home-grow) { flex: none; }
+  .side-scroll > * { flex: none; }
   body.side-open .home-side > .side-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: -3px -12px 0; padding: 3px 12px; }
   body:not(.side-open) .side-scroll { flex: 1 0 auto; }
   /* Open beside a job, the menu pushes it only where the job then keeps room for its two panes side by side:
@@ -1699,14 +1697,12 @@
     font-size: 12px; font-weight: 500; color: var(--destructive); white-space: nowrap; }
   .left-tab.on { border-color: var(--primary-line); background: var(--primary-soft); color: var(--primary-ink); }
   .left-tab.on .lu { color: var(--primary); }
-  /* shortcut: Home, Dubbing, Save video and New project are still written
-     into the row, not shown -- the back arrow presses Home and the lit tool
-     presses Dubbing; take them and the New project window out
-     once the owner settles this bar. */
-  .way-out, .left-sep, .left-tab:is([data-tab="dubbing"], [data-tab="save"]) { display: none; }
-  /* ...but with another tool lit, Dubbing is shown: pressing the lit tool again was a way back nobody
-     found, from a draft's Erase or a running dub's Burn in subtitles (2026-11-29). */
-  #leftTabs:has(> .left-tab.on:not([data-tab="dubbing"])) > .left-tab[data-tab="dubbing"] { display: inline-flex; }
+  /* shortcut: Home, Download video and New project are still written into the row, not shown -- the back
+     arrow presses Home; take them and the New project window out once the owner settles this bar. The row
+     is the three tools a project moves between, the one on show lit, as Erase and Burn in were: Dubbing on
+     a dubbing too (and as the way back from another tool, 2026-11-29). Download video's screen is none of
+     them: nothing lit, its name by the title and in the menu (2026-12-31). */
+  .way-out, .left-sep, .left-tab[data-tab="save"] { display: none; }
   /* Each tab's body fills the panel under the row; position, for the Dubbing
      tab's floating save line. */
   .tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
@@ -2484,7 +2480,6 @@
   .preview-menu .pv-head b { font-size: 12px; font-weight: 500; color: var(--foreground); }
   .preview-menu .pv-head span { font-size: 11px; color: var(--muted-foreground); }
   .preview-menu button { align-items: center; height: 34px; padding: 0 9px; font-size: 12px; }
-  .preview-menu button .lu { color: var(--primary-ink); }
   .preview-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 
   /* === timeline === */
@@ -3648,7 +3643,7 @@
   .tour-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 0; border-radius: 10px;
     background: none; text-align: left; font: inherit; color: var(--foreground); cursor: pointer; }
   .tour-item:hover { background: var(--secondary); }
-  .tour-item[aria-selected="true"] { background: var(--primary-soft); }
+  .tour-item[aria-selected="true"] { background: var(--primary-soft); color: var(--primary-ink); }
   .tour-ic { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
     background: var(--secondary); color: var(--icon); }
   .tour-item[aria-selected="true"] .tour-ic { background: var(--primary); color: var(--primary-foreground); }
@@ -3757,7 +3752,9 @@
   .help-tab { flex: none; padding: 8px 10px; border: none; border-radius: var(--radius-sm); background: none;
     font: inherit; font-size: var(--font-ui); text-align: left; color: var(--muted-foreground); cursor: pointer; }
   .help-tab:hover { color: var(--foreground); background: var(--secondary); }
-  .help-tab[aria-selected="true"] { color: var(--primary-foreground); background: var(--primary); font-weight: 600; }
+  /* The page on show: a list down the side lights as the menu does, blue words on the pale blue; a row
+     of tabs across (Settings) has its blue words over a line (2026-12-31). */
+  .help-tab[aria-selected="true"] { color: var(--primary-ink); background: var(--primary-soft); font-weight: 600; }
   .help-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .help-pane { min-width: 0; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 18px; }
   .help-say { display: flex; align-items: center; gap: 10px; }
@@ -4415,7 +4412,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   .home-chip:hover { border-color: var(--divider); color: var(--foreground); }
   :is(.upload-zone, .import-block):hover { border-color: var(--primary); }   /* a drop box is a card: its edge, as Home's cards */
   .voice-put .upload-zone.home-drop:not(.drag-over):hover { background: var(--hover-bg); }   /* no edge of its own: the step of background */
-  .set-tab:hover { color: inherit; }
+  .set-tab:not([aria-selected="true"]):hover { color: inherit; }   /* the one on show keeps its blue */
   .btn-primary:not(:disabled):hover { box-shadow: none; background: color-mix(in srgb, var(--primary) 88%, #000); }
   :is(.btn-danger, #deleteConfirmBtn, #settingsDiscardYes, #cancelDubConfirmBtn, #mediaReplaceConfirmBtn):not(:disabled):hover {
     background: color-mix(in srgb, var(--danger-fill) 88%, #000); }
@@ -4441,9 +4438,9 @@ body.agent-open .notice-toast { bottom: 80px; }
   :is(button, input, select, textarea, a):disabled, [aria-disabled="true"] { opacity: .5 !important; cursor: not-allowed !important; }
   :is(.tl-tool, .tl-zbtn):disabled { opacity: 1 !important; }
   :is(.tl-tool, .tl-zbtn):disabled svg { opacity: .5; }
-  /* Chosen: one look for each kind. A tab in a list of them or a chip: the soft blue with the blue ink, as the top
-     bar's tools and the tour's steps already wore. A half of a two-way switch keeps its raised half (a kind apart). */
-  .help-tab[aria-selected="true"], .proj-filters button[aria-pressed="true"] {
+  /* Chosen: one look for each kind. A chip: the soft blue with the blue ink, as the top bar's tools and the
+     tour's steps already wore. A half of a two-way switch keeps its raised half (a kind apart). */
+  .proj-filters button[aria-pressed="true"] {
     border-color: transparent; background: var(--primary-soft); color: var(--primary-ink); }
   /* Selected, one look a kind (2026-12-31). A chip or option box: the accent's edge, its pale fill, its ink. */
   :is(.lang-chip.on, .lang-chip[aria-pressed="true"], .voice-seg button.on, .voice-voice.on, .sc-voice-speeds button.on, .voice-put-sound label:has(input:checked)) {
@@ -4453,7 +4450,10 @@ body.agent-open .notice-toast { bottom: 80px; }
   :is(.cap-seg button, .export-seg [data-fmt]).on { background: var(--background); color: var(--foreground); }
   :root[data-theme="dark"] :is(.cap-seg button, .export-seg [data-fmt]).on { background: #43464e; }
   /* A row of a list or menu: the accent at 22%, as the model lists have it. */
-  :is(.ratio-menu button.on, .head-lang-menu button.on, .tl-spd-menu button[aria-checked="true"]) { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+  :is(.ratio-menu, .head-lang-menu, .tl-spd-menu) button[aria-checked="true"] { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+  /* ...and the model lists' tick, 12 in from the left, room kept for it on every row (2026-12-31). */
+  :is(.ratio-menu, .head-lang-menu) button { position: relative; padding-left: 32px; }
+  :is(.ratio-menu, .head-lang-menu) button[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 12px; color: var(--primary); font-size: 12px; }
   /* Words read at 4.5:1 too: the total time beside the elapsed, and the tour's orange tag on light. */
   .video-time { background-image: linear-gradient(90deg, var(--foreground) 6.15em, var(--muted-foreground) 6.15em); }
   :root:not([data-theme="dark"]) .tv-r2 .tv-tag { color: #b04f2a; }

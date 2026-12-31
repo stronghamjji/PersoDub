@@ -150,6 +150,13 @@ test("Perso Dubbing is the menu's last row, pinned to its bottom, under the app'
   const html = readPage();
   assert.match(html, /<button class="home-nav home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img class="icon" src="\/perso-dubbing\.svg" alt=""><span translate="no">Perso Dubbing<\/span><svg class="icon home-out"/);
   assert.match(html, /id="homeWhatsNew"[^]*?id="homePerso"[^]*?<\/aside>/, "after everything else in the menu");
+  // ...and out of the rows' box, which scrolls on a low window: inside it, it was the row cut in half under
+  // Perso Dubbing on every work screen up to 800 high (2026-12-31).
+  const from = html.indexOf('<div class="side-scroll">');
+  let depth = 0, end = -1;
+  for (const m of html.slice(from).matchAll(/<(\/?)div\b/g)) { depth += m[1] ? -1 : 1; if (!depth) { end = from + m.index; break; } }
+  assert.ok(from > 0 && end > from && html.indexOf('id="homeWhatsNew"') > end && html.indexOf('id="homeWhatsNew"') < html.indexOf('id="homePerso"'),
+    "What's new stands between the rows' box and Perso Dubbing");
   assert.doesNotMatch(html, /<div class="home-gh">[^]*?id="homePerso"[^]*?<\/div>\s*<button class="home-nav" id="homeNavHome"/);
   assert.match(html, /\.home-side \.home-perso \{ flex: none; position: sticky; bottom: 0; margin-top: auto; border: 1px solid var\(--border\); background: var\(--background\); \}/);
   assert.doesNotMatch(html, /#dfe8ff/, "no pale blue chip");
@@ -869,8 +876,12 @@ test("the top bar is the name, the tools that carry the video on, then the pane 
   assert.ok(home.includes("M15 21v-8a1 1 0 0 0-1-1h-4") && home.includes("<span>Home</span>") && !home.includes("data-tab"),
     "Home is the Lucide house with its word");
   assert.match(html, /<button class="left-tab way-out way-new" id="newProjectBtn"[^>]*>[^]*?<span>New project<\/span><\/button>/);
-  assert.match(html, /\.way-out, \.left-sep, \.left-tab:is\(\[data-tab="dubbing"\], \[data-tab="save"\]\) \{ display: none; \}/,
-    "Home, Dubbing, Save video and New project are not shown");
+  assert.match(html, /\.way-out, \.left-sep, \.left-tab\[data-tab="save"\] \{ display: none; \}/,
+    "Home, Download video and New project are not shown, on any screen");
+  assert.doesNotMatch(html, /\.left-tab\[data-tab="save"\][^{}]*\{[^}]*display: (inline-)?flex/, "nothing brings Download video back");
+  // The row is the three tools a project moves between, the one on show lit: a dubbing's Dubbing was
+  // hidden where Erase and Burn in showed lit (2026-12-31).
+  assert.doesNotMatch(html, /\.left-tab(:is\([^)]*)?\[data-tab="dubbing"\][^{}]*\{ display: none/, "Dubbing is never hidden");
   // Perso's Export button, measured (2026-11-25): 14px/600, a 1px border,
   // 4px corners, 12px either side; 28px high to fit this 36px bar, not 40.
   assert.match(html, /\.left-tab \{ height: 28px; padding: 0 12px; border: 1px solid var\(--divider\); border-radius: 4px;/);
@@ -2478,7 +2489,9 @@ test("the editor's header reads back arrow, kind tag, name, as Perso's", () => {
     ["topbarBackHome", "topbarKind", "topbarTitle"]);
   assert.match(html, /\$\("topbarBackHome"\)\.addEventListener\("click", \(\) => \$\("homeBtn"\)\.click\(\)\);/);
   // The erase screen is Erase subtitles once erased too, not only before.
-  assert.match(html, /\$\("topbarKind"\)\.textContent = t\(erase \|\| document\.body\.dataset\.screen === "erase" \? "Erase subtitles"\n    : job && job\.kind === "captions" \|\| tab === "captions" \? "Burn in subtitles"\n    : job && job\.kind === "voice" \? "Text to Speech"\n    : tab === "save" \? "Download video" : "Dubbing"\);/);
+  assert.match(html, /const kind = erase \|\| document\.body\.dataset\.screen === "erase" \? "Erase subtitles"\n    : job && job\.kind === "captions" \|\| tab === "captions" \? "Burn in subtitles"\n    : job && job\.kind === "voice" \? "Text to Speech"\n    : tab === "save" \? "Download video" : "Dubbing";\n  \$\("topbarKind"\)\.textContent = t\(kind\);/);
+  // The menu lights the same kind beside a job, and Home's page on Home: one item on every screen (2026-12-31).
+  assert.match(html, /homePages\.light\(document\.body\.dataset\.screen === "home" \? homePages\.current\(\) : kind\);\n\}/);
   // A new project with no job yet is named by the tool whose tab is lit, painted again as a tab is shown (2026-12-28).
   assert.match(html, /const tab = !state\.jobId && \$\("leftTabs"\)\.querySelector\("\[data-tab\]\.on"\)\?\.dataset\.tab;/);
   assert.match(html, /leftTabsShow: \(name\) => \{ leftTabs\.show\(name\); paintKind\(\); \},/);
@@ -2598,6 +2611,15 @@ test("Settings wears Perso's settings page", () => {
   assert.match(html, /\.set-tabs \{ height: 41px; justify-content: space-between; gap: 8px; border-radius: 0; border-bottom: 1px solid var\(--secondary\); background: none; \}/);
   assert.match(html, /\.set-tab \{ flex: none; position: relative; height: 40px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; \}/);
   assert.match(html, /\.set-tab\[aria-selected="true"\]::after \{ content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var\(--primary\); \}/);
+  // A list down the side lights as the menu does, the same blue words on the same pale blue: the menu,
+  // Help's pages, the tour's steps (2026-12-31). Under the pointer the one on show keeps its look.
+  assert.match(html, /\.home-side \.home-nav\.on, \.home-side \.home-nav\.on:hover \{ color: var\(--primary-ink\); background: var\(--primary-soft\); \}/);
+  assert.match(html, /\.help-tab\[aria-selected="true"\] \{ color: var\(--primary-ink\); background: var\(--primary-soft\); font-weight: 600; \}/);
+  assert.match(html, /\.tour-item\[aria-selected="true"\] \{ background: var\(--primary-soft\); color: var\(--primary-ink\); \}/);
+  assert.doesNotMatch(html, /\.help-tab\[aria-selected="true"\][^{}]*\{[^}]*text-decoration/, "no line under a list's row");
+  assert.match(html, /\.help-tab, \.set-tab,[^{}]*:not\(\.on\):not\(\[aria-selected="true"\]\)/, "the pointer's grey skips the one on show");
+  assert.doesNotMatch(html, /\.set-tab:hover \{ color: inherit; \}/, "the pointer does not take the blue off Settings' tab on show");
+  assert.match(html, /\.set-tab:not\(\[aria-selected="true"\]\):hover \{ color: inherit; \}/);
   assert.match(html, /\.set-row > label, \.set-row > span:first-child \{ font-size: 12px; line-height: 15\.6px; font-weight: 600; color: var\(--icon\); \}/);
   assert.match(html, /\.set-panel input\[type="password"\], \.set-panel input\[type="text"\], \.set-panel select \{ width: 100%; height: 40px; padding: 0 12px;\n    border: 1px solid var\(--divider\); border-radius: 4px; background-color: var\(--background\); font-size: 14px; font-weight: 600; color: var\(--icon\); \}/);
   assert.match(html, /\.set-panel \.btn \{ height: 32px; padding: 8px; border-radius: 4px; font-size: 12px; font-weight: 600; \}/);
@@ -2723,8 +2745,11 @@ test("the menu is an icon rail under the back arrow, on Home under the app's mar
   assert.match(html, /\.home-side \.side-fold::after, body:not\(\.side-open\) \.home-side \.home-brand::after \{ content: attr\(aria-label\); \}/);
   // Open, the menu clips its sides, so the fold button's tip stands under it.
   assert.match(html, /body\.side-open \.home-side \.side-fold::after \{ left: 0; top: calc\(100% \+ 6px\); transform: none; z-index: 1; \}/);
-  // No page of Home is up beside a job, so none is lit there.
-  assert.match(html, /body:not\(\[data-screen="home"\]\) \.home-side \.home-nav\.on \{ color: inherit; \}/);
+  // The item for where the user is has one look on every screen, folded or open, and keeps it under the
+  // pointer: beside a job it was turned off, so the Erase subtitles screen lit nothing (2026-12-31).
+  assert.match(html, /\.home-side \.home-nav\.on, \.home-side \.home-nav\.on:hover \{ color: var\(--primary-ink\); background: var\(--primary-soft\); \}/);
+  assert.doesNotMatch(html, /\[data-screen[^{}]*\.home-nav\.on|\.home-nav\.on[^{}]*\[data-screen|side-open[^{}]*\.home-nav\.on/,
+    "no rule changes the lit item's look by screen or by the menu being open");
   assert.match(html, /showHomePage: \(name\) => \{\n    if \(document\.body\.dataset\.screen !== "home"\) \$\("homeBtn"\)\.click\(\);\n    homePages\.show\(name\);\n  \},/);
   assert.match(html, /<button class="home-nav" id="homeNavSettings" type="button">/);
 });
@@ -2823,11 +2848,10 @@ test("a step pick is stored before the model rows repaint", () => {
 });
 
 // Full test fixes of the layout (2026-11-29).
-test("Line numbers keep three digits' room, the erase column stays beside the video, Dubbing shows with another tool lit", () => {
+test("Line numbers keep three digits' room, the erase column stays beside the video", () => {
   const html = readPage();
   assert.match(html, /#scriptBox \.sc-n > span \{ min-width: 3ch; \}/);
   assert.match(html, /body\[data-screen="erase"\] \.done-main:has\(#eraseBody:not\(\[hidden\]\)\) \{ gap: 8px; flex-direction: row; \}/);
-  assert.match(html, /#leftTabs:has\(> \.left-tab\.on:not\(\[data-tab="dubbing"\]\)\) > \.left-tab\[data-tab="dubbing"\] \{ display: inline-flex; \}/);
   // Back from a draft's Erase, its Home card is a dubbing draft again.
   assert.match(html, /else \{ draftSetup\.showDraftScreen\(\); rememberDraft\(\); \}/);
 });
@@ -2863,4 +2887,14 @@ test("nothing of sign-in, the free trial, the comparison or the web's banners is
   const html = readPage();
   const gone = /(?:id="|\$\(")(?:signIn\w*|homeAccount\w*|persoAccount\w*|persoKeyChip|persoSignOutBtn|sttTrial\w*|sttTopNotice\w*|sttShort\w*|basicStt\w*|vtabPerso|cmp(?:Tip|TipBubble|TipClose|Failed|End|EndAgain|EndDub)|persoCompare\w*|homeFreeDub|homePromo\w*|homeBanner(?:Title|Desc|Note|Go|Close)?|maintBanner\w*)"/g;
   assert.deepEqual([...new Set(html.match(gone) || [])], []);
+});
+
+// One chosen row in every pick list: the model lists' tick and their fill. The home language, ratio and
+// preview menus marked theirs with a fill alone, or (the preview's None) with nothing (2026-12-31).
+test("the chosen row of the language, ratio and preview menus carries the model lists' tick and fill", () => {
+  const html = readPage();
+  assert.match(html, /\.model-opt\.on::before \{ left: 12px; font-size: 12px; \}/);
+  assert.match(html, /:is\(\.ratio-menu, \.head-lang-menu, \.tl-spd-menu\) button\[aria-checked="true"\] \{ background: color-mix\(in srgb, var\(--primary\) 22%, transparent\); \}/);
+  assert.match(html, /:is\(\.ratio-menu, \.head-lang-menu\) button\[aria-checked="true"\]::before \{ content: "\\2713"; position: absolute; left: 12px; color: var\(--primary\); font-size: 12px; \}/);
+  assert.match(html, /:is\(\.ratio-menu, \.head-lang-menu\) button \{ position: relative; padding-left: 32px; \}/);
 });
