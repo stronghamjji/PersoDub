@@ -51,6 +51,29 @@ function decode(s) {
   });
 }
 
+// The notes' tags taken out in one walk along the text rather than by patterns: a script or a style goes with all
+// it holds, a block's tag becomes a line break, any other tag goes, and a "<" with no ">" after it stays as text.
+const BLOCK_TAGS = new Set(["br", "p", "li", "ul", "ol", "div", "h1", "h2", "h3", "h4", "h5", "h6"]);
+function tagsOut(html) {
+  let out = "", i = 0;
+  for (;;) {
+    const lt = html.indexOf("<", i), gt = lt < 0 ? -1 : html.indexOf(">", lt);
+    if (gt < 0) return out + html.slice(i);
+    out += html.slice(i, lt);
+    const tag = html.slice(lt + 1, gt).trim();
+    const name = (/^\/?\s*([a-z0-9]+)/i.exec(tag)?.[1] ?? "").toLowerCase();
+    i = gt + 1;
+    if (BLOCK_TAGS.has(name)) out += "\n";
+    else if ((name === "script" || name === "style") && !tag.startsWith("/")) {
+      let end = i;   // its own closing tag, in any case and with anything before its ">"
+      while ((end = html.indexOf("</", end)) >= 0 && html.slice(end + 2, end + 2 + name.length).toLowerCase() !== name) end += 2;
+      const close = end < 0 ? -1 : html.indexOf(">", end);
+      if (close < 0) return out;
+      i = close + 1;
+    }
+  }
+}
+
 // Release notes as plain lines. electron-updater hands over the release's
 // notes (latest.yml's releaseNotes) as HTML, as a plain string, as a list of {version, note}, or
 // as nothing. The tags are only ever stripped here; the page writes the lines
@@ -61,13 +84,7 @@ export function noteLines(notes, version) {
     const own = notes.find((n) => n?.version === version);
     notes = (own ? [own] : notes).map((n) => n?.note || "").join("\n");
   }
-  let text = String(notes), was;
-  // Again until none is left: taking one out can join the halves of another around it.
-  do { was = text; text = text.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ""); } while (text !== was);
-  text = text
-    .replace(/<\s*\/?\s*(br|p|li|ul|ol|div|h[1-6])\b[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, "");
-  return decode(text).split(/\r?\n/)
+  return decode(tagsOut(String(notes))).split(/\r?\n/)
     .map((l) => l.trim().replace(/^(#+|[-*•])\s+/, "").replace(/\*\*/g, "").trim())
     // The window's column already says "What's new" above the list.
     .filter((l) => l && !/^what.?s new$/i.test(l));

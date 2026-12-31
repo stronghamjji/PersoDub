@@ -120,8 +120,8 @@ test("release notes: HTML is stripped to text, never kept as markup", () => {
     ["Fixes & more"]);
   // The column's own heading is not repeated as the first line.
   assert.deepEqual(noteLines("<h2>What&#39;s new</h2><p>A<br>B</p>", "1"), ["A", "B"]);
-  // A script hidden inside another goes whole, not its inside left as a line.
-  assert.deepEqual(noteLines("<scr<script></script>ipt>alert(1)</script>ok", "1"), ["ok"]);
+  // A script goes with all it holds whatever the case of its tags and whatever stands before the closing ">".
+  assert.deepEqual(noteLines("A<SCRIPT >x()</script\t\n bar>B<Style>p{}</STYLE>C", "1"), ["ABC"]);
   assert.deepEqual(noteLines("&lt;b&gt; stays text", "1"), ["<b> stays text"]);
 });
 

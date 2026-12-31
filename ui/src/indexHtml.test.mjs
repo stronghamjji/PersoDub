@@ -2790,8 +2790,18 @@ test("a job's end is watched on every screen and said unless its own screen is i
 // A press is charted under the button's own name (events.mjs pressedName). One
 // without an id, English words or data-press would be charted as "in_<the box around it>".
 test("everything pressable in the page has a name of its own", () => {
-  let page = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8"), was;
-  do { was = page; page = page.replace(/<!--[\s\S]*?-->/g, "").replace(/<script\b[\s\S]*?<\/script\s*>/gi, ""); } while (page !== was);
+  // Comments and scripts cut out by position, so what is left is the page's own tags.
+  const html = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8");
+  let page = "";
+  for (let i = 0; ;) {
+    const c = html.indexOf("<!--", i), s = html.indexOf("<script", i);
+    const at = c < 0 ? s : s < 0 ? c : Math.min(c, s);
+    if (at < 0) { page += html.slice(i); break; }
+    page += html.slice(i, at);
+    const end = at === c ? html.indexOf("-->", at) + 3 : html.indexOf(">", html.indexOf("</script", at)) + 1;
+    assert.ok(end > at, `index.html leaves a comment or a script open at ${at}`);
+    i = end;
+  }
   const tags = page.match(/<[a-z0-9]+\b[^>]*>/g);
   const pressable = tags.filter((tag) => /^<(button|a|summary)\b/.test(tag) || /^<input\b[^>]*type="(checkbox|radio)"/.test(tag) || /\brole="(button|tab|menuitem\w*)"/.test(tag));
   const unnamed = pressable.filter((tag) => !/\s(id|data-press|data-i18n|data-i18n-aria-label)="[^"]+"/.test(tag));
