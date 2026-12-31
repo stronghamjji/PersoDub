@@ -77,20 +77,25 @@ test("a job new to the player starts on the dubbed file with no remake mark; the
 });
 
 // A voice made again keeps the sound's address: the timeline's kept waveform has to go with the old video.
-test("a voice made again has the timeline fetch the waveform afresh; opening, switching and the same job keep it", () => {
+test("a voice made again, or a project opened again, has the timeline fetch the waveform afresh; its polls and tabs keep it", () => {
   const { player, state, restore } = harness();
   const forgot = [];
   const own = initDonePlayer({ $: () => makeEl(), state, doneVideo: Object.assign(makeEl(), { paused: true, currentTime: 0, pause() {}, load() {} }),
                                timeline: { paintTimeline() {}, redraw() {}, forgetPictures: () => forgot.push(1) } });
   try {
     own.openJob("a");
+    assert.equal(forgot.length, 1, "a project opened may have been made again while it was away");
     own.openJob("a");
     own.showVideoSource("original");
-    assert.equal(forgot.length, 0, "nothing was made again: the kept pictures stay");
+    own.showVideoSource("dubbed");
+    assert.equal(forgot.length, 1, "its polls and its own tabs keep the pictures they have");
     own.reloadDoneVideo();
-    assert.equal(forgot.length, 1);
-    own.openJob("v", true);   // a voice laid on its video again outside this screen
     assert.equal(forgot.length, 2);
+    own.openJob("v", true);   // a voice laid on its video again outside this screen
+    assert.equal(forgot.length, 3);
+    own.releaseDoneVideo();   // left, then opened again
+    own.openJob("v");
+    assert.equal(forgot.length, 4);
     player.reloadDoneVideo();   // a timeline with no such call (the stand-ins above) is fine
   } finally {
     restore();

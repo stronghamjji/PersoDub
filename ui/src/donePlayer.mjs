@@ -73,7 +73,9 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
     // and Chromium plays its own copy of an address it used in the last 30 s whatever the server answers: the old
     // video, or none, 3 ms after the new one was asked for (Windows and Mac, 2026-12-12). A mark of its own each time.
     doneVersion = rewritten ? Date.now() : 0;
-    if (rewritten) timeline.forgetPictures?.();   // and its waveform, kept by an address that does not change
+    // Its waveform afresh too, kept by an address that does not change: a voice made again while it was away, or
+    // laid onto its video again, has a new sound (2026-12-31). Its own tabs and the polls of it keep what they have.
+    timeline.forgetPictures?.();
     cancelRange(doneVideo);
     doneSource = "dubbed";
     paintVideoTabs();
