@@ -488,7 +488,7 @@ test("a video taken on from tool to tool is one card that names the tools in ord
   assert.deepEqual(h.log.opened, ["c3"]);
 });
 
-// Checklist E23 (2026-11-29): Erase another part, then Cancel, hid the
+// 2026-11-29: Erase another part, then Cancel, hid the
 // finished erase behind the cancelled one on the card.
 test("a card opens its newest job that was not cancelled, so a finished one is not hidden and a failure is told", (t) => {
   const h = harness();

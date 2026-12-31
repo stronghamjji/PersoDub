@@ -38,7 +38,7 @@ function row(names, { disabled = [] } = {}) {
   return { log, key, listener };
 }
 
-test("Right on Free moves the keyboard to High quality, charts the press and presses it (checklist B83)", () => {
+test("Right on Free moves the keyboard to High quality, charts the press and presses it", () => {
   const r = row(["dubModeLocal", "dubModePerso"]);
   const e = r.key("dubModeLocal", "ArrowRight");
   assert.deepEqual(r.log, ["focus dubModePerso", "charted dubModePerso", "click dubModePerso"]);

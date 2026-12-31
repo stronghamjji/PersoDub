@@ -292,8 +292,8 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
     const big = view === "area" ? bigBoxNote(area, frame.w, frame.h) : "";
     $("eraseBigBox").textContent = big;
     $("eraseBigBox").hidden = !big;
-    // One line under the cards for the state the screen is in (design 5,
-    // owner 2026-10-22). A stopped erase says why in its own card instead.
+    // One line under the cards for the state the screen is in (owner,
+    // 2026-10-22). A stopped erase says why in its own card instead.
     // Placing the box, a card in its room says what the erase makes (owner,
     // 2026-10-22), and gives way to a warning -- the eraser to download, no
     // graphics card, a box this big -- as the column at 1280x800 has no room

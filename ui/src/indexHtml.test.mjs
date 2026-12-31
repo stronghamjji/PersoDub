@@ -2643,7 +2643,7 @@ test("the editor after its review: the picture gives way before its foot, and th
   assert.match(html, /:root\[data-theme="dark"\] \.video-tabs \.vtab\.active \{ background: [^;]+; color: [^;]+; \}/);
 });
 
-test("G76: the agent's input says what to do in words short enough for its box, in every screen language", () => {
+test("The agent's input says what to do in words short enough for its box, in every screen language", () => {
   // The box is 138 px wide beside the model's name (1280 window): "Say anything you want done" needed 152,
   // Portuguese 188 and Spanish 157, and each was cut. 20 letters at 12 px come to about 105.
   for (const lang of ["en", "ko", "pt", "es", "es-MX"]) {
@@ -2652,7 +2652,7 @@ test("G76: the agent's input says what to do in words short enough for its box, 
   }
 });
 
-test("F58: the agent's examples come back after New chat, under its one line", () => {
+test("The agent's examples come back after New chat, under its one line", () => {
   // They hid behind any line in the log, "New conversation." too: six examples, then none until the page was read again.
   assert.match(readPage(), /\.assistant-log:not\(:empty\):not\(:has\(> \.new-chat:only-child\)\) \+ \.agent-chips \{ display: none; \}/);
 });
@@ -2823,7 +2823,7 @@ test("a step pick is stored before the model rows repaint", () => {
 });
 
 // Full test fixes of the layout (2026-11-29).
-test("D4, E16, B9: line numbers keep three digits' room, the erase column stays beside the video, Dubbing shows with another tool lit", () => {
+test("Line numbers keep three digits' room, the erase column stays beside the video, Dubbing shows with another tool lit", () => {
   const html = readPage();
   assert.match(html, /#scriptBox \.sc-n > span \{ min-width: 3ch; \}/);
   assert.match(html, /body\[data-screen="erase"\] \.done-main:has\(#eraseBody:not\(\[hidden\]\)\) \{ gap: 8px; flex-direction: row; \}/);
@@ -2832,7 +2832,7 @@ test("D4, E16, B9: line numbers keep three digits' room, the erase column stays 
   assert.match(html, /else \{ draftSetup\.showDraftScreen\(\); rememberDraft\(\); \}/);
 });
 
-test("B21: a kept draft opens on its own choices", () => {
+test("A kept draft opens on its own choices", () => {
   const html = readPage();
   const remember = html.slice(html.indexOf("function rememberDraft()"), html.indexOf("function forgetDraft("));
   assert.match(remember, /if \(screen !== "home" && newProject\.defaultsReady\(\)\)/);
@@ -2848,7 +2848,7 @@ test("B21: a kept draft opens on its own choices", () => {
   assert.match(html, /const settled = \(\) => \{ paintHomeFoot\(\); draftSetup\.paint\(\); \};\n  newProject\.startOnDefaults\(\)\.then\(settled, settled\);/);
 });
 
-// Checklist B6, B35 (2026-12-01): on the Dubbing page the card sat under the whole page, off the screen.
+// 2026-12-01: On the Dubbing page the card sat under the whole page, off the screen.
 test("what a pasted link said shows under the link field", () => {
   const html = readPage();
   const box = html.slice(html.indexOf('id="homeUrlBox"'), html.indexOf('id="homeVideoCard"'));

@@ -996,7 +996,7 @@ test("a model that lacks the chosen language cannot be chosen, so the language n
   assert.equal(h.api.readOptions().persoModel, "ORIOLE");
 });
 
-// Checklist C11 (Mac, 2026-11-29): Korean + Akan on Nightingale, Wren pressed,
+// Mac, 2026-11-29: Korean + Akan on Nightingale, Wren pressed,
 // Akan gone without a word. Every language picked counts, not the first alone.
 test("a model that lacks any of the languages picked, not only the first, cannot be chosen", async (t) => {
   const h = await persoDialog();
@@ -2416,7 +2416,7 @@ test("Add language on a Qwen and Hunyuan dubbing: Greek takes MOSS and ChatGPT, 
   assert.equal(h.$("translateSelect").value, "hunyuan");
 });
 
-// Checklist C104: Korean + Greek sent Greek the Korean Qwen3 and Hunyuan, refused.
+// Korean + Greek sent Greek the Korean Qwen3 and Hunyuan, refused.
 test("each language after the first is sent with the voice and translator it would show, not the first's", async (t) => {
   const h = await voiceHarness(BOTH_READY);
   t.after(h.log.restore);
@@ -2529,7 +2529,7 @@ test("Default's box in Korean, the owner's sentences", async (t) => {
   await choose(h, "targetLangSelect", "el");
 });
 
-// Checklist B21 (2026-12-01): Korean and Japanese picked for a draft came back from its Home card as Korean alone.
+// 2026-12-01: Korean and Japanese picked for a draft came back from its Home card as Korean alone.
 test("a kept draft opens on every language picked for it", async (t) => {
   const h = harness();
   t.after(h.log.restore);

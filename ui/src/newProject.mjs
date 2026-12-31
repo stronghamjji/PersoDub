@@ -290,7 +290,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
   }
   // The voice and translator a dubbing into `id` is sent with: what followVoice
   // would put on screen were `id` the language picked. The languages after the
-  // first get their own, not the first's (checklist C104, 2026-11-29).
+  // first get their own, not the first's (2026-11-29).
   function choicesFor(id) {
     const entry = $("dubModeSelect") && $("dubModeSelect").value === "perso" ? null
       : languageLists.local.find((l) => l.id === id);
@@ -421,7 +421,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     for (const id of modelsIn(languageLists.perso)) {
       const info = modelInfo(id);
       // Every language picked, not the first alone: one the model lacked was
-      // dropped without a word (checklist C11, 2026-11-29).
+      // dropped without a word (2026-11-29).
       const missing = !target || id === persoModel ? null
         : targets.find((x) => !languagesFor(languageLists.perso, id).some((l) => l.id === x));
       const lacks = !!missing;
@@ -782,7 +782,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
              persoModel: modelChosen ? persoModel : undefined };
   }
 
-  // Step models has two faces (design 5.2, ui/src/presetChoice.mjs), set by
+  // Step models has two faces (ui/src/presetChoice.mjs), set by
   // the Advanced options toggle under the languages (owner, 2026-11-18):
   // closed is Default, the voice quality Fast and no speaker count sent; open
   // is Advanced, with those and the original language in sight. The four step
@@ -833,7 +833,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
     const picked = pickedVoice;
     putChoices({ ...takeChoices(), ...steps });
     // The voice on screen went back in as it was: no pick, so the next
-    // language still brings its own (checklist C103, 2026-11-28).
+    // language still brings its own (2026-11-28).
     if (!steps.voice) pickedVoice = picked;
     updateEngineHints();
     paintDubMode();
@@ -1060,8 +1060,8 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       under their heading, and in their place under Default, its sentences. */
   function moveOptionsInto(container) {
     // Put in again, the block is taken out of the page for a moment, and whatever in it had the keyboard loses
-    // it: Free | High quality picked with an arrow or Space left the next key on nothing (checklist B83,
-    // 2026-12-20). The keyboard goes back where it was.
+    // it: Free | High quality picked with an arrow or Space left the next key on nothing
+    // (2026-12-20). The keyboard goes back where it was.
     const held = document.activeElement;
     container.appendChild($("langGrid"));
     container.appendChild($("engineWarning"));
@@ -1137,7 +1137,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       const picks = () => ({ ...saved, ...choicesToPutBack(readRemembered(storage), setup) });
       const remembered = picks();
       const fresh = { ...remembered, ...(firstTime ? { dubMode: "local" } : {}) };
-      // Default or Advanced (design 5.2). A fresh start is always Default,
+      // Default or Advanced. A fresh start is always Default,
       // whatever was open before (owner, 2026-12-01): the quality is
       // `basic`'s, and the step models are `basic`'s under what the person
       // picked before, since they are in sight and theirs to pick (owner,
