@@ -1090,10 +1090,11 @@
   .home2 > :not(.home-head) { width: 100%; max-width: 1800px; margin-inline: auto; }
   .home-head { height: 68px; }
   .home-head h1 { font-size: 20px; font-weight: 600; }
-  /* Text to Speech's long title keeps one line between the open menu and the Dub Agent: the buttons go under it
-     instead, where the row has no room (960 and 1100 wide, 2026-12-31). */
-  .home2:has(> #homePageVoice:not([hidden])) > .home-head { flex-wrap: wrap; height: auto; min-height: 68px; }
-  .home2:has(> #homePageVoice:not([hidden])) > .home-head h1 { white-space: nowrap; }
+  /* A page's title and the buttons beside it keep one line each between the open menu and the Dub Agent: the buttons
+     go under the title instead, where the row has no room (Text to Speech, Ask Dub Agent in pt and es; 960 and 1100
+     wide, 2026-12-31). */
+  .home2 > .home-head { flex-wrap: wrap; height: auto; min-height: 68px; }
+  .home2 > .home-head :is(h1, .home-agent-btn) { white-space: nowrap; }
   .home-side { padding: 0 12px 16px; gap: 0; }
   .home-gh { padding: 14px 0 10px; gap: 10px; }
   .home-side .home-nav { height: 44px; padding: 0 12px; gap: 12px; border-radius: 4px; }
