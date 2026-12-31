@@ -2480,7 +2480,6 @@
   .preview-menu .pv-head b { font-size: 12px; font-weight: 500; color: var(--foreground); }
   .preview-menu .pv-head span { font-size: 11px; color: var(--muted-foreground); }
   .preview-menu button { align-items: center; height: 34px; padding: 0 9px; font-size: 12px; }
-  .preview-menu button .lu { color: var(--primary-ink); }
   .preview-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 
   /* === timeline === */
@@ -4451,7 +4450,10 @@ body.agent-open .notice-toast { bottom: 80px; }
   :is(.cap-seg button, .export-seg [data-fmt]).on { background: var(--background); color: var(--foreground); }
   :root[data-theme="dark"] :is(.cap-seg button, .export-seg [data-fmt]).on { background: #43464e; }
   /* A row of a list or menu: the accent at 22%, as the model lists have it. */
-  :is(.ratio-menu button.on, .head-lang-menu button.on, .tl-spd-menu button[aria-checked="true"]) { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+  :is(.ratio-menu, .head-lang-menu, .tl-spd-menu) button[aria-checked="true"] { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+  /* ...and the model lists' tick, 12 in from the left, room kept for it on every row (2026-12-31). */
+  :is(.ratio-menu, .head-lang-menu) button { position: relative; padding-left: 32px; }
+  :is(.ratio-menu, .head-lang-menu) button[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 12px; color: var(--primary); font-size: 12px; }
   /* Words read at 4.5:1 too: the total time beside the elapsed, and the tour's orange tag on light. */
   .video-time { background-image: linear-gradient(90deg, var(--foreground) 6.15em, var(--muted-foreground) 6.15em); }
   :root:not([data-theme="dark"]) .tv-r2 .tv-tag { color: #b04f2a; }

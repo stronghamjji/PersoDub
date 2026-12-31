@@ -2877,3 +2877,13 @@ test("nothing of sign-in, the free trial, the comparison or the web's banners is
   const gone = /(?:id="|\$\(")(?:signIn\w*|homeAccount\w*|persoAccount\w*|persoKeyChip|persoSignOutBtn|sttTrial\w*|sttTopNotice\w*|sttShort\w*|basicStt\w*|vtabPerso|cmp(?:Tip|TipBubble|TipClose|Failed|End|EndAgain|EndDub)|persoCompare\w*|homeFreeDub|homePromo\w*|homeBanner(?:Title|Desc|Note|Go|Close)?|maintBanner\w*)"/g;
   assert.deepEqual([...new Set(html.match(gone) || [])], []);
 });
+
+// One chosen row in every pick list: the model lists' tick and their fill. The home language, ratio and
+// preview menus marked theirs with a fill alone, or (the preview's None) with nothing (2026-12-31).
+test("the chosen row of the language, ratio and preview menus carries the model lists' tick and fill", () => {
+  const html = readPage();
+  assert.match(html, /\.model-opt\.on::before \{ left: 12px; font-size: 12px; \}/);
+  assert.match(html, /:is\(\.ratio-menu, \.head-lang-menu, \.tl-spd-menu\) button\[aria-checked="true"\] \{ background: color-mix\(in srgb, var\(--primary\) 22%, transparent\); \}/);
+  assert.match(html, /:is\(\.ratio-menu, \.head-lang-menu\) button\[aria-checked="true"\]::before \{ content: "\\2713"; position: absolute; left: 12px; color: var\(--primary\); font-size: 12px; \}/);
+  assert.match(html, /:is\(\.ratio-menu, \.head-lang-menu\) button \{ position: relative; padding-left: 32px; \}/);
+});

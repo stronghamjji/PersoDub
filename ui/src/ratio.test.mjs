@@ -385,7 +385,7 @@ test("picking Reels on a 1:1 project shows the phone and changes neither the rat
   assert.equal(h.previewBtn.classList.contains("on"), true);
   assert.equal(h.preview.hidden, false);
   assert.match(h.preview.innerHTML, /@Your name/);
-  assert.match(h.previewMenu.innerHTML, /data-id="reels" aria-checked="true">Instagram Reels<svg/);
+  assert.match(h.previewMenu.innerHTML, /data-id="reels" aria-checked="true">Instagram Reels<\/button>/);
   // The canvas is the phone's 9:16, the interface lies exactly on it, and
   // an em in it is a hundredth of its width.
   assert.deepEqual([h.canvas.style.left, h.canvas.style.top, h.canvas.style.width, h.canvas.style.height].map(px),

@@ -251,11 +251,11 @@ export function previewHtml(platform) {
   }).join("");
 }
 
-/** The preview menu: what it is for, the three apps with a tick on the one
-    picked, a line, and None. */
+/** The preview menu: what it is for, the three apps, a line, and None; the one
+    picked is ticked by its aria-checked (static/css/app.css). */
 function previewMenuHtml(picked) {
   const item = (p) => `<button type="button" role="menuitemradio" data-press="preview_${p.id}" data-id="${p.id}" aria-checked="${p.id === picked}">`
-    + `${p.label}${p.id === picked && p.id !== "none" ? lucide("check", 14) : ""}</button>`;
+    + `${p.label}</button>`;
   return `<div class="pv-head"><b>${t("Preview your video for social media")}</b>`
     + `<span>${t("What you see may vary depending on your device.")}</span></div>`
     + PREVIEWS.filter((p) => p.id !== "none").map(item).join("")
