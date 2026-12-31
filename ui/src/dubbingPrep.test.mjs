@@ -89,7 +89,7 @@ test("Replace opens the Import block's picker, and Remove asks first and leaves 
 // The four step models stand under the switch, in the card from the start
 // (owner, 2026-12-23); under them the card opens on Default, and opening the
 // Advanced options toggle shows the three rows that are no step's model, with
-// what the picks still have to download over them (design 5.2; owner, 2026-11-18).
+// what the picks still have to download over them (owner, 2026-11-18).
 test("Before dubbing shows the four step fields under the switch, and the Advanced options toggle opens the quality, the speaker count and the original language", () => {
   assert.equal($("advancedBtn"), null, "no fold button on the page");
   setDraft({ downloadId: "fedcba21", name: "steps.mp4", duration: 24, videoUrl: "/v" });

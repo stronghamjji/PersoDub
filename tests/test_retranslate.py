@@ -88,7 +88,7 @@ def test_the_same_words_said_again_are_their_own_lines(monkeypatch, tmp_path):
     # Three source lines with the same words are one sentence said three times,
     # not one sentence the dub split over three lines. Taken for the second,
     # they were translated once and the answer cut into pieces over the lines:
-    # "With a" / "biased scale, doesn't" / ... (Windows test H14, 2026-10-10).
+    # "With a" / "biased scale, doesn't" / ... (Windows, 2026-10-10).
     said = "¿No asume que todo es culpa de los estudiantes?"
     source = [(i * 2.0, i * 2.0 + 1.8, said) for i in range(3)]
     dub = [(i * 2.0, i * 2.0 + 1.8, "Doesn't it assume it's the students' fault?") for i in range(3)]
@@ -145,7 +145,7 @@ def test_shared_by_time_follows_the_slots_and_feeds_every_line():
     assert all(out) and "".join(out) == "これは新しい一つの文です"
 
 
-# --- The project's own translator (Windows H14, 2026-10-06) -----------------
+# --- The project's own translator (Windows, 2026-10-06) -----------------
 # ChatGPT's free limit ran out for weeks, and Translate again asked ChatGPT on
 # every project, even one Hunyuan translated: no line could be translated again.
 

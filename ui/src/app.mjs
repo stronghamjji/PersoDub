@@ -422,7 +422,7 @@ function paintModelStatusLines(rows) {
   paintDraftFoot();
   followVoice();
   // The one under way, not one queued behind it: before its first byte it
-  // has no figure either (Windows C2, 2026-10-21).
+  // has no figure either (Windows, 2026-10-21).
   const dl = rows.find((m) => m.state === "downloading" && m.progress != null)
           || rows.find((m) => m.state === "downloading" && !m.queued)
           || rows.find((m) => m.state === "downloading");
@@ -643,7 +643,7 @@ $("topbarSteps").addEventListener("click", (e) => {
 let lastJobId = null;
 let lastJobName = "";
 // Or the draft Home just left, by its card's id (ui/src/keptDrafts.mjs): the arrow went on naming the job before
-// it (checklist B86, 2026-12-20). One of the two at a time.
+// it (2026-12-20). One of the two at a time.
 let lastDraftId = null;
 
 // A job that failed counts too, on purpose: the failure card is where "Try
@@ -819,7 +819,7 @@ const newProject = initNewProjectUi({
 });
 followVoice = newProject.followVoice;
 // After the dialog's own listeners: a voice picked is stored before the
-// repaint moves the voice to the language's (Windows C97, 2026-11-24).
+// repaint moves the voice to the language's (Windows, 2026-11-24).
 for (const id of ["sepSelect", "sttSelect", "translateSelect", "voiceSelect"]) {
   $(id).addEventListener("change", () => models.repaint());
 }
@@ -946,7 +946,7 @@ workFrame = initWorkFrame({
     }
     // No job: the draft the Erase tab was cutting, as the Dubbing tab shows
     // it (or the empty new project, to bring one in). Its Home card is a
-    // dubbing draft again (checklist B9, 2026-11-29).
+    // dubbing draft again (2026-11-29).
     else { draftSetup.showDraftScreen(); rememberDraft(); }
   },
 });
@@ -1697,15 +1697,15 @@ function rememberDraft() {
   const screen = document.body.dataset.screen;
   const was = keptDrafts.find((k) => k.downloadId === d.downloadId) || {};
   const tab = screen === "erase" ? "erase" : screen === "home" ? was.tab : leftTabs.current();
-  // The choices made for it, which win when it is opened again (checklist
-  // B21, 2026-11-29): Whisper picked came back as Perso after a restart. Kept
+  // The choices made for it, which win when it is opened again
+  // (2026-11-29): Whisper picked came back as Perso after a restart. Kept
   // as they were while Home holds the page's own or they are still settling.
   // Under Default the quality is Default's and no count is sent, no picks. The
   // voice follows the language unless picked.
   let choices = was.choices;
   if (screen !== "home" && newProject.defaultsReady()) {
     const onDefault = newProject.onDefault();
-    // Every language picked, as one word (ui/src/keptDrafts.mjs keeps words): the second was lost (B21, 2026-12-01).
+    // Every language picked, as one word (ui/src/keptDrafts.mjs keeps words): the second was lost (2026-12-01).
     choices = { ...newProject.takeChoices(), target: $("targetLangSelect").value,
                 targets: newProject.selectedTargets().join(","), source: $("sourceLangSelect").value,
                 speakers: $("numSpeakers").value };
@@ -1761,7 +1761,7 @@ async function reopenDraft(downloadId) {
   // And on the remembered choices, as a new draft starts: after a restart
   // nothing else had put them back, and the card opened on the page's own
   // English, ChatGPT and Fast mode, ready to start with them (Windows, 2026-10-10).
-  // Its own, once it has them, over the remembered ones (checklist B21, 2026-11-29).
+  // Its own, once it has them, over the remembered ones (2026-11-29).
   // The draft still in hand too: Home had started on its own choices since, one language (2026-12-01).
   newProject.startOnDefaults(kept.choices || null).then(draftSetup.paint, draftSetup.paint);
   $("draftError").textContent = "";
@@ -1842,7 +1842,7 @@ const outsideAsks = createOutsideAsks({ $, t, langName, notices, record,
   // A pack approved from outside installs as Download in Settings does; on one already here it starts its process again.
   installPack: window.persodubShell && window.persodubShell.installPack ? (id) => models.installPack(id) : null,
   onPackProgress: (fn) => models.onPackProgress(fn),
-  // A link Claude fetched is a Draft card on Home, as one pasted on the screen is (checklist J108).
+  // A link Claude fetched is a Draft card on Home, as one pasted on the screen is.
   onFetched: (video) => { keptDrafts = keepFetched(localStorage, video, keptDrafts); home.renderDrafts(keptDrafts); } });
 const watchNotices = createJobWatch((job) => {
   const kind = job.kind || "dub";
@@ -1856,7 +1856,7 @@ const watchNotices = createJobWatch((job) => {
   const why = done ? "" : errorText(job.error_shown || job.error || "").split("\n")[0];
   const title = kind === "erase" ? (done ? t("Erasing finished") : t("Erasing stopped"))
     : (done ? t("Dubbing finished") : t("Dubbing stopped"));
-  // The reason on a line of its own: after a long name it was cut off with the name's "…" (the audit, 2026-12-30).
+  // The reason on a line of its own: after a long name it was cut off with the name's "…" (2026-12-30).
   const body = [[name, kind === "dub" && done ? langName(job.language_code) : ""].filter(Boolean).join(" · "), why].filter(Boolean).join("\n");
   notices.show({ what: kind, outcome: done ? "done" : "failed", id: job.id, title, body,
     action: t("Open"), onOpen: () => resumeJob(job.id), seen });
@@ -2506,7 +2506,7 @@ async function resumeStopped(jobId, translator = null, retried = false) {
     if (!r.ok) {
       // A voice engine that died is started again, once, as Start dubbing
       // does (submitDubStart): the first press was refused with "quit and
-      // reopen" (checklist H52, Windows 2026-11-07 and 2026-11-28).
+      // reopen" (Windows 2026-11-07 and 2026-11-28).
       const said = (await r.clone().json().catch(() => ({}))).detail;
       if (!retried && r.status === 422 && /voice engine is not running/.test(String(said))) {
         record("dub_not_started", { ...refusedProps({ status: r.status }, String(said)), resumed: true });
@@ -2561,7 +2561,7 @@ async function exportContext(only = null) {
     return { kind: "erase", ratio: (getDraft() || {}).ratio || "original", where: t("Saved in Downloads"), save: (what) => eraseScreen.exportErased(what) };
   }
   // Any other erase screen hands back only the draft it shows: an empty one
-  // saved whatever draft was still held (Windows test E9). An open project's
+  // saved whatever draft was still held (Windows). An open project's
   // original, asked for by name (Save video), is the project's to give
   // whichever tab is up.
   const original = !!state.jobId && (only || []).includes("original");

@@ -209,7 +209,7 @@ class AgentChatRequest(BaseModel):
 def _with_job(message: str, job_id: Optional[str], draft_language: Optional[str] = None) -> str:
     """Tell the assistant which job is on screen before it reads the question."""
     # Home's card by the name on this user's screen: both assistants called it "Up next" and
-    # "대기 중" on a screen that says 진행 중 (checklist F57, 2026-12-20).
+    # "대기 중" on a screen that says 진행 중 (2026-12-20).
     card = (" The home screen's card of queued and running work is named \"%s\" on the "
             "user's screen: call it exactly that." % t("In progress"))
     if not job_id and draft_language and re.fullmatch(r"[A-Za-z0-9_-]{2,20}", draft_language):
@@ -298,7 +298,7 @@ def _turn_env(meta: dict) -> Optional[dict]:
 # Claude Code puts the signed-in account's email address into the assistant's
 # own context, and told in its instructions not to repeat it, Sonnet still
 # answered "Who am I signed in as?" with it, three times in three (2026-10-11,
-# Windows test F1). The panel can be on a shared screen, so an address is taken
+# Windows). The panel can be on a shared screen, so an address is taken
 # out of whatever the assistant writes, on the way to it.
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -341,7 +341,7 @@ class _OwnNotes:
     """Keeps the assistant's notes to itself off the screen. Before a tool call Claude wrote
     "Listing first." or "Cut clip is free, quick, local; no confirmation needed.", and every
     word it writes is a bubble: 5 of 99 answers to Korean questions were such a line of English,
-    and 2 of 18 still were once the instructions forbade it (checklist F43, 2026-12-20).
+    and 2 of 18 still were once the instructions forbade it (2026-12-20).
     So to a question written in other letters than Latin ones, a stretch of text that has none
     of them is held until what follows shows what it was: a tool call, and it was a note, which
     is dropped; anything else, and it was an answer, which is shown. Text that has such a letter,
@@ -615,7 +615,7 @@ async def agent_chat(body: AgentChatRequest, request: Request):
                                             turns=mine):
                     # The turn was ended and said why: what the stopped CLI
                     # says on its way out is that sentence again, and the panel
-                    # showed it twice (Windows test H18, 2026-10-10).
+                    # showed it twice (Windows, 2026-10-10).
                     if stopped and event.get("kind") == "error":
                         continue
                     tool_starts = (event.get("kind") == "progress" and not event.get("done")

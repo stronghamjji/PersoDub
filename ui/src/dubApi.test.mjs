@@ -408,7 +408,7 @@ test("applyEngineAvailability: a voice engine that failed to start is a warning 
     "The voice engine is not running because it could not start.");
 });
 
-// A28: the translation runtime that failed at start, said for the translators
+// The translation runtime that failed at start, said for the translators
 // that need it, the way the voice engine's is -- before Start dubbing.
 test("applyEngineAvailability: a translation runtime that failed to start is a warning for Hunyuan and Gemma 3", () => {
   const av = { ...ALL_AVAILABLE, local_engines: { voice: { state: "running", message: "" },
@@ -421,7 +421,7 @@ test("applyEngineAvailability: a translation runtime that failed to start is a w
   assert.equal(applyEngineAvailability(av, { translate: "hunyuan", dubMode: "perso" }).warning, null);
 });
 
-// A26: the start's own "may be slow" (GET /api/engines ram_slow), said before
+// The start's own "may be slow" (GET /api/engines ram_slow), said before
 // Start with the memory it is about.
 test("applyEngineAvailability: a computer whose memory makes this dub slow says so, with its size", () => {
   const av = { ...ALL_AVAILABLE, ram_gb: 14, ram_slow: ["gemma"] };
@@ -531,7 +531,7 @@ test("engineLine names the role beside every engine", () => {
   assert.equal(engineLine({ project: "old" }), "");
 });
 
-// B14, B16: the translator by the name the company calls it, with the model
+// The translator by the name the company calls it, with the model
 // the job kept; a job from before it was kept names the translator alone.
 test("translatorLabel names the translator with the model the job kept", () => {
   assert.equal(translatorLabel({ translator: "chatgpt", translator_model: "gpt-5.6-luna" }), "ChatGPT (gpt-5.6-luna)");

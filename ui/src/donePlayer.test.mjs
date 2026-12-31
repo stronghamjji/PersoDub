@@ -313,7 +313,7 @@ test("the line along the picture's foot is as long as the video is far", () => {
   }
 });
 
-// The pane widened past the picture's shape leaves black on both sides; the line and its track stay on the picture (checklist D3).
+// The pane widened past the picture's shape leaves black on both sides; the line and its track stay on the picture.
 test("the line and its track follow the picture, not the black beside it", () => {
   const { player, video, played, wrap, restore } = harness();
   try {

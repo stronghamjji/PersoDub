@@ -975,7 +975,7 @@ test("kit-env step writes template with kit paths", async () => {
   assert.equal(await step.isDone(), true);
 });
 
-// I1: isDone used to sniff only PERSODUB_KIT_DIR, so any kit.env from before
+// isDone used to sniff only PERSODUB_KIT_DIR, so any kit.env from before
 // these keys existed satisfied it forever and the 4 new keys never reached
 // upgraders. The fix must merge them in without disturbing anything else --
 // app/settings_env.py writes user API keys into this same file.

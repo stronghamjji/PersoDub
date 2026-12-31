@@ -125,7 +125,7 @@ CODE_ONLY_POLL = {"progressReason": "Failed", "hasFailed": True, "failureReason"
 
 def test_a_poll_with_only_the_code_still_reads_the_sentences_from_the_record(monkeypatch, tmp_path):
     # The sentences were only ever measured in the record: a code in
-    # the poll must not stop the record from being read (review I1).
+    # the poll must not stop the record from being read.
     record = {"engineErrorMessage": RECORD["engineErrorMessage"]}
     client, asked, _ = _client(monkeypatch, CODE_ONLY_POLL, record=record)
     e, _ = _dub(client, tmp_path)
@@ -141,7 +141,7 @@ def test_a_poll_with_only_the_code_and_a_record_read_that_fails_keeps_the_code(m
 
 
 def test_the_record_is_read_once_with_a_short_timeout(monkeypatch, tmp_path):
-    # It holds back the paid failure's screen (review M1): about 10 s in all,
+    # It holds back the paid failure's screen: about 10 s in all,
     # and asked once only.
     client, asked, _ = _client(monkeypatch, {"progressReason": "Failed", "hasFailed": True}, record=RECORD)
     _dub(client, tmp_path)
@@ -226,8 +226,8 @@ def test_the_screen_logs_error_line_never_carries_persos_sentence(tmp_path):
     # The desktop app sorts a failure by the job's last screen lines
     # (desktop/src/usageIpc.js classifyError), which hold this "Error:" line,
     # and its machine-side words come first: a sentence saying "timed out" or
-    # "unsupported" would count Perso's refusal as this computer's fault
-    # (review M4). The line is what it was without a sentence.
+    # "unsupported" would count Perso's refusal as this computer's fault.
+    # The line is what it was without a sentence.
     said = {"code": "ENGINE_ERROR", "messages": {
         "en": "Processing timed out on an unsupported audio format.", "ko": "처리 시간이 초과되었습니다."}}
 

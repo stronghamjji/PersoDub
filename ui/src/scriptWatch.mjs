@@ -13,7 +13,7 @@
 // active() says whether now is a time to draw again: the finished screen is
 // up, nobody is typing in a line and the table is not busy with its own work.
 // How often the page looks. A change is drawn at the second look after it, so it is on screen inside
-// three seconds (checklist J20: 4 to 5 s at a look every 3 s). One look is one small local request
+// three seconds (4 to 5 s at a look every 3 s). One look is one small local request
 // (four files' times), and none is made off the finished screen.
 export const LOOK_EVERY_MS = 1000;
 

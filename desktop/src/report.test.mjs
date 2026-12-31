@@ -176,7 +176,7 @@ test("POSIX paths and line numbers drop out of a fingerprint too", () => {
 
 // A helper's own words are cut to their last 400 characters, and where that
 // cut lands moves with the length of the path inside them. The same broken
-// file, sent twice, came out as two fingerprints (0.6.2 full test, 2026-09-17).
+// file, sent twice, came out as two fingerprints (0.6.2, 2026-09-17).
 test("the same failure is one fingerprint however its detail was cut", () => {
   const sample = (cut) => buildReport({
     ...SAMPLE, kind: "dub", code: "unknown",
@@ -553,7 +553,7 @@ test("the Perso workspace name is masked in the message too", () => {
 
 // perso_client logs the workspace by number alone, and the rule above only
 // knew the job log's "name (#number)" line: the number went out in the app
-// log tail (0.6.2 full test, 2026-09-17).
+// log tail (0.6.2, 2026-09-17).
 test("the Perso workspace number is masked wherever the app log names it", () => {
   assert.equal(maskText("Perso dubbing project 777 (workspace 123456)"),
     "Perso dubbing project 777 (workspace *)");

@@ -15,7 +15,7 @@ const DEFAULTS = { dub_mode: "local", separation: "local", stt: "local", transla
 const ALL_KEYS = { perso: true, gemini: true };
 const setup = (over = {}) => ({ defaults: DEFAULTS, keys: ALL_KEYS, models: [], ...over });
 
-// The Windows B7 run (2026-10-06): Perso API with Wren, as the person chose it.
+// The Windows run (2026-10-06): Perso API with Wren, as the person chose it.
 function rememberB7(s) {
   for (const [name, value] of [["dubMode", "perso"], ["persoModel", "WREN"], ["target", "ko"],
                                ["sep", "perso"], ["stt", "perso"], ["translator", "gemini"],

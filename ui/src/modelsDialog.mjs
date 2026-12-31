@@ -71,7 +71,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
 
   // Any other Remove takes two presses: the first turns the button into the
   // question with the size, the second (within REMOVE_ARM_MS) removes. One
-  // press used to delete 1.9 GB on the spot (Windows G2, 2026-10-07).
+  // press used to delete 1.9 GB on the spot (Windows, 2026-10-07).
   const REMOVE_ARM_MS = 10000;
   let removeArmed = null;   // { id, until }
   function armRemove(btn, m, remove) {
@@ -100,7 +100,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
       // runtime: Downloading the translation runtime", 2026-09-08) shows once.
       packBusy.title = p.title || "";
       // A retry notice stands alone: with the step title in front of it, the
-      // Settings row's 34 characters ended before the word "retrying" (W22).
+      // Settings row's 34 characters ended before the word "retrying".
       packBusy.retry = p.state === "progress" && /^(Connection problem|Folder is blocked)/.test(p.detail || "");
       packBusy.line = packBusy.retry ? retryLine(p.detail) : p.state === "progress" && p.detail && p.detail !== p.title ? `${p.title}: ${p.detail}` : (p.title || "");
       // The shell sends the pack's overall percent on every event.
@@ -329,8 +329,8 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
   // No rebuild under a finger. Each paint throws the buttons away, and one that
   // landed between pointerdown and click (the 2s poll, or the refresh that a
   // click into the window from behind starts on focus) took the pressed Cancel
-  // with it: the click reached no button, and the download went on (Windows
-  // C18, 2026-10-20). The paint waits for the release instead. The keyboard
+  // with it: the click reached no button, and the download went on (Windows,
+  // 2026-10-20). The paint waits for the release instead. The keyboard
   // needs none of this: Enter and Space click with no pointer before it.
   let pressed = false;
   let paintWaiting = false;
@@ -393,7 +393,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn btn-outline model-btn";
-        // Which model and what the press does, in its name: every row's was model_btn (G39, 2026-11-29).
+        // Which model and what the press does, in its name: every row's was model_btn (2026-11-29).
         const verb = (packBusy && packBusy.id === m.id) || m.state === "downloading" ? "cancel"
           : (packFailed && packFailed.id === m.id) || m.state === "paused" ? "resume"
           : m.state === "ready" ? "remove" : "download";
@@ -451,7 +451,7 @@ export function initModelsUi({ $, onStartDubbing, onOpenSettings, onUsePerso = (
     const downloading = !!packBusy || rowsToPaint().some((m) => m.state === "downloading");
     const busy = downloading || rowsToPaint().some((m) => m.state === "paused");
     // Said as what is happening: "attention needed" read as an error while a
-    // download was simply under way (Windows G2, 2026-10-07).
+    // download was simply under way (Windows, 2026-10-07).
     // One whole line for each case, so each language says it in one piece.
     const summary = { n: modelRows.length, size: gb(onDisk) };
     $("modelsSummary").textContent = downloading

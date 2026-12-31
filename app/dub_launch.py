@@ -175,7 +175,7 @@ def run_cloud_dub(jid, video_path, out_path, source_code, target_code, num_speak
     except Exception:
         duration = None
     # Left on auto-detect, the source is the language Perso heard, and its project names it: the script's
-    # file was named AUTOtoES-MX without it (checklist D34). app/jobs.py keeps it as the job's source.
+    # file was named AUTOtoES-MX without it. app/jobs.py keeps it as the job's source.
     heard = None
     if not source_code or source_code == "auto":
         try:

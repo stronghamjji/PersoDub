@@ -31,7 +31,7 @@ export function modelStatusLine(row) {
   if (row.state === "ready") return { cls: "model-ok", text: t("Ready"), button: null };
   if (row.state === "downloading") {
     // progress null = queued behind another download, or no byte in yet: a
-    // download says Getting ready… until its first byte, never 0% (Windows C2,
+    // download says Getting ready… until its first byte, never 0% (Windows,
     // 2026-10-21). A pack never queues; null is its set-up.
     const text = row.progress == null
       ? (row.queued ? t("Waiting to download {name}…", { name: row.name }) : t("Getting ready…"))
@@ -52,7 +52,7 @@ export function modelStatusLine(row) {
 
 /** The topbar chip's words for the download it stands for: the name and its
  * percent, or no number while it has none -- the 0% it showed through a pack's
- * set-up read as stuck (Windows C2). */
+ * set-up read as stuck (Windows). */
 export function downloadChipText(row) {
   return `${row.name} · ${row.progress == null ? t("Getting ready…") : `${row.progress}%`}`;
 }
@@ -139,7 +139,7 @@ export function overallProgress(rows, ids) {
   if (!wanted.length) return 0;
   // A pack setting itself up, or a model before its first byte, has no figure:
   // 0% held for seconds read as stuck, so the dialog says "Getting ready…"
-  // instead (Windows C2). Only while nothing is in: a ready one's share is a
+  // instead (Windows). Only while nothing is in: a ready one's share is a
   // figure, and the bar does not drop back to 0 between two downloads.
   const going = wanted.filter((r) => r.state === "downloading");
   if (going.length && going.every((r) => r.progress == null) && !wanted.some((r) => r.state === "ready")) return null;

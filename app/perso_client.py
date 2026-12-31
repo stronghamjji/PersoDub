@@ -463,7 +463,7 @@ def perso_failure(res):
 _SENTENCE_MAX = 300
 # The one read of a failed project's record holds back the paid failure's
 # screen, so it is short and never asked again: connecting and the answer
-# 5 s each, about 10 s in all. A read that runs out is no reason (review M1).
+# 5 s each, about 10 s in all. A read that runs out is no reason.
 RECORD_READ_TIMEOUT = httpx.Timeout(5.0)
 
 
@@ -598,7 +598,7 @@ def _perso_said(r: httpx.Response) -> str:
 # A credit watch: the balance read before a Perso call and again after it is
 # what the call cost -- unless another Perso call of this app ran meanwhile,
 # when the difference holds both (a separation read 15 for its own 5 while a
-# Wren dub spent 10 beside it, Windows C8, 2026-10-07). A watch another call
+# Wren dub spent 10 beside it, Windows, 2026-10-07). A watch another call
 # overlapped is not counted: an unknown cost is better than a wrong one.
 _WATCH_LOCK = threading.Lock()
 _WATCH_SEQ = [0]          # one counter for every begin and end, so order is exact
@@ -1460,7 +1460,7 @@ class PersoClient:
         """Perso's reason for a project that failed (failure_reason): from the
         progress answer `res` when it carries the sentences, else from one
         short read of the project's record, where they were measured; a code
-        the progress answer gave stays when the record has none (review I1).
+        the progress answer gave stays when the record has none.
         None when neither says anything."""
         failure = failure_reason(res)
         if not failure["messages"]:

@@ -92,8 +92,8 @@ def default_n_takes() -> Optional[int]:
 
     Until 2026-09-17 an unsaved quality answered None and the engine's own
     QWEN_N_TAKES (4) ran, while the Settings screen and /api/setup both said
-    "fast": a dub the agent started as Fast made four takes per line (0.6.2
-    full test, F10). The fallback is the quality the screen shows, so it is
+    "fast": a dub the agent started as Fast made four takes per line (0.6.2).
+    The fallback is the quality the screen shows, so it is
     the count that runs."""
     return N_TAKES[default_for("voice_quality")]
 

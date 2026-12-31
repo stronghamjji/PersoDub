@@ -73,7 +73,7 @@ test("a check that found no answer is its own state; a download that failed afte
 });
 
 test("a download that broke keeps its version and says so, but never undoes one on disk", () => {
-  // The button sat at its last percent with nothing said (A29).
+  // The button sat at its last percent with nothing said.
   const downloading = { version: "0.5.2", phase: "downloading", pct: 37 };
   assert.deepEqual(nextUpdateState(downloading, "download-failed"), { version: "0.5.2", phase: "download-failed", pct: 37 });
   const ready = { version: "0.5.2", phase: "ready", pct: 100 };

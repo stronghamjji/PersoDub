@@ -46,7 +46,7 @@ test("a draft's tab is Dubbing or Erase; none or any other is Dubbing", () => {
   assert.equal(draftMark({ ...DRAFT, tab: "erase" }), draftMark(DRAFT), "a tab is not a change to the cuts");
 });
 
-// Checklist B21 (2026-11-29): Whisper picked for a draft came back as Perso
+// 2026-11-29: Whisper picked for a draft came back as Perso
 // after a restart; the draft keeps its own choices, words only.
 test("a draft keeps the choices made for it, and reads back only words", () => {
   const s = storage();
@@ -101,7 +101,7 @@ test("only the newest twelve are kept", () => {
   assert.equal(kept[0].downloadId, "0000000e");
 });
 
-// A link a user's Claude fetched sat in the holding folder and Home showed nothing of it (checklist J15, J108).
+// A link a user's Claude fetched sat in the holding folder and Home showed nothing of it.
 test("a video Claude fetched is kept as a whole draft on Dubbing, and one already kept stays as it was", () => {
   const s = storage();
   const video = { id: "9f8e7d6c", title: "Me at the zoo", duration_sec: 19 };

@@ -1,6 +1,6 @@
 """Stop pressed in the voice stage is heard before the next engine call, not after every take of the lines
-being made (checklist H60: 98.6 s on a 10 s clip in High quality) nor after every line the check makes again
-(W19: 6 min 42 s on a 22-minute video), nor after the take the engine is in the middle of (H60 again: 38.4 s
+being made (98.6 s on a 10 s clip in High quality) nor after every line the check makes again
+(6 min 42 s on a 22-minute video), nor after the take the engine is in the middle of (again: 38.4 s
 on a busy Mac, where one take was 32 to 33 s)."""
 import os
 import threading

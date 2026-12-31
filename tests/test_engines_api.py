@@ -96,7 +96,7 @@ def test_ollama_model_available_timeout_false(monkeypatch):
     assert engines_status.ollama_model_available("http://x", "gemma3:12b") is False
 
 
-# --- ollama_model_status (I2: distinguishes unreachable from model-missing --
+# --- ollama_model_status (distinguishes unreachable from model-missing --
 # a busy-but-valid Ollama must not be reported as "not running") ------------
 
 def test_ollama_model_status_available_when_tag_present(monkeypatch):
@@ -345,7 +345,7 @@ def test_dub_start_qwen_model_missing_422(monkeypatch):
         data={"language": "Korean", "language_code": "ko", "translate_engine": "qwen"},
     )
     assert r.status_code == 422
-    # Where to get it, not a terminal command (A41).
+    # Where to get it, not a terminal command.
     assert r.json()["detail"] == "The Qwen translation model is not downloaded yet. Choose another translator."
 
 

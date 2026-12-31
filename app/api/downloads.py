@@ -35,7 +35,7 @@ router = APIRouter()
 
 download_store = DownloadStore()
 # The links a user's own Claude is fetching: the page makes each a Draft card on Home once it is here,
-# as it does for one pasted on the screen (app/api/outside.py page; checklist J108).
+# as it does for one pasted on the screen (app/api/outside.py page).
 fetched_outside = set()
 
 
@@ -98,7 +98,7 @@ def downloads_upload(video: UploadFile = File(...), duration_sec: Optional[float
     def write(dest):
         with open(dest, "wb") as f:
             shutil.copyfileobj(video.file, f)
-        # Refused here, where it comes in: it went on as a 00:00 video and failed at separation (checklist G77).
+        # Refused here, where it comes in: it went on as a 00:00 video and failed at separation.
         if not media.readable(dest):
             shutil.rmtree(os.path.dirname(dest), ignore_errors=True)
             raise HTTPException(status_code=422, detail=t("Check the video file."))

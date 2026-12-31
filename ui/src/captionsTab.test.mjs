@@ -303,7 +303,7 @@ test("a subtitle file waits for its video, then the two are sent and opened", as
   clearDraft();
 });
 
-// Final review I3: a subtitle file whose video never came (a link that
+// A subtitle file whose video never came (a link that
 // failed) is let go with the draft, not burned onto the next video.
 test("a waiting subtitle file goes when the draft does, not onto the next video", async () => {
   clearDraft();

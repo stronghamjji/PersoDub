@@ -23,7 +23,7 @@ def _all_engines_available(monkeypatch):
     availability) don't all need to fake it individually. Tests that DO care about
     availability live in tests/test_engines_api.py and override per-test.
 
-    gemma_status/qwen_status are what the preflight actually consults (I2: it
+    gemma_status/qwen_status are what the preflight actually consults (it
     needs to tell an unreachable Ollama apart from one that's just missing the
     model) -- gemma_available/qwen_available are also patched since GET
     /api/engines still reports those plain booleans.
@@ -44,7 +44,7 @@ def _all_engines_available(monkeypatch):
 def test_dub_run_endpoint_is_gone():
     # /api/dub/run took client-supplied filesystem paths with no validation
     # (arbitrary file overwrite via ffmpeg -y, SSRF via ffmpeg -i). Nothing
-    # used it -- the UI posts uploads to /api/dub/start (review S1).
+    # used it -- the UI posts uploads to /api/dub/start.
     r = client.post(
         "/api/dub/run",
         json={"video_path": "/v.mp4", "srt_path": "/s.srt", "out_path": "/o.mp4"},
@@ -144,7 +144,7 @@ def test_dub_start_with_n_takes(monkeypatch):
 def test_dub_start_n_takes_defaults_to_the_quality_the_screen_shows(monkeypatch):
     # Omitting n_takes used to leave it to run_dub's own QWEN_N_TAKES (4)
     # while Settings said "Fast": an agent's Fast dub made four takes per
-    # line (0.6.2 full test, F10, 2026-09-16). Unsaved means Fast, so one.
+    # line (0.6.2, 2026-09-16). Unsaved means Fast, so one.
     captured = {}
 
     def fake_run_dub(**kw):
@@ -1173,7 +1173,7 @@ def test_stale_voices_remakes_only_the_rewritten_lines_and_rebuilds_once(monkeyp
 
 # "Read it all again": every line spoken again in place, the video rebuilt once.
 # Only the lines whose words changed could be remade before, so with none
-# changed the Dub Agent had nothing to do (Windows test F18, 2026-10-11).
+# changed the Dub Agent had nothing to do (Windows, 2026-10-11).
 def test_all_voices_remakes_every_line_with_words_and_rebuilds_once(monkeypatch, tmp_path):
     said, built = [], []
     monkeypatch.setattr(script_api, "resynth_one_line",
@@ -1304,7 +1304,7 @@ def test_an_edit_and_a_remade_voice_leave_a_line_in_the_jobs_file_without_words(
 
 
 def test_a_line_an_assistants_tool_rewrote_is_noted_in_the_jobs_file_by_its_number(tmp_path):
-    # G46 (Windows, 2026-12-21): the tool writes the line into the job's folder itself, so it tells the job's file here.
+    # Windows, 2026-12-21: The tool writes the line into the job's folder itself, so it tells the job's file here.
     jid = _dubbed_job(tmp_path, ["one", "two"])
     assert client.post(f"/api/dub/jobs/{jid}/script/1/noted").json() == {"ok": True}
     assert client.post("/api/dub/jobs/nosuchjob/script/1/noted").status_code == 404
@@ -1340,7 +1340,7 @@ def test_dub_start_records_the_engines_the_job_was_made_with(monkeypatch, tmp_pa
     job = client.get(f"/api/dub/jobs/{jid}").json()
     assert job["stt_engine"] == "perso"
     assert job["translator"] == "gemini"
-    # ...and the model it translates with, which the screen names (B16).
+    # ...and the model it translates with, which the screen names.
     from app.config import GEMINI_MODEL
     assert job["translator_model"] == GEMINI_MODEL
     assert job["tts"] == "qwen3"
@@ -1981,7 +1981,7 @@ def test_a_very_long_name_is_cut_and_a_missing_job_is_404(monkeypatch):
 def test_one_line_voice_speaks_in_the_engines_own_language_name(monkeypatch, tmp_path):
     # A Perso result made editable carries Perso's name for the language,
     # "English (US)". The voice engine knows only "English" and refused the
-    # remake with "Unsupported languages" (0.6.2 full test, D5, 2026-09-16).
+    # remake with "Unsupported languages" (0.6.2, 2026-09-16).
     said = []
     monkeypatch.setattr(script_api, "resynth_one_line", lambda *a: said.append(a) or "made.wav")
     monkeypatch.setattr(script_api, "rebuild_dub", lambda *a: None)
@@ -2015,7 +2015,7 @@ def test_one_line_voice_of_an_omnivoice_dub_names_omnivoices_language(monkeypatc
 
 def test_one_line_voice_says_the_engine_was_busy_instead_of_crashing(monkeypatch, tmp_path):
     # Another dub was running, the voice clone outlived its timeout, and the
-    # route answered 500 -- which the agent read as "still waiting" (F18).
+    # route answered 500 -- which the agent read as "still waiting".
     import httpx
 
     def slow(*a):

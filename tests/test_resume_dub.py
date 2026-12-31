@@ -111,7 +111,7 @@ def test_resume_with_another_translator_translates_with_it_and_records_it(monkey
     _wait_not_running(jid)
     job = client.get(f"/api/dub/jobs/{jid}").json()
     assert job["status"] == "done" and job["translator"] == "hunyuan"
-    # Its model goes with it: the screen names the one that translated (B16).
+    # Its model goes with it: the screen names the one that translated.
     from app.config import OLLAMA_HUNYUAN_MODEL
     assert job["translator_model"] == OLLAMA_HUNYUAN_MODEL
     assert calls[1]["resume"] is True and calls[1]["translate_engine"] == "hunyuan"
@@ -176,7 +176,7 @@ def test_resume_with_another_translator_is_refused_once_the_translation_is_done(
 
 
 # A model removed since the dub stopped: Resume ran without it and failed on the
-# stage that needed it, telling the user to check the video (Windows test C16,
+# stage that needed it, telling the user to check the video (Windows,
 # 2026-10-10). It asks the way Start over asks.
 def _asking_for(monkeypatch, missing_ids):
     asked = []

@@ -185,7 +185,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
   }
 
   /**
-   * The Area card's enlargement (design 5, owner 2026-10-22): the box's own
+   * The Area card's enlargement (owner 2026-10-22): the box's own
    * part of the frame at the playhead, the box's edge dotted over it, and the
    * time it shows. Writing that sticks out of the box shows here first.
    */
@@ -363,7 +363,7 @@ export function initEraseScreenUi({ $, showScreen, getScreen, setTopbar, checkFi
       done,
       // Before an erase it saves the draft's kept parts, and only when that
       // draft is the video on this screen: an empty tab lit it for whatever
-      // draft was still held, and saved a video nowhere on screen (Windows, E9).
+      // draft was still held, and saved a video nowhere on screen (Windows).
       exportable: done || exportsDraft(),
     });
     // The warning belongs to the screen where the box is placed, beside the

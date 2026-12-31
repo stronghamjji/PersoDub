@@ -191,7 +191,7 @@ def withdraw_asks(body: _Plan):
 
 def _fetched_videos() -> list:
     """The links a user's Claude fetched that are here now, each handed to the page once: the page keeps
-    it as a Draft card on Home, where a link pasted on the screen is (checklist J108). One that failed is dropped."""
+    it as a Draft card on Home, where a link pasted on the screen is. One that failed is dropped."""
     here = []
     for did in sorted(downloads_api.fetched_outside):
         d = downloads_api.download_store.get(did)

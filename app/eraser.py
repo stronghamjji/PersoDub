@@ -60,7 +60,7 @@ NOTE_PREFIX = "note "
 # frames -- 27 seconds on this Mac for a 10-second clip (2026-09-09), most of
 # it loading the detector, and seeking through a long video costs more. Three
 # minutes is well past anything healthy, and the screen is waiting on this one.
-# Six now: a Windows PC reading on its CPU took 182 to 185 s, every time (E18, 2026-11-29).
+# Six now: a Windows PC reading on its CPU took 182 to 185 s, every time (2026-11-29).
 SUGGEST_TIMEOUT = 360
 
 # The one failure that is not a fault: the band the user drew held no writing,
@@ -340,7 +340,7 @@ def _suggest_once(input_path, python, vsr_dir) -> dict:
         found = json.loads((r.stdout or "").strip().splitlines()[-1])
     except (ValueError, IndexError):
         raise _fail(t("Could not read where the subtitles are"), (r.stdout or "").splitlines(), files=(input_path,))
-    # How long the looking took: 182 to 185 s on a Windows CPU was in no log (E18, 2026-11-29).
+    # How long the looking took: 182 to 185 s on a Windows CPU was in no log (2026-11-29).
     logger.info("ERASE SUGGEST %s in %.1fs", "found" if isinstance(found, dict) and found.get("found") else "nothing found",
                 time.monotonic() - began)
     return found

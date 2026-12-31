@@ -552,7 +552,7 @@ test("a sidecar that exits asking to be started again comes back, announced afre
   assert.ok(await waitGone(pids), "the restarted sidecar is stopped with the rest");
 });
 
-// Grading rule G60: a backend that something outside kills is an ERROR line, a backend the app stops is not.
+// A backend that something outside kills is an ERROR line, a backend the app stops is not.
 test("a backend killed from outside is an ERROR line and a death, one the app stops is neither", async () => {
   const logDir = mkdtempSync(join(tmpdir(), "odlog-"));
   const lines = [];

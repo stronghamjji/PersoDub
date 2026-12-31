@@ -105,7 +105,7 @@ test("the whole frame is the whole frame, near enough", () => {
   assert.equal(isWhole([614, 847, 23, 571], FRAME.w, FRAME.h), false);
 });
 
-// -- the Area card's enlargement (design 5, owner 2026-10-22) ------------------
+// -- the Area card's enlargement (owner 2026-10-22) ------------------
 
 // The box the app offered for the owner's 720p test clip, and a picture the
 // shape of the Area card's at the 1280x800 window: 579 x 80.
@@ -205,7 +205,7 @@ test("a video whose length is not known has no part to name", () => {
   }
 });
 
-// The video card's line before an erase (design 5, owner 2026-10-22): the
+// The video card's line before an erase (owner 2026-10-22): the
 // parts the timeline kept, each with its two ends.
 test("the card's line names the whole video, the one part, or every part kept", () => {
   assert.equal(rangeLine({ duration: 10, ranges: null }), "Part to erase · 00:00:00.0 – 00:00:10.0 · Whole video");

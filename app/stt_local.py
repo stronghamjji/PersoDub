@@ -37,7 +37,7 @@ SCRIPT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"
 # What Whisper writes over music or silence, learned from video sign-offs and
 # subtitle credits: a whole line, lowercased, spaces and punctuation taken out
 # (nonverbal._PUNCT_RE). A 10 s TikTok came back as "Thank you for watching!"
-# over music alone (Windows B5/D14, 2026-10-06).
+# over music alone (Windows, 2026-10-06).
 _MADE_UP = re.compile("|".join([
     r"thankyou", r"thank(s|you)(so|very)?(much)?forwatching", r"pleasesubscribe.*",
     r"(subtitles|captions)by.*", r".*amaraorg.*",
@@ -82,7 +82,7 @@ def _run(cmd: List[str], timeout: float,
     """subprocess.run(cmd, capture_output=True, text=True, timeout=timeout),
     with cancel_check asked every half second: a yes ends the process and
     raises JobCancelled. run heard no Stop until Whisper was done, and Stop
-    during Transcribing took 47 s (Windows test C10, 2026-10-20).
+    during Transcribing took 47 s (Windows, 2026-10-20).
 
     The single place transcribe_local starts Whisper -- tests replace exactly
     this function.

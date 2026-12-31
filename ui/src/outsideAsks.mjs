@@ -195,7 +195,7 @@ export function createOutsideAsks({ $, t, langName, notices, record, fetch = (..
     } catch { return; }
     // The engine hands each call over once: which Claude used what must be told apart, so each is a record of its own.
     for (const u of used) record("outside_tool", { tool: u.tool, client: u.client, ok: u.ok, ...(u.what ? { what: u.what } : {}) });
-    // A link Claude fetched, handed over once: Home gets its Draft card (checklist J108).
+    // A link Claude fetched, handed over once: Home gets its Draft card.
     for (const v of videos) onFetched(v);
     // Approved already, in the chat or on the card: installed with no card, one at a time; the next stays
     // waiting in the ledger and is listed again, and a pack asked for again later is installed again.

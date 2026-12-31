@@ -266,7 +266,7 @@ def speak(model: str, voice: str, language_code: str, text: str, mood: str = Non
 def _worded(data: bytes) -> bytes:
     """A take without the quiet before and after its words, cut as a dubbing's lines are before they are placed.
     All of the quiet before: no slot here holds a line in its place. Qwen3-TTS CustomVoice at times ends a
-    Japanese line on seconds of nothing, under the cap that would have it made again (2 lines in 36, K56)."""
+    Japanese line on seconds of nothing, under the cap that would have it made again (2 lines in 36)."""
     with wave.open(io.BytesIO(data), "rb") as src:
         params, frames = src.getparams(), src.readframes(src.getnframes())
     out = io.BytesIO()
@@ -368,7 +368,7 @@ def bed(job: dict, work: str):
 
 def needs_bed(job: dict, work: str) -> bool:
     """The video's speech is still to take out: its background is wanted, it has sound, and that is not made.
-    A sound track of silence from end to end is no sound: nothing to take out, as with no track (checklist K57)."""
+    A sound track of silence from end to end is no sound: nothing to take out, as with no track."""
     video = os.path.join(work, VIDEO_NAME)
     return (job.get("video_sound") != "none" and not os.path.isfile(os.path.join(work, STEMS["background"]))
             and os.path.isfile(video) and media.has_audio(video) and not media.is_silent(video))

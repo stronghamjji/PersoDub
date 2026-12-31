@@ -92,7 +92,7 @@ export function initVoiceScreen({ $, needModels, reveal, record, onTimeline = ()
   let boxPrice = null, asked = 0;
   let quoted = null;        // what Perso quoted for the run begun by Make all, said on its end
   let toTimeline = false;   // a video was just added: the work screen opens when its speech is taken out
-  // The review of 2026-12-12: answers were drawn whatever script was on the page by then, and nothing held a second press.
+  // 2026-12-12: answers were drawn whatever script was on the page by then, and nothing held a second press.
   let shownId = null;       // the job the page follows: an answer for another one is not drawn over it
   let asking = false;       // Make is out: a second press is not a second project
   const out = new Map();    // the changes not answered yet, each with the words said while it is out (act)
@@ -308,7 +308,7 @@ export function initVoiceScreen({ $, needModels, reveal, record, onTimeline = ()
     // Every line made and still busy: the video's speech is being taken out, then the voice laid onto it.
     // The words of a change still out on this script (a line being made inside its request), not on another one's page.
     const told = job ? ([...out].find(([key, words]) => words && key.startsWith(`/api/voice/${job.id}/`)) || [])[1] : "";
-    // The Save buttons are not there while a line or the voice has changed: said where they were (checklist K62).
+    // The Save buttons are not there while a line or the voice has changed: said where they were.
     const changedLines = !busy && lines.some((row) => row.stale || (row.made && changed()));
     $("voiceState").textContent = !busy ? told || (changedLines ? t("Make it again to save it.") : "") : done < lines.length || !job.video_name ? `${t("Making…")} ${done}/${lines.length}${timeLeft()}`
       : t(job.separating ? "Taking the speech out of the video…" : "Adding the video…");
@@ -417,7 +417,7 @@ export function initVoiceScreen({ $, needModels, reveal, record, onTimeline = ()
   // One line is made inside its request: nothing on the screen moved meanwhile, a minute for a long line.
   // Said until it is answered: the answer to words changed a moment before is drawn meanwhile, and wiped it.
   // Under another model or voice than the script's, the one on screen goes with it: the line came back in the old
-  // model and still read "changed" (checklist K61, 2026-12-19).
+  // model and still read "changed" (2026-12-19).
   const makeLine = (n) => act(`/api/voice/${job.id}/lines/${n}/make`, "POST", changed() ? setting() : undefined, () => makeLine(n), t("Making…") + wait(job.lines[n - 1].text.length, keptPace()),
     { ok: () => lineMade(n), fail: (e) => lineMade(n, e) });
 
@@ -640,7 +640,7 @@ export function initVoiceScreen({ $, needModels, reveal, record, onTimeline = ()
     const v = e.target.closest("[data-voice]");
     if (v && running()) return;   // the run's own voice: "still running" stayed under a run that was fine
     // The voice the line has already is not asked for again, nor its pace below: pressed twice, the second went
-    // out once the first was answered (checklist K32, 2026-12-19).
+    // out once the first was answered (2026-12-19).
     if (v && byLine()) { if (v.dataset.voice !== voiceNow()) act(`/api/voice/${job.id}/voice`, "PUT", { voice: v.dataset.voice, line: at }); }
     else if (v) { pick({ voice: v.dataset.voice }); if (!job) $("voiceVoicePop").hidePopover?.(); }
   });

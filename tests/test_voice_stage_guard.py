@@ -132,7 +132,7 @@ class _FreeEngine(_Engine):
 
 
 def test_fast_mode_tries_a_runaway_line_again_only_on_a_free_engine(tmp_path):
-    """A skipped line was gone from the dub for good (C94, 2026-11-24): 6 of 6
+    """A skipped line was gone from the dub for good (2026-11-24): 6 of 6
     long runaways and 4 of 6 short ones measured came out within two new seeds."""
     from app.qwen_pipeline import _LineSynth, _synth_fast_line
 
@@ -259,7 +259,7 @@ def test_failure_reports_hide_sign_in_tokens_and_email():
     assert "eyJ" not in out and "@example" not in out and "failed" in out
 
 
-# --- a connection to the voice engine that breaks (checklist H57, H58, H61, K29, 2026-12-20) ---
+# --- a connection to the voice engine that breaks (2026-12-20) ---
 
 def test_a_connection_lost_while_voices_are_assigned_ends_the_job_as_engine_down(tmp_path):
     from app.qwen_pipeline import _engine_link

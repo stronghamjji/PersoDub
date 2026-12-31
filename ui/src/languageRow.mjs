@@ -46,7 +46,7 @@ export function projectLanguages(members) {
 }
 
 /** The dubbings `project` already has in the `picked` languages: + Add language is for another one
-    (checklist D86). One that failed or was stopped is none, so the language can be dubbed again. */
+   . One that failed or was stopped is none, so the language can be dubbed again. */
 export function alreadyDubbed(jobs, project, picked) {
   if (!project) return [];
   return projectLanguages((jobs || []).filter((j) => projectKey(j) === project))

@@ -1,5 +1,5 @@
 // Default or Advanced under Step models: which models a new project starts
-// on, and which of the two faces choices handed in start on (design 5.2).
+// on, and which of the two faces choices handed in start on.
 //
 // Run with: node --test ui/src/presetChoice.test.mjs
 import test from "node:test";
@@ -35,7 +35,7 @@ test("startPreset: nothing remembered, or the same as basic, starts in basic", (
   assert.equal(startPreset({ remembered: { target: "ko", speakers: "2", persoModel: "WREN" }, basic }), "basic");
 });
 
-// Speech-to-text is a step like the others (design 5.2), in sight on its
+// Speech-to-text is a step like the others, in sight on its
 // field: Perso's handed in opens nothing.
 test("startPreset: a speech-to-text that is not Default's starts in basic, as Default's does", () => {
   assert.equal(startPreset({ remembered: { stt: "perso" }, basic }), "basic");

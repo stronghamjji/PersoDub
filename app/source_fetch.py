@@ -99,7 +99,7 @@ def classify(stderr: str) -> Tuple[str, str]:
     """Map yt-dlp's English, technical stderr onto (reason, human sentence)."""
     low = (stderr or "").lower()
     # The site answered that nothing is there, wrapped in "Unable to download
-    # webpage: HTTP Error 404": that is no network trouble (checklist B35).
+    # webpage: HTTP Error 404": that is no network trouble.
     if "http error 404" in low or "http error 410" in low:
         return _UNKNOWN
     for reason, needles, message in _PATTERNS:
@@ -171,7 +171,7 @@ def probe(url: str) -> dict:
     makes the confirm card possible. A link it cannot read gets the one
     upgrade-and-retry a download gets: every pasted link is probed before it
     is fetched, so a stale yt-dlp fails here first, and with no retry here the
-    download's own was never reached (Windows test B6, 2026-10-10).
+    download's own was never reached (Windows, 2026-10-10).
     """
     validate_url(url)
     return _once_more_after_upgrade(lambda: _probe_once(url))

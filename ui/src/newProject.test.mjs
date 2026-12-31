@@ -681,7 +681,7 @@ test("the choices made before Erase subtitles are still there on the way back", 
 
   // Any other way in starts again, a held video too: leaving the erase
   // screen for home must not carry the choices to the next video. Nothing
-  // remembered, it starts on Default's models (design 5.2).
+  // remembered, it starts on Default's models.
   h.$("sttSelect").value = "local";
   await h.$("eraseBtn").fire("click");
   h.api.openNewProject({ downloadId: "d2", title: "Another" });
@@ -743,7 +743,7 @@ test("readOptions hands back the whole form, field for field", async (t) => {
   t.after(h.log.restore);
   await new Promise((r) => setTimeout(r, 0));   // the language lists have been asked for
   // Advanced: the face whose rows are all on show, the speaker count with them
-  // (Default sends auto-detect, design 5.2).
+  // (Default sends auto-detect).
   await openAdvanced(h);
   const file = { name: "a.mp4" };
   h.state.newProject = { file, files: null, probe: null, trim: { start: 1, end: 9 } };
@@ -875,7 +875,7 @@ test("under Step models the Advanced options toggle shows the rows", async (t) =
   const h = harness();
   t.after(h.log.restore);
   h.api.openNewProject({ probe: PROBE });
-  // Under Step models the toggle hides or shows them (design 5.2; owner, 2026-11-18).
+  // Under Step models the toggle hides or shows them (owner, 2026-11-18).
   await openAdvanced(h);
   assert.equal(h.$("advancedBody").hidden, false);
 });
@@ -978,7 +978,7 @@ test("the target languages are the ones the chosen model has", async (t) => {
 
 test("a model that lacks the chosen language cannot be chosen, so the language never changes under the user", async (t) => {
   // Choosing it used to swap the language for English without a word, and a
-  // Start then dubbed into the wrong language for credits (Windows C11, 2026-10-07).
+  // Start then dubbed into the wrong language for credits (Windows, 2026-10-07).
   const h = await persoDialog();
   t.after(h.log.restore);
   await chooseModel(h, "Nightingale");
@@ -1163,7 +1163,7 @@ test("the chosen model survives the trip to Erase subtitles, and a new video sta
   assert.deepEqual(await models(h), ["Nightingale", "[Wren]", "Oriole"]);
 
   // The next project is the person's next one: Wren was their choice, so it
-  // is remembered (owner, 2026-10-06; Oriole came back in Windows test B7).
+  // is remembered (owner, 2026-10-06; Oriole came back in Windows).
   h.api.openNewProject({ downloadId: "d2", title: "Another" });
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(await models(h), ["Nightingale", "[Wren]", "Oriole"]);
@@ -1377,7 +1377,7 @@ test("Perso separation without its key starts on this computer, and comes back w
 
 // Nobody who never saved a way to dub has chosen the paid one: the ads say
 // free, so a new project starts on Step models. Only the screen: the
-// saved default (/api/setup defaults) stays Perso for the Dub Agent (design 5.2a).
+// saved default (/api/setup defaults) stays Perso for the Dub Agent.
 test("a new project starts on Step models when no way to dub was saved", async (t) => {
   const never = { defaults: { ...SETUP.defaults, dub_mode: "perso" }, saved: [] };
   const h = await persoHarness(setupWith(never));
@@ -1704,7 +1704,7 @@ test("the bottom line follows the video: its length, the cut, the batch, a link"
   assert.equal(h.$("projectLength").textContent, "Duration: 01:30");
 });
 
-// -- Default / Advanced under Step models (design 5.2) -----------------------
+// -- Default / Advanced under Step models -----------------------
 // The four step fields stand under the switch on both faces (owner,
 // 2026-12-23). Default dubs with the Fast voice quality and sends no speaker
 // count; Advanced shows the quality, the count and the original language.
@@ -2001,7 +2001,7 @@ test("a step default saved in kit.env is on its field from the start too; a reme
   assert.equal(h4.api.readOptions().translateEngine, "gemma");
 });
 
-// Default's speaker count is auto-detect (design 5.2): a remembered count,
+// Default's speaker count is auto-detect: a remembered count,
 // hidden with the step rows, must not split one speaker into two voices.
 // With no answer from /api/setup nothing is put, so the dropdowns hold what
 // the last project left: Default's sentences would name models that are not
@@ -2105,7 +2105,7 @@ test("the options block goes home to the box that scrolls, in order, and out to 
 });
 
 // The block is put in again at every change of a choice (ui/src/draftSetup.mjs paints the tab): a browser takes
-// the keyboard off whatever in it had it (checklist B83, 2026-12-20: High quality picked with an arrow).
+// the keyboard off whatever in it had it (2026-12-20: High quality picked with an arrow).
 test("the choice the keyboard is on keeps it when the options block is put in again", (t) => {
   const h = harness();
   t.after(h.log.restore);
@@ -2459,7 +2459,7 @@ test("Default's box: not signed in offers the sign-in, and Hunyuan translates", 
   const h2 = await gptHarness(t, { rows: { hunyuan: { state: "ready", bytes: 1100000000 } } });
 });
 
-// Found after a merge (checklist C103, 2026-11-28): opening and
+// Found after a merge (2026-11-28): opening and
 // closing put the voice on screen back as if it were the person's pick.
 test("opening and closing Advanced options is no voice pick: the next language still brings its own", async (t) => {
   const h = await gptHarness(t);

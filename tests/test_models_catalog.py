@@ -70,7 +70,7 @@ def test_hf_model_paused_when_dir_exists_without_all_markers(tmp_path):
 
 def test_hf_model_with_an_empty_marker_or_pieces_left_is_paused(tmp_path):
     # A cancelled download left model.bin at 0 bytes and the state said ready;
-    # the dub then failed on it (Mac full test C3, 2026-09-25).
+    # the dub then failed on it (Mac, 2026-09-25).
     cat = models_module.load_catalog()
     kit = str(tmp_path)
     _mk(kit, "models", "whisper", "faster-whisper-large-v3", "model.bin")
@@ -245,7 +245,7 @@ def test_api_models_shows_the_packs_with_this_platforms_size(monkeypatch, tmp_pa
     _put_engine_pack(kit)
     rows = {m["id"]: m for m in client.get("/api/models").json()["models"]}
     assert rows["engine"]["role"] == "pack"
-    assert rows["engine"]["bytes"] == 1362000000   # the folder on a Mac, 1.36 GB in 7 kits (G1: 2.0 shown was +47%)
+    assert rows["engine"]["bytes"] == 1362000000   # the folder on a Mac, 1.36 GB in 7 kits (2.0 shown was +47%)
     assert rows["engine"]["state"] == "ready"
     # Demucs is 84,025,687 bytes on a Mac and 84,025,694 on Windows; a Windows PC with a graphics card
     # holds 8,562,202,685 bytes of Python + PyTorch (one PC measured, 2026-12-20; 81 MB and 9.0 GB were shown).

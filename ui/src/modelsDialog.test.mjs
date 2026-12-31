@@ -497,7 +497,7 @@ test("downloadModel and cancelModel hit their endpoints and start the poll", asy
 
 // A refresh that rebuilt the list between pointerdown and click took the
 // pressed button away, so the click reached no button: the second Cancel on
-// Gemma sent nothing and the download went on (Windows C18, 2026-10-20).
+// Gemma sent nothing and the download went on (Windows, 2026-10-20).
 test("a refresh during a press keeps the pressed Cancel, and its click still stops the download", async (t) => {
   const h = harness({ rows: [downloading("gemma", "Gemma 3", 8e9, 7)] });
   t.after(h.state.restore);
@@ -594,7 +594,7 @@ test("while a pack installs the dialog shows its progress line, and Cancel stops
   h.$("mnDownload").click();
   await settle();
   // Before a byte counts the shell sends no percent: no number, where 0% held
-  // for seconds read as stuck (Windows C2). The Settings row says the same.
+  // for seconds read as stuck (Windows). The Settings row says the same.
   shell.progress({ pack: "engine", stepId: "venv-engines", title: "Installing Python + PyTorchs", state: "start", pct: null });
   assert.equal(h.$("mnTitle").textContent, "Getting ready…");
   assert.equal(h.$("mnBar").style.width, "0%");
@@ -620,7 +620,7 @@ test("a retry notice is shown on its own, so the Settings row does not cut it of
   await settle();
   shell.progress({ pack: "engine", stepId: "models", title: "Downloading sound-separation model (~80 MB)", state: "progress", pct: 63, detail: "Connection problem, retrying (2/3)" });
   // The Settings row keeps 34 characters: the step title in front of the
-  // notice hid the word "retrying" behind an ellipsis (W22, 2026-09-22).
+  // notice hid the word "retrying" behind an ellipsis (2026-09-22).
   const row = listRows(h)[0];
   assert.equal(row.children[2].textContent, "Connection problem, retrying (2/3)");
   assert.equal(row.children[3].textContent, "Cancel");
@@ -682,7 +682,7 @@ test("the Settings catalog's pack rows ask the desktop app to install or remove,
   const [engineRow, runtimeRow] = listRows(h);
   const btn = (row) => row.children[3];
   assert.equal(btn(engineRow).textContent, "Download");
-  // Which row and what the press does, by name (G39: every row's was model_btn).
+  // Which row and what the press does, by name (every row's was model_btn).
   assert.deepEqual([btn(engineRow).dataset.press, btn(runtimeRow).dataset.press], ["model_download_engine", "model_remove_ollama-runtime"]);
   btn(engineRow).onclick();
   await settle(); await settle();

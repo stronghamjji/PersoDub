@@ -1,7 +1,7 @@
 // Resume on a dubbing that failed because the voice engine died, run in the
 // page itself (ui/src/app.mjs on the stand-in browser of ui/testlib/stubDom.mjs):
 // one press starts the engine again and carries on, as Start dubbing does,
-// instead of telling the person to quit and reopen (checklist H52; refused
+// instead of telling the person to quit and reopen (refused
 // once on Windows, 2026-11-07 and 2026-11-28).
 //
 // One page per process: app.mjs runs once, at the import below.

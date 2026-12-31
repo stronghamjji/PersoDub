@@ -153,7 +153,7 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
     const waiting = jobs.filter((j) => j.status === "queued");
     // A job that finished while the user was on Home: the cards kept saying
     // "Dubbing 97%" for over a minute, since only an event redrew them
-    // (Windows H19, 2026-10-07). The list is read again the moment one leaves.
+    // (Windows, 2026-10-07). The list is read again the moment one leaves.
     const nowInLine = new Set([...running, ...waiting].map((j) => j.id));
     const left = [...inLine].some((id) => !nowInLine.has(id));
     inLine = nowInLine;
@@ -189,7 +189,7 @@ export function initProjectsUi({ $, getActiveJobId, isHomeScreen, langName,
     };
     const rows = $("queueRows");
     const lineKey = JSON.stringify(queue.map((job) => [job.id, job.status, shownName(job)]));
-    // Patched, not drawn again: a redraw every tick swapped the X out under a click (Windows C18).
+    // Patched, not drawn again: a redraw every tick swapped the X out under a click (Windows).
     if (lineKey === drawnLine) {
       const states = rows.querySelectorAll(".q-state");
       const bars = rows.querySelectorAll(".queue-bar i");

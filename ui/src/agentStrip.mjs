@@ -188,7 +188,7 @@ function marks(line) {
   const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
   return line
     .replace(/`([^`\n]+)`/g, (_, code) => keep(`<code>${code}</code>`))
-    // An address in angle brackets (escaped by now) may hold spaces and brackets of its own (checklist F56).
+    // An address in angle brackets (escaped by now) may hold spaces and brackets of its own.
     .replace(/\[([^\]\n]+)\]\((?:&lt;(.+?)&gt;|([^)\s]+))\)/g, (_, words, wide, to) => keep(`<span title="${wide || to}">${words}</span>`))
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>")
@@ -591,7 +591,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     backLabel.innerHTML = CHEVRON_LEFT;
     backLabel.appendChild(document.createTextNode(a ? a.name : ""));
     back.style.cursor = "pointer";
-    back.dataset.press = "agent_menu_back";   // a div: no name of its own (G39)
+    back.dataset.press = "agent_menu_back";   // a div: no name of its own
     back.addEventListener("click", (e) => { e.stopPropagation(); menuLevel = ""; buildMenu(); });
     box.appendChild(back);
 
@@ -877,7 +877,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
         // Follow it to the end: set once, the line said Downloading long after
         // the model was ready (Windows, 2026-09-26). A stopped one is followed
         // too, at a slower pace: resumed in Settings and finished, it still
-        // said "Download stopped" (Windows H9/H10, 2026-10-06).
+        // said "Download stopped" (Windows, 2026-10-06).
         const follow = async () => {
           if (card.isConnected === false) return;
           let m = null;
@@ -1026,7 +1026,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
   // The first turn after the page opens starts a new conversation, and so
   // does the next turn after New chat: the panel used to carry an invisible
   // old conversation across launches, and a long one kept following its old
-  // habits over new instructions (Windows F36, 2026-10-08).
+  // habits over new instructions (Windows, 2026-10-08).
   let fresh = true;
   if ($("assistantNewChat")) {
     $("assistantNewChat").addEventListener("click", () => {
@@ -1149,7 +1149,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
           // the honest answer: the home screen sends none either.
           job_id: getScreen() === "erase" ? null : getJobId(),
           // A draft (the work screen with no job yet), or Home's Dubbing page,
-          // where a dubbing is set up (F49): the language its picker is set
+          // where a dubbing is set up: the language its picker is set
           // to. The assistant quoted English while it said Korean (2026-11-23).
           draft_language: (((getScreen() === "done" && !getJobId()) || (getScreen() === "home" && $("homePageDub")?.hidden === false))
             && $("targetLangSelect")?.value) || undefined,

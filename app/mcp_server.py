@@ -477,7 +477,7 @@ def _perso_edit(job_id: str, job: dict) -> Optional[dict]:
 # One exception, kept on disk because it spans two of these processes: the
 # agent put the plan in one reply, the user said yes, and in the next reply it
 # put the same plan once more before confirming. That ask is the user's own
-# question read back, not a new one, so the confirm goes through (Windows F41,
+# question read back, not a new one, so the confirm goes through (Windows,
 # 2026-10-07: every consent had to be given twice).
 #
 # "Earlier" means the reply just before, no older: a plan the user turned down
@@ -606,7 +606,7 @@ def _answered(tool: str, plan: str, paid: bool = False) -> None:
     nothing was asked in this reply. Work that spends credits is never started
     on that word alone: the plan with its cost goes to the user first (the
     agent started a dub whose transcription ran on Perso without a quote,
-    Mac F10, 2026-10-08).
+    Mac, 2026-10-08).
 
     Outside the app only a press in the app's window counts (or, when the user
     allowed it in Settings, a yes the ledger takes from the chat), and only for
@@ -703,7 +703,7 @@ def _perso_post(path: str, refusal: str, changed_only: bool = False, **kw) -> di
 def _balance_text(space=None) -> str:
     """ " (balance: N)" for a paid question that has no estimate of its own to read it from: the credits of
     the workspace that would pay, a job's own or else the one saved in Settings. "" when Perso does not
-    say, as the estimate's balance is left out: Claude could tell the user no balance (checklist J64)."""
+    say, as the estimate's balance is left out: Claude could tell the user no balance."""
     with contextlib.suppress(Exception):
         spaces = _perso_spaces()
         if space is None:
@@ -763,7 +763,7 @@ def get_script(job_id: str) -> List[dict]:
 def _number_speakers(lines: List[dict]) -> List[dict]:
     """Each line's speaker as the screen numbers it (ui/src/speakers.mjs
     numberSpeakers): 1, 2, ... in the order the voices first speak. The agent
-    said "speaker 0" for the screen's Speaker 1 (checklist F-6, 2026-11-29).
+    said "speaker 0" for the screen's Speaker 1 (2026-11-29).
     No tool takes a speaker back (change_speaker names the line)."""
     seen = {}
     for ln in lines:
@@ -781,7 +781,7 @@ def _as_cut(lines: List[dict], clipped) -> List[dict]:
     (ui/src/scriptTable.mjs lineVerdict): over by the seconds that were cut,
     not by how far its voice runs past its slot -- the voice may spill into
     the silence after it. The agent said 3.01 where the screen said +1.6
-    (checklist F9, 2026-11-29)."""
+    (2026-11-29)."""
     cuts = {c.get("line"): c.get("cut_s") or 0 for c in clipped or ()}
     for ln in lines:
         if cuts.get(ln["line"], 0) >= MIN_CUT:
@@ -820,7 +820,7 @@ def _note_did(tool: str) -> None:
 
 def _note_line_edit(job_id: str, line: int) -> None:
     """The job's own file says an assistant rewrote this line, as it does for one rewritten on screen
-    ("SCRIPT EDIT line n", never its words; checklist G46). Best effort and not through _api_post, as _note_did."""
+    ("SCRIPT EDIT line n", never its words). Best effort and not through _api_post, as _note_did."""
     url = runtime.url("backend") if OUTSIDE else API
     if url:
         with contextlib.suppress(httpx.HTTPError):
@@ -934,7 +934,7 @@ def get_job_status(job_id: str) -> dict:
     if (job.get("kind") not in (JobKind.ERASE, JobKind.SEPARATE, JobKind.VOICE)
             and job.get("status") in (JobStatus.RUNNING, JobStatus.QUEUED, JobStatus.CANCELLING)):
         # The same percent the home card shows (app/stages.py progress_of):
-        # the agent used to answer "no percent given" (Windows F6, 2026-10-07).
+        # the agent used to answer "no percent given" (Windows, 2026-10-07).
         info.update(progress_of(job.get("logs") or []))
     if kind_of(job) == JobKind.DUB and job.get("status") == JobStatus.DONE:
         path = (job.get("result") or {}).get("out_path")
@@ -1018,7 +1018,7 @@ def remake_voices(job_id: str, confirm: bool = False, every_line: bool = False) 
 def _remake_every_voice(job_id: str, job: dict, confirm: bool) -> dict:
     """remake_voices(every_line=True): asked first (inside the app), with the number of lines.
     Only the changed lines could be remade before, so with none changed "read
-    it all again" did nothing (Windows test F18, 2026-10-11)."""
+    it all again" did nothing (Windows, 2026-10-11)."""
     # A Perso dub whose voices are made here now is read again here, the way
     # its changed lines are (_perso_edit answers None for it).
     if _perso_edit(job_id, job):
@@ -1316,7 +1316,7 @@ def queue_dub(video_path: str, target_language: str, dub_mode: str = "local",
     outside call it only once the user has chosen free and the language, and
     say what was started. "You decide" does NOT let you
     pick the mode: the mode is the user's money, so put both to them in one
-    question and wait (the agent once chose for them, Windows F36, 2026-10-07).
+    question and wait (the agent once chose for them, Windows, 2026-10-07).
     Name the two as the screen does: "Step models" (free on this computer, slower) and
     "All-in-one dubbing model" (the estimate); in Korean "단계별 모델" and
     "더빙 올인원 모델".
@@ -1425,8 +1425,8 @@ _MOST_CODES_LISTED = 150
 
 def _dub_under_way(path: str, code: str) -> Optional[dict]:
     """The free dubbing of this very video into this language that is waiting or running, or None. A free
-    dub starts on the call alone, so the same request from two conversations made two jobs (checklist
-    J109). The video is told by its bytes against the copy each such job keeps: a job's record names no
+    dub starts on the call alone, so the same request from two conversations made two jobs.
+    The video is told by its bytes against the copy each such job keeps: a job's record names no
     file it came from. A list that cannot be read stops no start.
     shortcut: two calls inside the moment a start takes both get through, upgrade by having the start route refuse it."""
     with contextlib.suppress(Exception):
@@ -1503,7 +1503,7 @@ def _paid_choices(dub_mode, stt, separation, translator):
 
     A "local" dub still goes through Perso for whichever stages the saved
     defaults send there. The agent called such a dub free and never named the
-    balance (0.6.2 full test, 2026-09-16).
+    balance (0.6.2, 2026-09-16).
     """
     if dub_mode != "local":
         return [], ""
@@ -1559,7 +1559,7 @@ def _dub_question(video_path, path, code, dub_mode, cloud_stages, spends="", mod
         model = languages.model_for(languages.lookup(dub_mode, code), model, tier=est.get("tier"))
         # Named with the model it priced, and when nobody chose, as the plan's
         # default: an agent offered Lite as "the default" to a Free plan,
-        # which Perso refuses it (Dub Agent test F35/F45, 2026-11-18).
+        # which Perso refuses it (2026-11-18).
         which = "" if named else (", the Free plan's default (Perso refuses Linnet 4 Lite on a Free plan),"
                                   if free else ", the default,")
         credits = _dub_credits(seconds, model)
@@ -1613,7 +1613,7 @@ def _project_of(path: str) -> dict:
     """The start fields of a video in one of the app's own folders: its
     project's name and its Home card, or {}. In a job's folder that is the
     job.json beside it (app/jobs.py persist). Uploaded by its file name alone,
-    such a dub was named "input" or "erased" (checklist F52, 2026-11-29); by
+    such a dub was named "input" or "erased" (2026-11-29); by
     its name alone it made a second card of that name, where Add language
     joins the first (Codex, 2026-11-30)."""
     try:
@@ -1659,7 +1659,7 @@ def _dub_start_fields(code, dub_mode, source_language, num_speakers, translator,
     field names (tests/test_mcp_dub_contract.py holds the two sides together)."""
     # Always said, local included: the server's own default can be Perso
     # (app/setup.py), and a local dub that left it unsaid went to
-    # Perso and spent credits the agent had promised were not needed (Windows F10, 2026-10-07).
+    # Perso and spent credits the agent had promised were not needed (Windows, 2026-10-07).
     fields = {"language": languages.lookup(dub_mode, code)["name"], "language_code": code,
               "dub_mode": dub_mode}
     if dub_mode == "perso" and perso_model:
@@ -1971,7 +1971,7 @@ def list_videos(folder: str) -> dict:
     out = {"folder": root, "total": len(videos) + len(held)}
     if held:
         # Said in the answer: one assistant left the held ones out and one listed them last, and one
-        # took them for the folder's and queued nine erases (checklist F5 and F27, 2026-12-20).
+        # took them for the folder's and queued nine erases (2026-12-20).
         out.update(held=len(held), in_folder=len(videos), note=HELD_FIRST % len(held))
     return {**out, "videos": held + videos[:100]}
 
@@ -2176,7 +2176,7 @@ def erase_subtitles(video_path: str, area: Union[str, List[int]] = "auto",
                       files={"video": (os.path.basename(path), f, "video/mp4")},
                       timeout=600.0)
     _check_eraser(r)
-    # Neither assistant said the id, of one job or of a folder's two (checklist F11 and F27, 2026-12-20).
+    # Neither assistant said the id, of one job or of a folder's two (2026-12-20).
     return {**r.json(), "area_used": area_used, "message": SAY_THE_JOB_ID % r.json().get("job_id")}
 
 
@@ -2209,7 +2209,7 @@ VOICE_POLL = 1
 
 def _wait_for_voice(job_id: str) -> None:
     """Wait while a voice job is working: the routes that place and save refuse a running job, and the
-    assistant, which cannot wait between its calls, ended its reply with the save undone (checklist K15, 2026-12-20)."""
+    assistant, which cannot wait between its calls, ended its reply with the save undone (2026-12-20)."""
     deadline = time.monotonic() + VOICE_WAIT
     while True:
         status = _job(job_id).get("status")
@@ -2397,7 +2397,7 @@ def cancel_dub(job_id: str, refers_to: str) -> dict:
     if status in (JobStatus.DONE, JobStatus.ON_PERSO, JobStatus.ERROR, JobStatus.CANCELLED):
         raise Refusal("nothing to cancel: this job is already %s" % status)
     if said == "earlier" and not _is_mine(job_id):
-        # A new conversation cancelled another assistant's running erase for "that earlier one" (checklist F55, 2026-12-19).
+        # A new conversation cancelled another assistant's running erase for "that earlier one" (2026-12-19).
         raise Refusal(NOT_THIS_TALKS % (", ".join(
             "%s (%s, %s, id %s)" % (j["title"] or "untitled", j["kind"], j["status"], j["id"])
             for j in list_jobs()) or "nothing"))
@@ -2432,7 +2432,7 @@ def resume_dub(job_id: str, translator: str = "") -> dict:
     if spends:
         raise Refusal("Resuming this job would use the user's %s. Use queue_dub with its job_id, which asks the user first." % spends)
     if translator and translator == job.get("translator"):
-        # The route's "Cannot resume with translator: hunyuan" gave no reason, and Claude guessed one (checklist J110).
+        # The route's "Cannot resume with translator: hunyuan" gave no reason, and Claude guessed one.
         raise Refusal("This dubbing's translator is already %s. Call resume_dub without translator to carry on with it."
                       % TRANSLATORS[translator].label)
     r = _api_post("/api/dub/jobs/%s/resume" % job_id,

@@ -112,7 +112,7 @@ def test_a_changed_line_is_the_only_one_made_again(spoken):
 
 def test_one_line_made_again_under_another_voice_is_said_in_it_and_the_rest_are_to_make(spoken):
     """A line's Make again sent no voice: under a model picked after the script was made the line came back
-    in the old one within a second and still read "changed" (checklist K61, 2026-12-19)."""
+    in the old one within a second and still read "changed" (2026-12-19)."""
     jid = _wait(_start().json()["job_id"])["id"]
     del spoken[:]
     job = client.post("/api/voice/%s/lines/1/make" % jid, json={"voice": "M2"}).json()
@@ -394,7 +394,7 @@ def test_the_videos_speech_is_taken_out_once_a_video_and_none_of_its_sound_stays
 
 @needs_ffmpeg
 def test_a_video_whose_sound_track_is_silence_from_end_to_end_is_not_taken_apart(spoken, tmp_path):
-    # A track that is there and holds nothing (-91 dB) was separated for 11 to 12.5 s all the same (checklist K57, 2026-12-20).
+    # A track that is there and holds nothing (-91 dB) was separated for 11 to 12.5 s all the same (2026-12-20).
     from app import media
 
     def clip(name, sound):
@@ -742,14 +742,14 @@ def test_a_sentence_at_perso_is_changed_where_it_is_and_added_anew_when_perso_wi
 
 
 def test_a_script_that_starts_on_a_tag_is_named_by_its_words(spoken):
-    """The card and the saved file took the tag into their name: '[whispers] It is a secret.wav' (checklist K65)."""
+    """The card and the saved file took the tag into their name: '[whispers] It is a secret.wav'."""
     jid = _start("[whispers] It is a secret.").json()["job_id"]
     assert client.get("/api/dub/jobs/%s" % jid).json()["project"] == "It is a secret"
 
 
 def test_a_line_comes_without_the_quiet_before_and_after_its_words(monkeypatch):
     # Qwen3-TTS CustomVoice at times ends a Japanese line on seconds of nothing: of 36 lines 2 came with 7.0 and
-    # 3.8 s of quiet after the words, and one the night before began 2.7 s in (checklist K56, Mac, 2026-12-19).
+    # 3.8 s of quiet after the words, and one the night before began 2.7 s in (Mac, 2026-12-19).
     import math
     import struct
 
@@ -768,7 +768,7 @@ def test_a_line_comes_without_the_quiet_before_and_after_its_words(monkeypatch):
 
 
 def test_a_voice_engine_whose_connection_breaks_is_said_in_the_screens_language(monkeypatch):
-    """Checklist K29: the job said 'Unexpected error (ConnectError)', in English on every screen."""
+    """The job said 'Unexpected error (ConnectError)', in English on every screen."""
     import httpx
 
     from app.jobs import shown_text_for_ui

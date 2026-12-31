@@ -309,7 +309,7 @@ def test_a_failed_job_names_the_step_it_stopped_in(tmp_path, caplog, fixed_memor
 
 
 def test_the_users_situation_is_no_error_and_no_traceback_in_the_jobs_file(tmp_path, fixed_memory):
-    # A video with no speech left 7 ERROR lines and 2 tracebacks (H25, 2026-11-29).
+    # A video with no speech left 7 ERROR lines and 2 tracebacks (2026-11-29).
     from app.jobs import shown_error
     store = JobStore(log_dir=str(tmp_path))
 
@@ -972,7 +972,7 @@ def test_a_job_that_failed_or_was_stopped_keeps_what_it_had_spent_on_perso():
 
 
 def test_a_lost_engine_connection_leaves_its_cause_in_the_jobs_file_as_an_error(tmp_path, fixed_memory):
-    # H57/H58/H61: the sentence is the engine notice, and what really broke stays findable in the log.
+    # The sentence is the engine notice, and what really broke stays findable in the log.
     import httpx
 
     from app.engines.base import VoiceEngineDown

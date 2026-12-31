@@ -4,7 +4,7 @@
 // next turn: Electron drops an app.quit() made while it is still handing out
 // this will-quit, and with nothing to send (recording off, or a development
 // run's "would send") the batch was done at once, so on a Mac Cmd+Q closed the
-// window and left the app and its engines running (H12, 2026-11-29).
+// window and left the app and its engines running (2026-11-29).
 export function willQuit(e, { lastSent, sendLast, quit, stop, later = setImmediate }) {
   if (!lastSent()) {
     e.preventDefault();

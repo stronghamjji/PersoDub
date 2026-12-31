@@ -27,7 +27,7 @@ class PartsMissing(RuntimeError):
 # read: faster-whisper's model.bin cut short or overwritten says "Cannot load
 # the target vocabulary from the model directory" (2026-10-20, a 4 KB file).
 # The download is broken, so the advice is the same as PartsMissing.
-# "unsupported model": a model.bin of random bytes reads as a version this build cannot open (Mac H27, 2026-11-30).
+# "unsupported model": a model.bin of random bytes reads as a version this build cannot open (Mac, 2026-11-30).
 _BROKEN_MODEL_WORDS = ("vocabulary", "model directory", "unable to open", "corrupt",
                        "invalid model", "unable to load", "failed to load", "unsupported model")
 

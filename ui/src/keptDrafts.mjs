@@ -26,7 +26,7 @@ function clean(row) {
   const given = Array.isArray(row.ranges) ? row.ranges.filter((r) => Array.isArray(r) && r.length === 2) : [];
   const ranges = normalizeRanges(given.map(([a, b]) => [Number(a) || 0, Number(b) || 0]), duration);
   // The choices made for it (ui/src/newProject.mjs putChoices), which win when
-  // it is opened again (checklist B21, 2026-11-29). Only words, as they were put.
+  // it is opened again (2026-11-29). Only words, as they were put.
   const choices = row.choices && typeof row.choices === "object" && !Array.isArray(row.choices)
     ? Object.fromEntries(Object.entries(row.choices).filter(([, v]) => typeof v === "string")) : null;
   return { downloadId: row.downloadId, name: String(row.name || ""), duration,
@@ -62,7 +62,7 @@ export function keepDraft(storage, draft, kept = readKept(storage), now = Date.n
 }
 
 /** A video a user's own Claude fetched (GET /api/outside/page "videos"), kept the way a link pasted on
-    the screen is: whole, on Dubbing (checklist J108). One already kept is the person's and stays. Returns the list. */
+    the screen is: whole, on Dubbing. One already kept is the person's and stays. Returns the list. */
 export function keepFetched(storage, video, kept = readKept(storage), now = Date.now()) {
   if (kept.some((k) => k.downloadId === video.id)) return kept;
   return keepDraft(storage, { downloadId: video.id, name: video.title, duration: video.duration_sec }, kept, now);

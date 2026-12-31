@@ -519,7 +519,7 @@ def dub_job_redub(jid: str):
               "day": launch_api.today(), "from_link": False, "work_dir": work, "voices_only": True,
               # Made on this computer, whatever the first run was: only a whole
               # dub goes to the cloud (dub_launch.work_for). Unsaid, the record
-              # read null (Windows test H19, 2026-10-10).
+              # read null (Windows, 2026-10-10).
               "dub_mode": "local",
               # The remake is the same video in the same two languages,
               # in the same project.
@@ -655,7 +655,7 @@ def _resume(jid: str, body: Optional[ResumeRequest]):
         require_translator(translator)
     # The models are asked for the way Start over asks: one removed since the
     # dub stopped was resumed without, and the stage that needed it failed
-    # telling the user to check the video (Windows test C16, 2026-10-10). A
+    # telling the user to check the video (Windows, 2026-10-10). A
     # translator handed in was checked just above, and a finished translation
     # or a given script needs none.
     translated = job.get("voices_only") or any(
@@ -1199,7 +1199,7 @@ def _start_record(plan: _StartPlan, work: str, separation: Optional[str], kind: 
         # (app/dub_launch.py). A video says nothing (app/jobs.py).
         **({"media": kind} if kind else {}),
         # Add language hands in the name its project is shown by. One a dubbing of the project was renamed to
-        # is this one's shown name too: the folder's name alone drops its colon (checklist C113).
+        # is this one's shown name too: the folder's name alone drops its colon.
         **({"title": plan.project} if plan.project_id and plan.project and any(
             (j.get("project_id") or j.get("id")) == plan.project_id and j.get("title") == plan.project
             for j in state.job_store.all()) else {}),

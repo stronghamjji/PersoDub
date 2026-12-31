@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { initChatgptSignIn } from "./chatgptSignIn.mjs";
 
-// A dub's words: a free account does, and sign-in is all it takes (design 5.2).
+// A dub's words: a free account does, and sign-in is all it takes.
 const ASK = "Works with a free ChatGPT account. Just sign in to translate fast and well, with no download.";
 
 function makeEl() {

@@ -135,13 +135,13 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
     const box = $("scriptBox");
     if (box) box.hidden = !script;
     // Home's Dubbing page holds the choices until Next (showDraftScreen): a
-    // change made there took them into the hidden editor (checklist P-5, 2026-11-29).
+    // change made there took them into the hidden editor (2026-11-29).
     if (!active || getScreen() === "home") return;
     newProject.moveOptionsInto($("draftOptionsSlot"));
     $("draftPartCard").innerHTML = videoCardHtml({ name: d.name, kept: keptSeconds(d), total: d.duration, media: d.media });
     // Over 30 minutes of kept video: not refused, but said plainly, with the
     // way out (cut into parts). The old New project dialog said it; this card
-    // took its place and said nothing (Windows B11, 2026-10-07).
+    // took its place and said nothing (Windows, 2026-10-07).
     $("draftLongHint").hidden = !(keptSeconds(d) > LONG_VIDEO_SECONDS);
     paintFoot();
     // Not before the starting choices have settled (ui/src/newProject.mjs defaultsReady).
@@ -241,7 +241,7 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
     try {
       // The first language starts as ever; the others follow it below.
       const targets = newProject.selectedTargets();
-      // + Add language is for a language its project has no dubbing in yet (checklist D86).
+      // + Add language is for a language its project has no dubbing in yet.
       const have = dubbed(targets);
       if (have.length) {
         throw Object.assign(new Error(t("Already dubbed: {languages}. Pick another language.",
@@ -303,7 +303,7 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
       // A Start the page itself turned away before asking the app: a step as the app's own refusals are.
       if (e && e.alreadyDubbed) record("dub_not_started", refusedProps(e));
       $("draftError").textContent = errorText(e);
-      // Into view, as a start the app refused is (submitDubStart): under the opened options it was below the window (H29).
+      // Into view, as a start the app refused is (submitDubStart): under the opened options it was below the window.
       $("draftError").scrollIntoView?.({ block: "nearest" });
     } finally {
       $("draftStartBtn").disabled = false;

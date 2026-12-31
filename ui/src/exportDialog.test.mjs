@@ -263,7 +263,7 @@ function harness({ ctx, stored = {}, shell = null, fetchFn = null } = {}) {
 }
 
 // A row ticked with Space, or MP3 | WAV moved by an arrow, draws the rows again: the keyboard is put back on the one
-// in the same place, not left on nothing (checklists I16, B83, 2026-12-20).
+// in the same place, not left on nothing (2026-12-20).
 test("the row the keyboard is on keeps it when the rows are drawn again", async (t) => {
   const h = harness({ ctx: STEMS });
   await h.api.open();
@@ -344,7 +344,7 @@ test("an opening that names its rows ticks those, and what was remembered stays 
 // else -- a draft's video, a project's original whatever it came from.
 // A dubbing project's Erase tab has nothing of its own to hand back, so the
 // page answered "nothing" there, and Save video, which asks for the project's
-// original, did nothing at all (Windows test, 2026-11-14). The page is told
+// original, did nothing at all (Windows, 2026-11-14). The page is told
 // which rows the opening is for, and gives the project for its original.
 test("the page is told which rows an opening is for", async () => {
   const h = harness({ ctx: DUB });

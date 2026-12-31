@@ -108,7 +108,7 @@ export function initKeyWindow({ $, keySaved, onSaved, persoKeyLink = () => null,
   }
   function closeKey(keep) {
     $("keyOverlay").classList.remove("open");
-    $("keyInput").value = "";   // a key typed and left must not stay in the page (the function test, 2026-12-31)
+    $("keyInput").value = "";   // a key typed and left must not stay in the page (2026-12-31)
     const ask = keyAsk;
     keyAsk = null;
     if (ask && !keep && ask.sel) {

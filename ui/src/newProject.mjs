@@ -191,7 +191,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
   // while GET /api/languages has not answered, or while this computer dubs.
   // Picked as soon as a list has it; forgotten once the person picks another.
   let wantedTarget = null;
-  // The others picked with it: a kept draft's several languages (checklist B21, 2026-12-01).
+  // The others picked with it: a kept draft's several languages (2026-12-01).
   let wantedOthers = [];
   // The languages picked (owner, 2026-11-24): one dubbing for each. The first
   // is #targetLangSelect's value, so what reads one language reads that.
@@ -1124,7 +1124,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
       // And a fresh start, where /api/setup answered and no way to dub was ever
       // saved, starts on Step models: people arrive through ads that say
       // free, and the paid way was only the unsaved default. Only the screen:
-      // the saved default stays Perso for the Dub Agent (design 5.2a). Choices
+      // the saved default stays Perso for the Dub Agent. Choices
       // handed in keep their own mode; with no answer nothing is put over it.
       const firstTime = !kept && setup && !(setup.saved || []).includes("dub_mode");
       // A step default saved in kit.env (`saved`: the Dub Agent's set_default;
@@ -1346,7 +1346,7 @@ export function initNewProjectUi({ $, state, onStart, applyEngineAvailability,
   });
 
   // Default on the free way and every Perso dubbing go with auto-detect
-  // speakers (design 5.2; owner, 2026-12-01): the field is out of sight
+  // speakers (owner, 2026-12-01): the field is out of sight
   // there, so a count kept in it for Advanced is not sent. Every Start reads
   // it here (readOptions, a draft's Start in ui/src/draftSetup.mjs; the
   // models dialog's restart is either).

@@ -269,7 +269,7 @@ _LANGUAGE = (
     "`code` only. Never write a table, a heading or a link in markdown: they "
     "show as raw pipes and marks. To set several lines of the script side by "
     "side, write one short line each, starting with \"- \". "
-    # Five of 99 bubbles were notes in English, written before a tool call (checklist F43, 2026-12-20).
+    # Five of 99 bubbles were notes in English, written before a tool call (2026-12-20).
     "Every word you write is shown to the user as a chat bubble, a line "
     "written before calling a tool as well: write that line to them, in "
     "their language, or write nothing before the tool. Never write notes to "
@@ -288,7 +288,7 @@ _ONE_MESSAGE = (
     "You exist only while one message is being answered: you cannot wait for "
     "a job to finish, watch it, tell the user later, or start the next step "
     "by yourself when one completes. Never promise any of that. Say instead "
-    # "Up next" was the card's name before; the screen says In progress (checklist F57, 2026-12-20).
+    # "Up next" was the card's name before; the screen says In progress (2026-12-20).
     "that the home screen's In progress card shows the queue and that they can "
     "ask you again for the next step. Call that card by the name the first "
     "line of the user's message gives it, the one on their screen, and by no "
@@ -397,7 +397,7 @@ def command(mcp_config: str, resume: bool, model: str = "") -> List[str]:
     plugins (CLAUDE.md, AGENTS.md and auto-memory are kept out by ENV). Without it the user's private standing instructions
     rode into every turn, and a plugin's start-up hook told the assistant it
     had "superpowers" -- it then refused to stop a running dub as an injected
-    instruction (Windows test F22, 2026-10-10). The sign-in is not a settings
+    instruction (Windows, 2026-10-10). The sign-in is not a settings
     file and still works; only an API key kept in the user's settings
     (apiKeyHelper) would not be read.
     """

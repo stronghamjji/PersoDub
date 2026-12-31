@@ -131,7 +131,7 @@ def test_the_command_fences_the_assistant_in():
     assert "-c" not in args
     # None of the user's own settings files: their hooks, plugins and private
     # CLAUDE.md rode into every turn, and a plugin's start-up text made the
-    # assistant refuse to stop a running dub (Windows test F22, 2026-10-10).
+    # assistant refuse to stop a running dub (Windows, 2026-10-10).
     assert args[args.index("--setting-sources") + 1] == ""
 
 
@@ -256,7 +256,7 @@ def test_the_two_clis_say_being_signed_out_in_quite_different_words():
     # An assistant this file has never heard of gets a sentence, not a crash.
     assert not base.is_signed_out("nobody", "401")
     assert base.signed_out_line("nobody") == "The assistant is not signed in."
-    # No terminal command: the panel has the Sign in button for both (A43).
+    # No terminal command: the panel has the Sign in button for both.
     assert base.signed_out_line("claude") == "Claude is not signed in. Press Sign in above."
     assert base.signed_out_line("codex") == "Codex is not signed in. Press Sign in above."
 
@@ -264,13 +264,13 @@ def test_the_two_clis_say_being_signed_out_in_quite_different_words():
 def test_the_instructions_say_the_assistant_cannot_wait_or_notify():
     # The Codex-driven assistant promised to report when a queued job finished
     # and to start the next dub by itself; it is gone the moment its answer
-    # ends, so the user waited for nothing (0.6.2 full test, F27/F32,
+    # ends, so the user waited for nothing (0.6.2,
     # 2026-09-16). Both agents read this prompt (app/agents/codex.py).
     from app.agents.claude import SYSTEM_PROMPT
     assert "cannot wait" in SYSTEM_PROMPT
     assert "Never promise" in SYSTEM_PROMPT
     # The card's name on the screen now: both assistants said the old one,
-    # "Up next 카드" and "대기 중 카드", on a screen that says 진행 중 (checklist F57, 2026-12-20).
+    # "Up next 카드" and "대기 중 카드", on a screen that says 진행 중 (2026-12-20).
     assert "In progress card" in SYSTEM_PROMPT and "Up next" not in SYSTEM_PROMPT
     assert "by the name the first line of the user's message gives it" in SYSTEM_PROMPT
 
@@ -298,7 +298,7 @@ def test_homes_card_is_the_pages_word_in_every_language():
 def test_the_instructions_say_every_word_written_is_a_bubble():
     # Claude wrote notes to itself in English before a tool call ("Listing first.",
     # "Cut clip is free, quick, local; no confirmation needed."), and each was a bubble
-    # to a Korean question: 5 of 99 (checklist F43, 2026-12-20). Both agents read this prompt.
+    # to a Korean question: 5 of 99 (2026-12-20). Both agents read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
     assert "Every word you write is shown to the user as a chat bubble" in SYSTEM_PROMPT
     assert "or write nothing before the tool" in SYSTEM_PROMPT
@@ -306,7 +306,7 @@ def test_the_instructions_say_every_word_written_is_a_bubble():
 
 
 def test_the_instructions_say_that_earlier_one_is_not_whatever_is_running():
-    # A new conversation cancelled another assistant's erase for "아까 그거 취소하고" (checklist F55, 2026-12-19).
+    # A new conversation cancelled another assistant's erase for "아까 그거 취소하고" (2026-12-19).
     from app.agents.claude import SYSTEM_PROMPT
     assert '"아까 그거" points back into this conversation' in SYSTEM_PROMPT
     assert "cancel nothing and ask which one they mean" in SYSTEM_PROMPT
@@ -314,8 +314,8 @@ def test_the_instructions_say_that_earlier_one_is_not_whatever_is_running():
 
 def test_the_instructions_say_to_keep_the_balance_when_asking_about_credits():
     # The tool's question names the credits and the balance; the Codex-driven
-    # assistant passed on the credits and dropped the balance (0.6.2 retest,
-    # F35, 2026-09-17). Both agents read this prompt.
+    # assistant passed on the credits and dropped the balance (0.6.2,
+    # 2026-09-17). Both agents read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
     assert "AND the balance" in SYSTEM_PROMPT
 
@@ -362,7 +362,7 @@ def test_a_plan_only_asked_and_a_cancel_say_what_they_do():
 
 def test_the_instructions_do_not_let_the_assistant_choose_the_engine_on_you_decide():
     # "You decide" used to let it pick this machine and quote only that;
-    # on a kit whose default is Perso that is the user's money (Windows F36, 2026-10-07).
+    # on a kit whose default is Perso that is the user's money (Windows, 2026-10-07).
     from app.agents.claude import SYSTEM_PROMPT
     assert "do not choose where it runs" in SYSTEM_PROMPT
     assert "you may choose for them" not in SYSTEM_PROMPT
@@ -370,7 +370,7 @@ def test_the_instructions_do_not_let_the_assistant_choose_the_engine_on_you_deci
 
 def test_the_instructions_name_the_two_ways_as_the_screen_does():
     # Asked to "just dub it", both agents asked back with "이 컴퓨터 / Perso",
-    # names the screen never shows (Dub Agent test F36, 2026-11-18).
+    # names the screen never shows (2026-11-18).
     from app.agents.claude import SYSTEM_PROMPT
     for name in ("Step models", "All-in-one dubbing model", "단계별 모델", "더빙 올인원 모델"):
         assert name in SYSTEM_PROMPT
@@ -379,14 +379,14 @@ def test_the_instructions_name_the_two_ways_as_the_screen_does():
 
 def test_the_instructions_keep_the_users_account_details_private():
     # Asked "Who am I signed in as?", the assistant read out the account's
-    # email address (Windows test F1, 2026-10-10). Both agents read this prompt.
+    # email address (Windows, 2026-10-10). Both agents read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
     assert "Never say the user's email address" in SYSTEM_PROMPT
     assert "who is signed in" in SYSTEM_PROMPT
 
 
 def test_the_instructions_answer_in_the_language_of_the_users_message():
-    # An English request was answered in Japanese (Windows test F10,
+    # An English request was answered in Japanese (Windows,
     # 2026-10-10): "the user's language" was read off something other than
     # the message. Both agents read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
@@ -396,7 +396,7 @@ def test_the_instructions_answer_in_the_language_of_the_users_message():
 
 def test_the_instructions_ask_about_a_dubbing_with_the_tools_own_plan():
     # The assistant wrote its own question before calling queue_dub, and left
-    # out the video's length the tool would have given (Windows test F10,
+    # out the video's length the tool would have given (Windows,
     # 2026-10-10). Both agents read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
     assert "call queue_dub without confirm first" in SYSTEM_PROMPT
@@ -413,7 +413,7 @@ def test_the_instructions_say_a_dubbing_takes_audio_files_too():
 
 def test_the_instructions_take_read_it_again_as_the_voices():
     # "Read all the lines again" was taken for a new translation, and the
-    # video was not made again (Windows test F18, 2026-10-10). Both agents
+    # video was not made again (Windows, 2026-10-10). Both agents
     # read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
     assert "read the lines again" in SYSTEM_PROMPT and "not a new translation" in SYSTEM_PROMPT
@@ -421,8 +421,8 @@ def test_the_instructions_take_read_it_again_as_the_voices():
 
 def test_the_instructions_do_not_take_a_request_or_an_answer_for_a_go():
     # Five videos started at once after the user only answered which
-    # language (Windows test F26), and a request naming two dubs and an
-    # erase started all three unasked (F28), both on 2026-10-10. Both agents
+    # language (Windows), and a request naming two dubs and an
+    # erase started all three unasked, both on 2026-10-10. Both agents
     # read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
     assert "is not a go" in SYSTEM_PROMPT
@@ -431,15 +431,15 @@ def test_the_instructions_do_not_take_a_request_or_an_answer_for_a_go():
 
 def test_the_instructions_remake_every_voice_for_read_it_all_again():
     # "Read all the lines again" with no line changed remade nothing: only
-    # the changed lines could be remade (Windows test F18, 2026-10-11).
+    # the changed lines could be remade (Windows, 2026-10-11).
     from app.agents.claude import SYSTEM_PROMPT
     assert "every_line=true" in SYSTEM_PROMPT
 
 
 def test_the_instructions_take_a_short_stop_for_the_running_work():
     # Asked "Stop that." after an earlier question in the same chat, the
-    # assistant took it for that question and left the dub running (Windows
-    # test F41, 2026-10-11). Both agents read this prompt.
+    # assistant took it for that question and left the dub running (Windows,
+    # 2026-10-11). Both agents read this prompt.
     from app.agents.claude import SYSTEM_PROMPT
     assert "whatever the talk was about before" in SYSTEM_PROMPT
     assert "call list_jobs and cancel the running job straight away" in SYSTEM_PROMPT

@@ -294,8 +294,8 @@
               <button class="btn btn-primary home-next" id="homeNextBtn" type="button" disabled><span data-i18n>Next</span><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
             </div>
           </div>
-          <!-- Home's other three pages in the Dubbing page's dress (plan Task 6,
-               owner 2026-11-24; ui/src/homePages.mjs): the video on the left
+          <!-- Home's other three pages in the Dubbing page's dress (owner 2026-11-24;
+               ui/src/homePages.mjs): the video on the left
                (a file, or a link on the right), what happens to it on the
                right, and the way on in the foot. -->
           <div class="home-panel" id="homePageErase" hidden>
@@ -782,7 +782,7 @@
                       <div data-i18n class="m">The video with its subtitles erased</div>
                     </div>
                     <!-- One line for the state the screen is in: erasing, or
-                         done (design 5, 2026-10-22). -->
+                         done (2026-10-22). -->
                     <div class="erase-notice erase-tip" id="eraseTip" hidden><svg class="lu" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg><span id="eraseTipText"></span></div>
                     <!-- Where Export answers. A line, not a dialog: the file
                          is already written by the time this appears. -->
@@ -1020,7 +1020,7 @@
         <span class="agent-title"><img class="icon bangul-ico" src="/mascot.png" alt=""><span data-i18n>Dub Agent</span></span>
         <!-- Starts a fresh conversation: the panel used to carry an invisible
              old one across launches, and a long one kept following its old
-             habits over new instructions (Windows F36, 2026-10-08). -->
+             habits over new instructions (Windows, 2026-10-08). -->
         <button class="btn btn-outline btn-sm agent-new" id="assistantNewChat" type="button"
                 title="Start a new conversation" data-i18n data-i18n-title="Start a new conversation">New chat</button>
         <div class="assistant-state" id="assistantState" hidden></div>
@@ -1162,8 +1162,8 @@
           <!-- Under Step models, in the heading's place below the languages:
                Advanced options, a toggle over what is not a step's model, the
                voice quality, the speaker count and the original language.
-               Closed, the quality is Fast and no count is sent (design 5.2;
-               owner, 2026-11-18; ui/src/newProject.mjs paintPreset). The
+               Closed, the quality is Fast and no count is sent (owner,
+               2026-11-18; ui/src/newProject.mjs paintPreset). The
                all-in-one way has neither the toggle nor the rows: Perso does
                every step, as its web page shows none (owner, 2026-12-01). -->
           <button type="button" class="stage-toggle" id="advancedToggle" aria-expanded="false" aria-controls="advancedBody basicSummary" hidden><span data-i18n>Advanced</span></button>
@@ -1893,7 +1893,7 @@
      confirm gate every spending tool has: nothing starts until the user has
      been asked and agreed. cancel_dub stops a job when the user asks. -->
 
-<!-- The feature tour (ui/src/tour.mjs, design 5-5 "B"): four features on
+<!-- The feature tour (ui/src/tour.mjs): four features on
      the left and a moving picture of the one that is on, every 4 seconds; once
      per computer by itself, and from the Feature tour menu item. -->
 <div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" hidden>

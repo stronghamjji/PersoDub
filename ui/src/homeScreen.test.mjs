@@ -212,7 +212,7 @@ test("a card's menu opens over its button when there is no room under it", (t) =
   h.api.renderProjects(JOBS());
   const menu = h.$("projectCardMenu");
   menu.offsetHeight = 94;
-  // The last row at 1280x800: under the button the menu's Delete ended at 892 (checklist G78).
+  // The last row at 1280x800: under the button the menu's Delete ended at 892.
   more.getBoundingClientRect = () => ({ top: 770, bottom: 794, right: 1200 });
   more.fire("click", clickEvent(more));
   assert.equal(menu.style.top, "672px");

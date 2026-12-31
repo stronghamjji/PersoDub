@@ -63,7 +63,7 @@ def test_burn_writes_the_subtitled_video_next_to_the_original(monkeypatch, tmp_p
     assert "&H0000E6FF&" in _ass(ran)
     assert "안녕" in _ass(ran)
     assert "+faststart" in cmd
-    # Beside the user's video only the result stays (F42, 2026-11-29).
+    # Beside the user's video only the result stays (2026-11-29).
     assert not (tmp_path / "subtitle_render.ass").exists()
 
 

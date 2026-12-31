@@ -1319,7 +1319,7 @@ def test_note_credits_survives_a_client_that_cannot_say():
 
 def test_credits_of_two_perso_calls_that_overlap_are_not_counted(monkeypatch):
     # A separation read 15 for its own 5 while a Wren dub spent 10 beside it
-    # (Windows C8, 2026-10-07): the balance difference holds both, so an
+    # (Windows, 2026-10-07): the balance difference holds both, so an
     # overlapped watch leaves the total unknown instead of wrong.
     balance = {"credits": 100}
 

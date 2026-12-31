@@ -244,7 +244,7 @@
     background: var(--desk); }
   /* Windows drew Chromium's stock scrollbar wherever a pane scrolls: a 17px grey
      trough with an arrow button at each end, the one thing on screen not in
-     the app's colours (W26, 2026-10-14). There it is 8px, no buttons, a
+     the app's colours (2026-10-14). There it is 8px, no buttons, a
      rounded thumb in the border's grey on nothing. Only there: the Mac floats
      a thin bar that goes away on its own, and styling ::-webkit-scrollbar at
      all would pin it on screen. data-platform is the preload's stamp
@@ -411,7 +411,7 @@
   .status-chip.done { background: var(--chip-done-bg); color: var(--chip-done-fg); font-weight: 600; }
   /* A chip does not shrink, so on a narrow window the whole row of them stayed
      at full width and everything else paid for it: the project name was cut to
-     a single letter and Export slid on top of the last chip (Windows test at
+     a single letter and Export slid on top of the last chip (Windows at
      the app's minimum width, 2026-09-18). Below this width only the first chip
      stays -- that one is the state itself (Done, Erasing), and the engine names
      beside it are also on the export screen and in Settings. */
@@ -425,7 +425,7 @@
      is what the window is moved by; what is pressed in it -- its buttons, the
      name while it is being renamed -- still takes the click; and it stops
      short of the window buttons by the width Chromium reports for the bar it
-     left free (W26, 2026-10-14). */
+     left free (2026-10-14). */
   :root[data-platform="win32"] .topbar { -webkit-app-region: drag;
     padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 12px); }
   :root[data-platform="win32"] .topbar :is(button, input, #topbarTitle) { -webkit-app-region: no-drag; }
@@ -1153,7 +1153,7 @@
   /* Open beside a job, the menu pushes it only where the job then keeps room for its two panes side by side:
      under 1440 wide with the Dub Agent open, under 1100 with it shut, it lies over the job as a drawer, over a
      dialog's backdrop with a list's shadow, and ui/src/homeSidebar.mjs folds it on a press beside it, a row
-     chosen or Escape (the audit 4-1, the review 2026-12-31). 162 is what opening adds to the rail's 80. */
+     chosen or Escape (2026-12-31). 162 is what opening adds to the rail's 80. */
   @media (max-width: 1439px) { body.side-open.agent-open:not([data-screen="home"]) { --side-floats: 1; } }
   @media (max-width: 1099px) { body.side-open:not([data-screen="home"]) { --side-floats: 1; } }
   .side-scrim { display: none; position: fixed; inset: 0; z-index: 3; background: rgba(0, 0, 0, .2); backdrop-filter: blur(8px); }
@@ -1253,7 +1253,7 @@
   #scriptBox .sc-row.head > .sc-h-len { justify-self: end; font-weight: 400; color: var(--muted-foreground); }
   #scriptBox .sc-who { grid-row: 1; grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; min-height: 32px; }
   #scriptBox .sc-n { font-size: 12px; }
-  /* Room for three digits: from line 10 on, the pill and times moved 7.3 px right (checklist D4). */
+  /* Room for three digits: from line 10 on, the pill and times moved 7.3 px right. */
   #scriptBox .sc-n > span { min-width: 3ch; }
   #scriptBox .sc-row:not(.head) > .sc-src { grid-row: 2; grid-column: 1; }
   #scriptBox .sc-arrow { grid-row: 2; grid-column: 2; height: 24px; margin-top: 9.5px; color: var(--muted-foreground); }
@@ -1384,7 +1384,7 @@
   .voice-pickbtn::after { content: ""; flex: none; width: 5px; height: 5px; margin: -3px 2px 0 auto; opacity: 0.7;
     border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
   /* Under the button, or from its right edge, where over it or from its left would leave the window: its search box was
-     above the window once the page was scrolled, and its right side past a window 960 wide (checklist K52, K59, 2026-12-19). */
+     above the window once the page was scrolled, and its right side past a window 960 wide (2026-12-19). */
   .voice-pop[popover] { position-anchor: --voice-pick; inset: auto; bottom: anchor(top); left: anchor(left); margin: 42px 0 6px; width: 260px; padding: 8px;   /* 42: over the button it stays under the top bar (36), which takes the clicks of whatever lies on it */
     position-try-fallbacks: --voice-under, flip-inline, --voice-under flip-inline;
     border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: inherit; font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
@@ -1504,7 +1504,7 @@
   /* Short of height the examples scroll, as the log above them does: in Spanish they were 11px taller than the
      column at 1280x720 and pushed the input box down to 1px off its edge (2026-12-31). */
   .agent-chips { min-height: 0; overflow-y: auto; }
-  /* New chat's one line is no conversation yet: the examples stay under it (checklist F58). */
+  /* New chat's one line is no conversation yet: the examples stay under it. */
   .assistant-log:not(:empty):not(:has(> .new-chat:only-child)) + .agent-chips { display: none; }
   .agent-hello { display: grid; gap: 2px; padding: 0 2px 6px; }
   .agent-hello b { font-size: 15px; }
@@ -1518,7 +1518,7 @@
   /* The Dub Agent column waits on Home until the card, a chip or the top
      bar's button asks for it (ui/src/homeSidebar.mjs). */
   body[data-screen="home"]:not(.home-agent) .agent { display: none; }
-  /* Open there, a fixed 340px column that slides in (plan Task 7); it beats
+  /* Open there, a fixed 340px column that slides in; it beats
      the width dragged on the editor (ui/src/timeline.mjs sets it inline). */
   body[data-screen="home"] .agent { flex: 0 0 340px !important; animation: agent-in .28s cubic-bezier(.22,.8,.24,1); }
   @keyframes agent-in { from { transform: translateX(24px); opacity: 0; } }
@@ -1705,7 +1705,7 @@
      once the owner settles this bar. */
   .way-out, .left-sep, .left-tab:is([data-tab="dubbing"], [data-tab="save"]) { display: none; }
   /* ...but with another tool lit, Dubbing is shown: pressing the lit tool again was a way back nobody
-     found, from a draft's Erase or a running dub's Burn in subtitles (checklist B9, G 7, 2026-11-29). */
+     found, from a draft's Erase or a running dub's Burn in subtitles (2026-11-29). */
   #leftTabs:has(> .left-tab.on:not([data-tab="dubbing"])) > .left-tab[data-tab="dubbing"] { display: inline-flex; }
   /* Each tab's body fills the panel under the row; position, for the Dubbing
      tab's floating save line. */
@@ -1753,7 +1753,7 @@
     padding: 14px 12px; overflow: auto;
     /* What is scrolled into view here -- a refused Start's reason, a focused
        option -- stops above the Start bar stuck over the card's foot, not
-       behind it (H29, 2026-10-20): the bar's 65 (its line, 10 and 14 around
+       behind it (2026-10-20): the bar's 65 (its line, 10 and 14 around
        the 40 button) and the 10 gap above it. */
     scroll-padding-bottom: 75px; }
   .draft-label { font-size: var(--font-title); font-weight: 500; color: var(--foreground);
@@ -2391,7 +2391,7 @@
      refusal, a picture this browser cannot show). It lies on the picture, so
      it sits at the top, clear of the play sign and of the subtitles at the
      foot, on the badge the play sign wears: grey letters were lost on a
-     bright picture (Windows test, 2026-11-14). */
+     bright picture (Windows, 2026-11-14). */
   body.joined-video .video-bring-row { display: none; }
   body.joined-video .video-bring { top: 10px; transform: translateX(-50%); width: max-content; max-width: 90%; }
   body.joined-video .video-bring-note { padding: 5px 10px; border-radius: 6px; font-size: 12px;
@@ -3011,7 +3011,7 @@
     font: inherit; color: var(--foreground); }
   #feedbackOverlay textarea:focus { outline: none; border-color: var(--primary); box-shadow: var(--focus-ring); }
   /* On a low window Details gives up lines (down to three, two under 680px) before the form scrolls: consent and Send
-     show whole at first sight down to 960x640, where the consent box stood half under the form's lower edge (the review, 2026-12-31). */
+     show whole at first sight down to 960x640, where the consent box stood half under the form's lower edge (2026-12-31). */
   #feedbackOverlay .modal { max-height: calc(100vh - 32px); }
   #feedbackOverlay .modal-body { display: flex; flex-direction: column; }
   #feedbackOverlay .modal-inner { display: flex; flex-direction: column; min-height: 0; }
@@ -3474,7 +3474,7 @@
     border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
   .stage-toggle[aria-expanded="true"]::before { transform: rotate(45deg); }
   .stage-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
-  /* Default under Step models, in the stage rows' place (design 5.2):
+  /* Default under Step models, in the stage rows' place:
      a line for each of the two steps, the ChatGPT one in the accent's tint,
      and the other three folded away. */
   .basic-summary { display: grid; gap: 6px; margin-top: 10px; padding: 12px 20px; font-size: 11.5px; }
@@ -3511,7 +3511,7 @@
   .export-where .erase-link { font-size: inherit; }
   .export-where .export-links { white-space: nowrap; }
   /* The line that says where the files go stays in sight: the rows over it are what scrolls. In a window 800 high
-     it was under the buttons until the dialog was scrolled (checklist D85). */
+     it was under the buttons until the dialog was scrolled. */
   .export-modal { display: flex; flex-direction: column; overflow: hidden; max-height: 92vh; }   /* a dubbing's seven rows whole at 800 high (714 px) */
   .export-modal .modal-body { flex: 1; min-height: 0; display: flex; }
   .export-modal .modal-inner { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -3886,7 +3886,7 @@
   /* Stacked, the pane under the video keeps 410: the script's table or the setup's options 240, and the pane's head and foot. */
   .done-main.stacked > .video-pane { flex-basis: min(clamp(300px, 50vh, 560px), calc(100% - 410px)); }
   /* A window too low for the project's panes (960x640, the smallest the app opens) scrolls the column under the top
-     bar instead of squeezing the script or the dubbing setup to a strip (the audit 4-1, 4-4, 2026-12-31). */
+     bar instead of squeezing the script or the dubbing setup to a strip (4-4, 2026-12-31). */
   .main:has(#screen-done:not([hidden])) { overflow-y: auto; }
   .mainrow:has(#screen-done:not([hidden])) { min-height: 440px; }
   .mainrow:has(#screen-done:not([hidden]) .done-main.stacked) { min-height: 660px; }
@@ -3961,7 +3961,7 @@
      screen): the video big on the left with the box on it, what is erased and the button in a narrow
      column on the right, and under both one strip of the film whose two handles say which part. */
   /* Side by side even where the dub's two panes stack (under 716, as at 1280 with the Dub Agent open):
-     the column is narrow, and stacked it went under the video and scrolled (checklist E16, 2026-11-29). */
+     the column is narrow, and stacked it went under the video and scrolled (2026-11-29). */
   body[data-screen="erase"] .done-main:has(#eraseBody:not([hidden])) { gap: 8px; flex-direction: row; }
   body[data-screen="erase"] .done-main:has(#eraseBody:not([hidden])) > .video-pane { flex: 1 1 0; min-width: 0; }
   body[data-screen="erase"] .done-main:has(#eraseBody:not([hidden])) > .script-pane { order: 1; flex: 0 0 clamp(220px, 30%, 288px); min-width: 0; }
@@ -4372,7 +4372,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   #stepModels .model-pick-btn { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "step state arrow" "name name arrow";
     column-gap: 8px; align-items: center; height: auto; min-height: var(--field-h); padding: 6px 12px; text-align: left; }
   /* A step name on two lines made its field taller than the one beside it: the pair is one height, and the models'
-     names stand on one line at its foot (the review, 2026-12-31). */
+     names stand on one line at its foot (2026-12-31). */
   #stepModels .model-pick-btn { height: 100%; grid-template-rows: 1fr auto; }
   #stepModels .model-pick-btn :is(.model-step, .model-state) { align-self: end; }
   /* The step's name goes onto a second line rather than to "…": "Background sep…" beside Ready with the Dub Agent open
@@ -4389,12 +4389,12 @@ body.agent-open .notice-toast { bottom: 80px; }
   #draftSetup .draft-foot { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
   #draftFootLabel { flex: 1 1 14em; min-width: 14em; }
   .draft-foot :is(.btn, .cost-pill) { flex: none; white-space: nowrap; }
-  /* Words read at 4.5:1 or more on their ground (the audit's measure, 2026-12-30): the amber of a notice is its border's,
+  /* Words read at 4.5:1 or more on their ground (2026-12-30): the amber of a notice is its border's,
      its words the darker ink; a hint in an empty field the muted grey, not the browser's own #757575. */
   .job-notice, .job-notice a { color: var(--warning-ink); }
   ::placeholder { color: var(--muted-foreground); opacity: 1; }
   html.i18n-wait body { visibility: hidden; }   /* until the screen's language is in (static/index.html) */
-  /* One set of states, as the shapes are one set (the review, 2026-12-30). */
+  /* One set of states, as the shapes are one set (2026-12-30). */
   /* Keys: the app's blue ring on everything that takes them, for keys only, never for a press. 80% of --primary
      so it reads at 3:1 or more on either theme; drawn inside a row of a list or menu, which would cut it off. A box
      that holds its own field wears it, and its field none. The earlier rules' "outline: none" yield to it. */
@@ -4434,7 +4434,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   input[type="checkbox"]:not(.switch):not(:disabled):not(:focus-visible):hover { box-shadow: 0 0 0 3px var(--hover-bg); border-radius: 3px; }
   :is(.stage-toggle, .voice-adv):not(:disabled):hover { text-decoration: underline; }
   /* Help's and the feedback form's links were underlined from the start, so the pointer changed nothing: as every
-     other text link, the line comes on the pointer (the audit, 2026-12-31). */
+     other text link, the line comes on the pointer (2026-12-31). */
   :where(.help-links, .feedback-consent) a { text-decoration: none; }
   a:not(.btn):not(.keys-link):not([class*="card"]):hover { text-decoration: underline; }
   /* Off: half seen, one pointer. The timeline's tools dim their picture only, so their tip stays readable. */
@@ -4445,7 +4445,7 @@ body.agent-open .notice-toast { bottom: 80px; }
      bar's tools and the tour's steps already wore. A half of a two-way switch keeps its raised half (a kind apart). */
   .help-tab[aria-selected="true"], .proj-filters button[aria-pressed="true"] {
     border-color: transparent; background: var(--primary-soft); color: var(--primary-ink); }
-  /* Selected, one look a kind (the review round 3, 2026-12-31). A chip or option box: the accent's edge, its pale fill, its ink. */
+  /* Selected, one look a kind (2026-12-31). A chip or option box: the accent's edge, its pale fill, its ink. */
   :is(.lang-chip.on, .lang-chip[aria-pressed="true"], .voice-seg button.on, .voice-voice.on, .sc-voice-speeds button.on, .voice-put-sound label:has(input:checked)) {
     border-color: var(--primary); background: var(--primary-soft); color: var(--primary-ink); }
   /* A two-way switch: the half on is raised out of its grey track. */
@@ -4460,7 +4460,7 @@ body.agent-open .notice-toast { bottom: 80px; }
   /* Help's bubble on the dark theme's own ground: it stayed white there. */
   :root[data-theme="dark"] .help-bubble { background: var(--secondary); color: var(--foreground); }
   :root[data-theme="dark"] .help-bubble::before { border-right-color: var(--secondary); }
-  /* Four more kinds, one shape each (the audit's table, 2026-12-30). A tab: 32px, the control's corner. An icon button:
+  /* Four more kinds, one shape each (2026-12-30). A tab: 32px, the control's corner. An icon button:
      24px square, the same corner. A card (Home's cards, the tour's steps, What's new, a drop box): a 12px corner.
      An X that closes: 20px, 16px in from the top right corner, as every dialog's. */
   :root { --tab-h: var(--btn-md); --icon-btn: 24px; --card-radius: 12px; }
@@ -4485,11 +4485,11 @@ body.agent-open .notice-toast { bottom: 80px; }
   input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
   input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   /* A dialog taller than the window scrolls its middle, and its button row stands under it, never over it, as in
-     Settings: pinned over the scrolling dialog, Send hid the consent line at 1280x720 (the audit, 2026-12-31). */
+     Settings: pinned over the scrolling dialog, Send hid the consent line at 1280x720 (2026-12-31). */
   .modal:where(:has(> .modal-body):has(> .modal-foot)) { display: flex; flex-direction: column; overflow: hidden; }
   .modal:where(:has(> .modal-body):has(> .modal-foot)) > .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .modal:where(:has(> .modal-body):has(> .modal-foot)) > :is(.modal-head, .modal-foot) { flex: none; position: static; }
   /* Open beside a job, the menu's fold button gives no tip: under the button it lay over Home, and the open
-     menu's own words already say what it is (the audit, 2026-12-31). */
+     menu's own words already say what it is (2026-12-31). */
   body.side-open:not([data-screen="home"]) .home-side .side-fold::after { display: none; }
   /* ---- end of one set of shapes ---- */

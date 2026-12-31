@@ -334,7 +334,7 @@ test("a file name keeps its underscores, a link keeps its words, and a | table i
   assert.equal(replyHtml("**`a_b_c.mp4`**"), "<strong><code>a_b_c.mp4</code></strong>");
   assert.equal(replyHtml("Saved [F_x_.srt](/Users/me/_work_/F_x_.srt)."),
     'Saved <span title="/Users/me/_work_/F_x_.srt">F_x_.srt</span>.');
-  // An address with a space in it comes in angle brackets, and was shown as it came, "](<" and all (F56).
+  // An address with a space in it comes in angle brackets, and was shown as it came, "](<" and all.
   assert.equal(replyHtml("[Saved](</Users/me/my clips/paris (no subtitles).mp4>). Next."),
     '<span title="/Users/me/my clips/paris (no subtitles).mp4">Saved</span>. Next.');
   assert.equal(replyHtml("[A](<C:\\x y\\a.mp4>) and [B](</b c.mp4>)"),
@@ -471,7 +471,7 @@ test("picking a model writes the choice down, and a saved one is read back", asy
 
     // Into Claude, then its first model.
     await menu.children[1].fire("click", { stopPropagation() {} });
-    // Back up and Claude's models have press names of their own, as Codex's do (G39).
+    // Back up and Claude's models have press names of their own, as Codex's do.
     assert.equal(menu.children[0].dataset.press, "agent_menu_back");
     assert.match(menu.children[1].getAttribute("data-press"), /^agent_menu_model_\w/, "the model's own name, not one for every model");
     await menu.children[1].fire("click");
@@ -624,7 +624,7 @@ test("on a draft the message carries the language its picker is set to", async (
   } finally { h.log.restore(); }
 });
 
-// A dubbing is set up on Home's Dubbing page: no job, and the screen is "home" (F49).
+// A dubbing is set up on Home's Dubbing page: no job, and the screen is "home".
 test("on Home's Dubbing page the message carries the language its picker is set to, and on Home's own page none", async () => {
   const chat = stream([{ kind: "done" }]);
   const h = harness({ agents: [CLAUDE], chat, screen: "home", jobId: null });
@@ -1152,7 +1152,7 @@ test("a download offer puts a Download button up, and only pressing it downloads
 
 test("a download offer that stopped follows the model when Settings finishes it", async () => {
   // The card said "Download stopped" for good after the download was
-  // resumed in Settings and finished (Windows H9/H10, 2026-10-06).
+  // resumed in Settings and finished (Windows, 2026-10-06).
   const chat = stream([
     { kind: "progress", label: "Offering a download", tool: "download_model", model: "whisper" },
     { kind: "progress", done: true },
@@ -1299,7 +1299,7 @@ test("a sign-in the app could not start says so, with the terminal command as th
 
 test("the first turn after the page opens starts a new conversation, the next continues it, and New chat starts over", async () => {
   // The panel used to carry an invisible old conversation across launches, and
-  // a long one kept following its old habits over new instructions (Windows F36, 2026-10-08).
+  // a long one kept following its old habits over new instructions (Windows, 2026-10-08).
   const h = harness({ agents: [CLAUDE], chat: stream([{ kind: "done", text: "ok" }]) });
   try {
     await flush();
@@ -1315,7 +1315,7 @@ test("the first turn after the page opens starts a new conversation, the next co
     assert.deepEqual(resumes(), [false, true]);
     await h.$("assistantNewChat").fire("click");
     assert.deepEqual(h.$("assistantLog").children.map((d) => d.innerHTML), ["New conversation."]);
-    // Marked, so the examples to start from come back under it (static/css/app.css; checklist F58).
+    // Marked, so the examples to start from come back under it (static/css/app.css).
     assert.equal(h.$("assistantLog").children[0].className, "bubble ai new-chat");
     await send("third");
     assert.deepEqual(resumes(), [false, true, false]);

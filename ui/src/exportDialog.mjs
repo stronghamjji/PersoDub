@@ -352,7 +352,7 @@ export function initExportDialog({ $, getContext, storage = null, shell = null,
   const stops = () => [...list.querySelectorAll("a, [tabindex]")];
   function paint() {
     // The rows are made again, and the one the keyboard was on went with them: a row ticked with Space, or
-    // MP3 | WAV moved along by an arrow, left the next key with nothing under it (checklists I16, B83, 2026-12-20).
+    // MP3 | WAV moved along by an arrow, left the next key with nothing under it (2026-12-20).
     const at = stops().indexOf(globalThis.document?.activeElement);
     list.innerHTML = rowsHtml(rows(), fmt, ticked, saved);
     if (at >= 0) stops()[at]?.focus();

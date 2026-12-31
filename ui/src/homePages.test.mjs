@@ -123,7 +123,7 @@ test("the File and URL tabs show one way in each", () => {
   assert.equal(h.$("uploadZone").hidden, false);
 });
 
-// Home's other three pages (plan Task 6, owner 2026-11-24): each takes its
+// Home's other three pages (owner 2026-11-24): each takes its
 // video on the page itself, Perso's way, and Next or Go takes it on.
 test("Erase subtitles: a video from a file or a link lights Next, which sends it", () => {
   const h = harness();
@@ -149,7 +149,7 @@ test("Burn in subtitles: Next waits for the video and the .srt both", () => {
   assert.deepEqual(h.sent, [["cap", { file: { name: "talk.mp4" } }, { name: "talk.srt" }]]);
 });
 
-// Checklist D57 (2026-11-29): a .txt was taken without a word, and Next made a
+// 2026-11-29: A .txt was taken without a word, and Next made a
 // project with no subtitles in it.
 test("Burn in subtitles: a file that is not an .srt is refused in red, as the editor's box refuses it", () => {
   const h = harness();
@@ -175,7 +175,7 @@ test("Save video: Go with no link does nothing, with one sends it", async () => 
   assert.deepEqual(h.sent, [["save", "https://vimeo.com/1"]]);
 });
 
-// Checklist B 4 (2026-11-29): its line says a pasted link is saved at once;
+// 2026-11-29: Its line says a pasted link is saved at once;
 // only Save or Enter started it.
 test("Save video: a link pasted starts at once, one typed waits, words pasted are no link", async () => {
   const h = harness();
@@ -286,7 +286,7 @@ test("Enter or Space on a file box opens its file field; another key, or a key i
   }
 });
 
-// A press in Home's other link fields was charted under no name at all (G34, 2026-11-29).
+// A press in Home's other link fields was charted under no name at all (2026-11-29).
 test("the Erase, Burn in and Save pages' link fields each have a press name", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8");

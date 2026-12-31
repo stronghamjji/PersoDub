@@ -189,7 +189,7 @@ def test_add_language_records_the_project_in_the_record_its_file_and_the_list():
 
 def test_add_language_keeps_the_name_its_project_was_renamed_to():
     # The shown name comes in as the folder's name, which holds no colon: the new language was shown as
-    # "Hello test" beside "Hello: test", and its files were named apart (checklist C113).
+    # "Hello test" beside "Hello: test", and its files were named apart.
     held = _held()
     first = _dub_held(held, [[0, 2], [4, 6]])
     assert client.post(f"/api/dub/jobs/{first}/title", json={"title": "Hello: test"}).status_code == 200

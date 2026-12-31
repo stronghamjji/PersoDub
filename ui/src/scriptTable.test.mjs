@@ -622,7 +622,7 @@ test("committing an edited cell saves that line's new words", async (t) => {
 });
 
 // A later word stays: the "Saved" timer must not wipe what came after it,
-// such as Translate again's "Translating…" while it still works (sweep D7).
+// such as Translate again's "Translating…" while it still works.
 test("the Saved word's timer leaves a newer word alone", async (t) => {
   const { h, cell } = await withCell(t, {
     responses: { "/api/dub/jobs/j1/script/1": ok({}) },
@@ -1044,7 +1044,7 @@ test("with every line fitting and none ticked, Translate again rests until a lin
   assert.equal(h.$("retranslateBtn").disabled, true);
 });
 
-// B2, B3: what Translate again does, and to which lines, on the button itself.
+// What Translate again does, and to which lines, on the button itself.
 test("Translate again says what it does and which lines it will translate", async (t) => {
   const h = harness({ responses: { [SCRIPT]: ok({ lines: [line(1), line(2), line(3)] }) } });
   t.after(h.log.restore);
@@ -1104,7 +1104,7 @@ test("a Translate again the server refuses says why", async (t) => {
   assert.equal(h.$("retranslateBtn").disabled, false);
 });
 
-// -- Translate again with the project's own translator (Windows H14) ----------
+// -- Translate again with the project's own translator (Windows) ----------
 
 const answer = (status, detail) => ({ ok: false, status, json: async () => ({ detail }) });
 
@@ -1178,7 +1178,7 @@ test("a translator not downloaded opens the download dialog, then translates", a
   assert.equal(h.log.calls[before], 'POST /api/dub/jobs/j1/retranslate {"lines":[1]}');
 });
 
-// -- NIGHTINGALE: no editing line by line (Windows C14) ------------------------
+// -- NIGHTINGALE: no editing line by line (Windows) ------------------------
 
 test("a Nightingale dubbing says it cannot be edited line by line, with no button to try", async (t) => {
   const h = harness({ perso: true, responses: {
@@ -1216,7 +1216,7 @@ test("Apply changes counts the changed lines, and rests without a number at none
   await h.api.renderScript("j1");
   const btn = h.$("remakeVoicesBtn");
   assert.equal(btn.disabled, true);
-  // Resting, it says what would let it be pressed (B9).
+  // Resting, it says what would let it be pressed.
   assert.equal(btn.title, "You can press it after you change a line's words or translate again.");
   assert.equal(h.$("remakeVoicesCount").textContent, "");
   assert.equal(h.$("scriptChanged").hidden, true);

@@ -98,7 +98,7 @@ def test_the_limit_error_carries_the_reset_time_openai_named(monkeypatch):
 
 
 def test_a_job_keeps_the_model_each_translator_translates_with(monkeypatch):
-    """B16: the screen names it beside the translator, after the default has
+    """The screen names it beside the translator, after the default has
     moved on; ChatGPT's is the one kit.env picks, or the free plan's."""
     monkeypatch.delenv("PERSODUB_CHATGPT_MODEL", raising=False)
     assert translate.translator_model("chatgpt") == translate.CHATGPT_DEFAULT_MODEL
@@ -121,7 +121,7 @@ def test_a_reset_later_today_is_its_time_alone():
 
 def test_the_reset_time_is_written_as_the_users_language_writes_one(monkeypatch):
     """Korean: 10월 24일 오후 1:07, the time alone for later today; English, or a
-    time it cannot read, as it came (A32)."""
+    time it cannot read, as it came."""
     from app import i18n
     assert translate.reset_time_shown("Oct 24, 1:07 PM") == "Oct 24, 1:07 PM"   # the tests speak English
     monkeypatch.setattr(i18n, "_language", "ko")

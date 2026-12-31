@@ -198,7 +198,7 @@ def test_get_script_serves_a_perso_dub_through_the_api(monkeypatch):
 
 def test_a_line_the_assembly_cut_is_over_by_the_cut_as_on_screen(monkeypatch, tmp_path):
     # The agent said 3.01 s (the voice past its slot) where the screen said
-    # +1.6 s (what was cut off): checklist F9, 2026-11-29.
+    # +1.6 s (what was cut off): 2026-11-29.
     (tmp_path / "clipped_lines.json").write_text(
         '{"clipped": [{"line": 1, "cut_s": 1.6}, {"line": 2, "cut_s": 0.04}]}', encoding="utf-8")
     monkeypatch.setattr(mcp_server, "_job", lambda job_id: {
@@ -212,7 +212,7 @@ def test_a_line_the_assembly_cut_is_over_by_the_cut_as_on_screen(monkeypatch, tm
 
 
 def test_check_fit_names_the_lines_that_fall_short_too(monkeypatch, tmp_path):
-    # As the screen marks them, too long or too short (checklist F9, 2026-12-19).
+    # As the screen marks them, too long or too short (2026-12-19).
     monkeypatch.setattr(mcp_server, "_job", lambda job_id: {
         "id": "j", "dub_mode": "local", "result": {"out_path": str(tmp_path / "dubbed.mp4")}})
     monkeypatch.setattr(mcp_server, "load_lines", lambda work, lang: [
@@ -409,7 +409,7 @@ def test_queue_dub_quotes_a_free_plans_default_at_its_price(monkeypatch, tmp_pat
     assert "about 47 credits" in message
     # The plan names its model, and Lite is said to be refused there, not the
     # default: Claude Code offered "linnet_4_lite (the default model)" to a
-    # Free plan (Dub Agent test F35/F45, 2026-11-18).
+    # Free plan (2026-11-18).
     assert "with Linnet 4, the Free plan's default" in message
     assert "Perso refuses Linnet 4 Lite on a Free plan" in message
 
@@ -533,7 +533,7 @@ def test_queue_dub_starts_the_job_once_confirmed(monkeypatch, tmp_path):
 
 
 def test_queue_dub_of_a_video_in_a_job_folder_keeps_that_jobs_project(monkeypatch, tmp_path):
-    # The app's own input.mp4 was handed over and the dub was named "input" (F52, 2026-11-29).
+    # The app's own input.mp4 was handed over and the dub was named "input" (2026-11-29).
     video = tmp_path / "input.mp4"
     video.write_bytes(b"video-bytes")
     (tmp_path / "job.json").write_text('{"id": "0a1b2c3d", "project": "봄-소풍-60"}', encoding="utf-8")
@@ -603,7 +603,7 @@ def test_queue_dub_of_a_video_the_app_is_holding_joins_the_job_made_from_it(monk
 
 def test_queue_dub_says_local_out_loud_so_the_servers_perso_default_cannot_take_it(monkeypatch, tmp_path):
     # Left unsaid, a local dub went to Perso and cost 10 credits the agent had
-    # promised were not needed (Windows F10, 2026-10-07).
+    # promised were not needed (Windows, 2026-10-07).
     video = _tmp_video(tmp_path)
     calls = {}
 
@@ -756,7 +756,7 @@ def test_cancel_dub_says_so_when_the_job_is_already_finished(monkeypatch):
 
 def test_that_earlier_one_cancels_nothing_in_a_conversation_that_started_no_job(monkeypatch):
     # A new conversation, "아까 그거 취소하고 대신 이거 해줘": both assistants cancelled the erase
-    # another conversation had running (checklist F55, 2026-12-19). 0 cancels, and the line to ask with.
+    # another conversation had running (2026-12-19). 0 cancels, and the line to ask with.
     def fake_get(url, **kw):
         if url.endswith("/api/dub/jobs"):
             return _Response(200, {"jobs": [{"id": "e9", "kind": "erase", "status": "running", "project": "city-walk"}]})
@@ -790,14 +790,14 @@ def test_that_earlier_one_is_a_job_this_conversation_started_replies_ago(monkeyp
 def test_the_tools_words_say_what_the_checklist_found_missing():
     def doc(tool):
         return " ".join(tool.__doc__.split())
-    # F8 (2026-12-20): Codex showed the script without each line's time.
+    # 2026-12-20: Codex showed the script without each line's time.
     assert "show every line as the screen's table does: its number, its time (start-end), the source words and the translation" in doc(mcp_server.get_script)
-    # F57: the card was "Up next" (대기 중) before, and both assistants still said so.
+    # The card was "Up next" (대기 중) before, and both assistants still said so.
     assert "In progress card" in doc(mcp_server.queue_dub) and "진행 중 on a Korean one" in doc(mcp_server.queue_dub)
     assert "Up next" not in doc(mcp_server.queue_dub) and "대기 중" not in doc(mcp_server.queue_dub)
-    # F55: how the user pointed at the job is part of the call.
+    # How the user pointed at the job is part of the call.
     assert '"earlier" cancels only a job this conversation itself started' in doc(mcp_server.cancel_dub)
-    # K15: nothing sends the assistant to get_job_status between the voice tools.
+    # Nothing sends the assistant to get_job_status between the voice tools.
     assert "put_voice_on_video and save_voice wait for it themselves" in doc(mcp_server.make_voice)
     assert "call save_voice in this same reply" in doc(mcp_server.put_voice_on_video)
     assert "Check get_job_status says done first" not in doc(mcp_server.save_voice)
@@ -1502,7 +1502,7 @@ def test_erase_subtitles_turns_bottom_into_the_bottom_quarter(monkeypatch, tmp_p
     monkeypatch.setattr(mcp_server.httpx, "post", fake_post)
     out = mcp_server.erase_subtitles(str(video), area="bottom", start=20, end=30, confirm=True)
     # The id is in a sentence to pass on: neither assistant said it, of one job
-    # or of a folder's two (checklist F11 and F27, 2026-12-20).
+    # or of a folder's two (2026-12-20).
     assert out == {"job_id": "e1", "status": "running",
                    "area_used": "the bottom quarter of the frame",
                    "message": "It is in the queue. Tell the user so and say its job id to them, written out: e1."}
@@ -1633,7 +1633,7 @@ def test_put_voice_on_video_places_lines_and_save_voice_writes_the_video(monkeyp
 def test_placing_and_saving_wait_for_a_voice_job_that_is_still_working(monkeypatch):
     # "Make a voice, put it on this video, move sentence 2 to 5 s and save": the place answered
     # "running" (the speech being taken out), the routes refuse a running job, and the assistant
-    # ended its reply with nothing saved (checklist K15, 2026-12-20). The tools wait instead.
+    # ended its reply with nothing saved (2026-12-20). The tools wait instead.
     statuses = ["queued", "running", "running", "done", "running", "done"]
     order = []
 
@@ -1739,7 +1739,7 @@ def test_list_videos_names_the_videos_the_app_is_holding(monkeypatch, tmp_path):
     assert out["videos"][0]["held"] is True
     assert "not yet" not in [v["name"] for v in out["videos"]]
     # The order alone was not enough: one assistant left the held ones out and one put them
-    # after the folder's (checklist F5, 2026-12-20). The answer says it, before the list.
+    # after the folder's (2026-12-20). The answer says it, before the list.
     assert (out["held"], out["in_folder"], out["total"]) == (1, 2, 3)
     assert out["note"].startswith("The first 1 videos (held=true) are not files of this folder")
     assert "or put into the app" in out["note"]   # a dropped file is held too (downloads_upload): Windows heard it called a link, 2026-12-21
@@ -1773,8 +1773,8 @@ def test_a_refusal_keeps_its_reason_for_the_agent():
 
 def test_queue_dub_names_the_perso_credits_a_local_dub_will_spend(monkeypatch, tmp_path):
     # "Local" dub, but the saved defaults send transcription through Perso:
-    # the agent told the user it was free (0.6.2 full test, F30) and never
-    # said the balance (F35).
+    # the agent told the user it was free (0.6.2) and never
+    # said the balance.
     video = _tmp_video(tmp_path)
     asked = []
 
@@ -1804,7 +1804,7 @@ def test_queue_dub_names_the_perso_credits_a_local_dub_will_spend(monkeypatch, t
 def test_set_default_asks_before_a_choice_that_spends_credits(monkeypatch):
     # "음성 인식만 페르소로" -- the assistant switched STT_ENGINE to perso before
     # asking anything. The user said no to the dub and the default stayed paid,
-    # so every later dub would have spent credits (Windows full test, F35).
+    # so every later dub would have spent credits (Windows full test).
     posted = []
     monkeypatch.setattr(mcp_server.httpx, "post", lambda *a, **kw: posted.append((a, kw)) or _Response(200, {}))
     for stage, choice in (("stt", "perso"), ("separation", "perso"), ("dub_mode", "perso"), ("translator", "gemini"),
@@ -2157,7 +2157,7 @@ def test_editing_a_line_answers_it_as_get_script_does(monkeypatch, tmp_path):
 
 
 def test_a_line_an_assistant_rewrites_leaves_its_note_in_the_jobs_file(monkeypatch, tmp_path):
-    # Windows 2026-12-21 (G46): a line rewritten on screen left "SCRIPT EDIT line n" in the job's file, one the Dub Agent
+    # Windows 2026-12-21: a line rewritten on screen left "SCRIPT EDIT line n" in the job's file, one the Dub Agent
     # or a user's Claude rewrote left nothing.
     sent = []
     monkeypatch.setattr(mcp_server.httpx, "post", lambda url, **kw: sent.append((url, kw.get("timeout"))))
@@ -2317,7 +2317,7 @@ def test_a_paid_plan_never_goes_through_unasked_whatever_is_on_file():
 def test_a_plan_put_again_in_the_reply_that_confirms_it_is_not_a_new_question(monkeypatch, tmp_path):
     # The agent put the plan, the user said yes, and in the next reply the
     # agent put the same plan once more before confirming: every consent had
-    # to be given twice (Windows F41, 2026-10-07).
+    # to be given twice (Windows, 2026-10-07).
     monkeypatch.setattr(mcp_server, "_ASK_FILE", str(tmp_path / "asked.json"))
     video = _tmp_video(tmp_path)
     posted = []
@@ -2351,7 +2351,7 @@ def test_a_plan_put_again_in_the_reply_that_confirms_it_is_not_a_new_question(mo
 @pytest.mark.guard
 def test_a_dub_that_spends_credits_is_not_started_on_the_users_word_alone(monkeypatch, tmp_path):
     # "Dub test90.mp4 into English, on this computer" started a dub whose
-    # transcription ran on Perso, with no quote (Mac F10, 2026-10-08).
+    # transcription ran on Perso, with no quote (Mac, 2026-10-08).
     video = _tmp_video(tmp_path)
     posted = []
     monkeypatch.setattr(mcp_server.httpx, "post", lambda url, **kw: posted.append(url) or _Response(
@@ -2371,7 +2371,7 @@ def test_a_dub_that_spends_credits_is_not_started_on_the_users_word_alone(monkey
 
 
 def test_get_job_status_of_a_running_dub_carries_the_screens_percent(monkeypatch):
-    # The agent used to answer "no percent given" (Windows F6, 2026-10-07).
+    # The agent used to answer "no percent given" (Windows, 2026-10-07).
     logs = ["1/6 a", "2/6 b", "3/6 c", "2 dialogue lines prepared", "4/6 d", "   line 0: chose take 2"]
     monkeypatch.setattr(mcp_server.httpx, "get", lambda url, **kw: _Response(
         200, {"status": "running", "kind": "dub", "logs": logs}))
@@ -2379,7 +2379,7 @@ def test_get_job_status_of_a_running_dub_carries_the_screens_percent(monkeypatch
     assert out["stage"] == 4 and out["label"] == "Dubbing" and out["percent"] == 75
 
 
-# "Read it all again" (Windows test F18, 2026-10-11): every line, changed or
+# "Read it all again" (Windows, 2026-10-11): every line, changed or
 # not. It takes a while, so the number of lines goes to the user first.
 def test_remake_every_voice_asks_with_the_line_count_then_remakes_them_all(posted, monkeypatch):
     monkeypatch.setattr(mcp_server.httpx, "get", lambda url, **kw: _Response(200, {
@@ -3233,7 +3233,7 @@ def _under_way(monkeypatch, tmp_path, **job):
 @pytest.mark.guard
 @pytest.mark.parametrize("status", ["running", "queued"])
 def test_a_free_dub_of_a_video_already_being_dubbed_into_that_language_starts_no_second_one(monkeypatch, tmp_path, status):
-    # Two Claude conversations asked for the same free dubbing four seconds apart, and two jobs ran (checklist J109).
+    # Two Claude conversations asked for the same free dubbing four seconds apart, and two jobs ran.
     window = _under_way(monkeypatch, tmp_path, status=status)
     with pytest.raises(mcp_server.Refusal) as refused:
         mcp_server.queue_dub(str(_a_video(tmp_path)), "ko", confirm=True)
@@ -3797,7 +3797,7 @@ def test_resuming_a_dubbing_that_spends_is_refused_for_its_own_reason_and_posts_
 
 def test_resuming_with_the_translator_the_dubbing_already_has_says_so_and_posts_nothing(monkeypatch):
     # "Carry on with Hunyuan" on a dubbing Hunyuan was translating: the route's "Cannot resume with translator: hunyuan"
-    # gave no reason, and Claude guessed one (checklist J110).
+    # gave no reason, and Claude guessed one.
     app = _resuming(monkeypatch, _stopped())
     with pytest.raises(mcp_server.Refusal) as refused:
         mcp_server.resume_dub("j1", translator=" Hunyuan ")
@@ -4612,7 +4612,7 @@ def test_inside_the_app_a_tool_called_through_the_server_sends_no_note(monkeypat
     assert posted == []
 
 
-# --- a paid question with no estimate of its own still names the balance (checklist J64) ---
+# --- a paid question with no estimate of its own still names the balance ---
 # Asked to change a speaker or make Perso the default, Claude could say only "it may spend credits":
 # the tool's answer named no balance, and no figure where the app knows one.
 

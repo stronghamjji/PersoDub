@@ -85,7 +85,7 @@ export function registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog, track =
       const done = new Set();
       // No figure (null) until a byte counts: making the venv, its trust hook,
       // the pip upgrade and pip's resolving count none, and the 0% they held
-      // for seconds read as stuck; the page says "Getting ready…" (Windows C2).
+      // for seconds read as stuck; the page says "Getting ready…" (Windows).
       let lastPct = null;
       try {
         await runInstall(steps, {

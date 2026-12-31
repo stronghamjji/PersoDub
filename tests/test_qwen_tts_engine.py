@@ -257,7 +257,7 @@ def test_device_label_is_absent_rather_than_wrong(monkeypatch):
 def test_clone_has_its_own_longer_wait(monkeypatch, tmp_path):
     # Cloning a voice on a machine that is also dubbing took longer than the
     # clone's own 120 seconds while /generate was allowed 300; one line's remake
-    # died on the shorter clock (0.6.2 full test, F18, 2026-09-16).
+    # died on the shorter clock (0.6.2, 2026-09-16).
     from app.engines import qwen_tts as mod
     p = tmp_path / "ref.wav"
     p.write_bytes(b"RIFFxxxx")

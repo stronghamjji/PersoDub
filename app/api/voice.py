@@ -294,7 +294,7 @@ def voice_start(body: Start):
             raise HTTPException(422, t("Write something to make a voice from."))
     mood = _mood(body.mood)
     _require_ready(s["voice_model"])
-    # By its words: a tag at its start was in the card's name and in the saved file's, "[whispers] ….wav" (K65).
+    # By its words: a tag at its start was in the card's name and in the saved file's, "[whispers] ….wav".
     project = project_name(" ".join(voice_maker.AUDIO_TAG.sub(" ", lines[0]).split())[:30]) or "voice"
     check_space(state.WORKSPACE)
     work = job_dir(project, "voice")
@@ -554,7 +554,7 @@ def voice_video_file(jid: str):
 def voice_make_line(jid: str, n: int, body: Optional[Setting] = None):
     """Make this one line again, now, in the voice sent; in the job's when none is. A voice that is not
     the job's becomes the job's once the line is made in it, and the other lines are then ones to make again:
-    the line came back in the old model and still read "changed" (checklist K61, 2026-12-19)."""
+    the line came back in the old model and still read "changed" (2026-12-19)."""
     job = _voice_job(jid)
     _require_idle(job)
     work = work_dir_of(job)

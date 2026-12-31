@@ -442,7 +442,7 @@ def test_redub(recorder, tmp_path):
 def test_a_redub_is_recorded_as_made_on_this_computer(recorder, tmp_path):
     # A remake always makes its voices here (dub_launch.work_for sends only a
     # whole dub to the cloud), and its record said nothing: dub_mode came out
-    # null (Windows test H19, 2026-10-10).
+    # null (Windows, 2026-10-10).
     jid, work = _saved_job(tmp_path, name="finished", **_FIRST_RUN)
     (work / "translated.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nhi\n\n")
     state.job_store._update(jid, status="done",
@@ -454,7 +454,7 @@ def test_a_redub_is_recorded_as_made_on_this_computer(recorder, tmp_path):
 
 def test_a_redub_keeps_the_model_that_translated_its_script(recorder, tmp_path):
     # Its voices only are made again: the words are the first run's, so the
-    # model the screen names is the first run's too (B16).
+    # model the screen names is the first run's too.
     jid, work = _saved_job(tmp_path, name="finished", translator_model="gemini-1.5-pro", **_FIRST_RUN)
     (work / "translated.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nhi\n\n")
     state.job_store._update(jid, status="done",
@@ -768,7 +768,7 @@ def test_try_again_on_a_cloud_job_names_no_local_engines(recorder, tmp_path):
 
 
 def test_a_cloud_dub_left_on_auto_detect_comes_back_with_the_language_perso_heard(monkeypatch, tmp_path):
-    """Checklist D34: the script's file was named AUTOtoES-MX. Perso's project names its source language."""
+    """The script's file was named AUTOtoES-MX. Perso's project names its source language."""
     from app import perso_client as pc_module
 
     asked = []

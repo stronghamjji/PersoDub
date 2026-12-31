@@ -510,7 +510,7 @@ def test_asking_perso_fills_in_what_only_perso_knows(perso, tmp_path):
     assert known["nightingale"] is True and known["retranslate_available"] is False
 
 
-# --- NIGHTINGALE: no editing line by line (Windows C14, owner 2026-10-06) ---
+# --- NIGHTINGALE: no editing line by line (Windows, owner 2026-10-06) ---
 # Perso makes no single line's voice on a NIGHTINGALE dub, and Make it
 # editable ended in "Perso server error (HTTP 500)" on every press.
 

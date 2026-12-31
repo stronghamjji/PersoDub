@@ -190,7 +190,7 @@ def test_a_turn_goes_to_the_backend_the_panel_named(monkeypatch, tmp_path):
 def test_a_turn_ended_on_a_usage_limit_says_so_once(monkeypatch, tmp_path):
     # The reader ends the turn on the limit, and the CLI it stopped says the
     # same thing again on its way out: the panel showed the sentence twice
-    # (Windows test H18, 2026-10-10).
+    # (Windows, 2026-10-10).
     _capture(monkeypatch, tmp_path)
     limit = "Usage limit reached. Wait a while or pick another assistant."
     stopped = []
@@ -275,7 +275,7 @@ def test_every_turn_is_numbered_for_the_yes_gate_and_new_chat_clears_its_plans(m
     _capture(monkeypatch, tmp_path)
     asked = tmp_path / ".persodub-asked.json"
     asked.write_text('{"queue_dub": [{"plan": "a", "reply": 1}]}', encoding="utf-8")
-    # The jobs the conversation started, which "that earlier one" may mean (checklist F55): a new one has none.
+    # The jobs the conversation started, which "that earlier one" may mean: a new one has none.
     jobs = tmp_path / ".persodub-jobs"
     jobs.write_text("e1\n", encoding="utf-8")
     client.post("/api/agent/chat", json={"message": "또", "agent": "claude"})
@@ -646,8 +646,8 @@ def test_text_without_spaces_streams_as_it_comes(monkeypatch, tmp_path):
 def test_an_email_address_never_reaches_the_panel_even_cut_in_pieces(monkeypatch, tmp_path):
     # Claude Code puts the signed-in account's address into the assistant's
     # context, and told not to repeat it, Sonnet still answered "Who am I
-    # signed in as?" with it three times in three (2026-10-11, Windows test
-    # F1). The panel can be on a shared screen: the address is taken out on
+    # signed in as?" with it three times in three (2026-10-11, Windows).
+    # The panel can be on a shared screen: the address is taken out on
     # the way, also when the stream cuts it between two pieces.
     _capture(monkeypatch, tmp_path)
 
@@ -677,7 +677,7 @@ def _turn(monkeypatch, tmp_path, message, said):
 def test_a_note_the_assistant_wrote_to_itself_before_a_tool_is_not_a_bubble(monkeypatch, tmp_path, caplog):
     # To Korean questions Claude wrote "Listing first." or "Cut clip is free, quick, local; no
     # confirmation needed." before a tool call, and each was a bubble of English: 5 of 99, and 2 of
-    # 18 once the instructions forbade it (checklist F43, 2026-12-20).
+    # 18 once the instructions forbade it (2026-12-20).
     cut = {"kind": "progress", "tool": "cut_clip", "label": "Cutting a clip"}
     with caplog.at_level("INFO", logger="persodub.api.agent"):
         events = _turn(monkeypatch, tmp_path, "이 영상 20초에서 30초만 잘라줘", [

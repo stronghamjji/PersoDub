@@ -257,7 +257,7 @@ test("why the voice engine did not start again is said in plain words, never the
   assert.equal(restartFailure("Installed, but it could not start: OSError: �� �۾��� �Ϸ��ϱ� ���� ����¡ ������ �ʹ� �۽��ϴ�. (os error 1455)"),
     "Starting it again did not work because there is still not enough memory. Close more programs or restart "
     + "your computer. Dubbing with the All-in-one dubbing model uses almost no memory.");
-  // That one is said on its own, without the refusal above it (A37).
+  // That one is said on its own, without the refusal above it.
   assert.ok(restartRanOutOfMemory("Installed, but it could not start: MemoryError"));
   assert.ok(!restartRanOutOfMemory("Installed, but it could not start: RuntimeError: boom"));
   assert.equal(restartFailure("Installed, but it could not start: Health check timed out after 300000ms: http://127.0.0.1:5/health"),
@@ -287,7 +287,7 @@ test("fmtLength is mm:ss with leading zeros, and the hour in front once there is
   assert.equal(fmtLength(3730), "1:02:10");
   assert.equal(fmtLength(-3), "00:00");
   assert.equal(fmtLength("x"), "00:00");
-  // The seconds the player's clock shows for the same video (checklist B84: an Instagram reel of 4.966667 s was
+  // The seconds the player's clock shows for the same video (an Instagram reel of 4.966667 s was
   // 00:04 on its card under a player that said 00:00:05.0).
   assert.equal(fmtLength(4.966667), "00:05");
   assert.equal(fmtClockTenths(4.966667), "00:00:05.0");

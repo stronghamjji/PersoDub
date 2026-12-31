@@ -1,4 +1,4 @@
-// Step models has two faces on the dubbing setup screen (design 5.2):
+// Step models has two faces on the dubbing setup screen:
 // Default dubs with the Fast voice quality; Advanced shows the quality, the
 // speaker count and the original language. The step models are in sight on
 // both (owner, 2026-12-23), so they tell neither face from the other. A new

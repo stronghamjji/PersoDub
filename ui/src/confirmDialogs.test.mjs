@@ -90,7 +90,7 @@ test("asked again before an answer, the first asker hears no; a project's Delete
   assert.deepEqual(p.calls, ["DELETE /api/dub/jobs/j1/workspace"], "j2 was not deleted");
 });
 
-// Checklist H16, C10 (2026-11-29): the dubbing ended under "Stop dubbing?",
+// 2026-11-29: The dubbing ended under "Stop dubbing?",
 // which stayed, and a late Stop was counted as a stop.
 test("the open job's Stop question goes when the job ends, a question about another job stays", async (t) => {
   const p = page({ jobId: "j1", job: { id: "j1" } });
@@ -107,7 +107,7 @@ test("the open job's Stop question goes when the job ends, a question about anot
   assert.equal(await queued, true);
 });
 
-// Checklist H65 (2026-12-20): the Up next row's X asked "Stop dubbing?" about a job, the job finished under it, and the
+// 2026-12-20: The Up next row's X asked "Stop dubbing?" about a job, the job finished under it, and the
 // question stayed; Stop then did nothing. A question about one job goes when that job is over, and only then.
 test("a stop question about a queue row's job goes when that job is over, not for another job", async (t) => {
   const p = page({ jobId: null, job: null });

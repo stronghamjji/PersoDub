@@ -388,7 +388,7 @@ def test_transcribe_batch_reads_what_the_runner_heard(monkeypatch, tmp_path):
     assert seen["language"] == "es"
 
 
-# --- a trimmed clip and Whisper's made-up lines (Windows B5/D14, 2026-10-06) --
+# --- a trimmed clip and Whisper's made-up lines (Windows, 2026-10-06) --
 # A 27 s TikTok cut to 10 s came back as one line, "Thank you for watching!",
 # at 0-29.98 s: Whisper's 30 s window, and words it made up over music.
 
@@ -467,7 +467,7 @@ def test_a_silent_video_with_a_made_up_line_in_any_language_has_no_speech(
         stt_local.transcribe_local(audio_file, video_duration=10.0, vocals_path=vocals)
 
 
-# --- Stop while Whisper runs (Windows test C10, 2026-10-20) ------------------
+# --- Stop while Whisper runs (Windows, 2026-10-20) ------------------
 # Stop pressed during Transcribing waited for the whole Whisper run, 47 s.
 
 def test_stop_ends_whisper_within_a_second(monkeypatch, audio_file, tmp_path):

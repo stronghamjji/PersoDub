@@ -946,8 +946,8 @@ export function initScriptTableUi({ $, scriptLangNames, isPersoJob, renderTimeli
     if (el) el.textContent = text || "";
   }
   // A done message goes after a while -- but only if it is still the one
-  // showing: a later press's "Translating…" stays while it works (sweep
-  // D7, 2026-10-24: a "Saved" from just before wiped it).
+  // showing: a later press's "Translating…" stays while it works
+  // (2026-10-24: a "Saved" from just before wiped it).
   function clearSoon(ms, el = $("scriptSaving")) {
     const was = el ? el.textContent : "";
     setTimeout(() => { if (el && el.textContent === was) scriptSaving("", el); }, ms);

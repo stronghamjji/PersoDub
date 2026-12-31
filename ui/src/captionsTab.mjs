@@ -200,7 +200,7 @@ export function initCaptionsTab({ $, styles, getView, onPick, onShow,
   $("capDubBtn").addEventListener("click", () => alone && alone.goOn("dubbing", $("capDubBtn")));
 
   /** A subtitle file brought in: kept until there is a video, then the two sent. `withVideo`: it came in with
-      its video from Home's page, so a refusal leaves that video no Draft card (alone.refused; checklist D57:
+      its video from Home's page, so a refusal leaves that video no Draft card (alone.refused:
       each Next with a file that could not be read left one more). */
   let cameWithVideo = false;
   async function takeSrt(file, withVideo = false) {

@@ -200,13 +200,13 @@ def load_lines(work_dir: str, lang: str) -> List[dict]:
         # lineOverBy): the voice on disk if there is one, else the estimate,
         # measured against the slot and forgiven a hair. Until 2026-09-17 fits
         # was the estimate's verdict even once a voice existed, so the agent
-        # and the screen named different lines (0.6.2 full test, F9).
+        # and the screen named different lines (0.6.2).
         over = 0.0
         if audio_sec is not None or not fits_estimate:
             over = round((audio_sec if audio_sec is not None else estimated) - slot, 2)
             over = over if over >= MISFIT else 0.0
         # Short of its slot by the same half second, which the screen marks as it does an overrun (lineVerdict):
-        # with `over` alone the agent named 2 lines where the screen had 7 in red (checklist F9, 2026-12-19).
+        # with `over` alone the agent named 2 lines where the screen had 7 in red (2026-12-19).
         short = round(slot - (audio_sec if audio_sec is not None else estimated), 2)
         short = short if short >= MISFIT else 0.0
         lines.append({

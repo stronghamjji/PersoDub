@@ -50,7 +50,7 @@ export function initChatgptSignIn({ $, startDubbing, onTranslateHere, canTransla
     else if (step === "prep") line.innerHTML = '<span class="cs-spin"></span>' + t("Opening sign-in\u2026");
     else if (step === "done") line.textContent = "\u2713 " + (agentAsked || signInOnly ? t("Ready") : t("Starting\u2026"));
     // A dub's ask says a free account does and sign-in is all it takes, the
-    // words of Default's translation line (design 5.2): many stop here.
+    // words of Default's translation line: many stop here.
     else line.textContent = agentAsked ? t("Codex uses your ChatGPT account.")
       : t("Works with a free ChatGPT account. Just sign in to translate fast and well, with no download.");
     $("csButtons").hidden = step === "done";

@@ -286,7 +286,7 @@ def _engine_link(log: Callable[[str], None], call, *args, **kwargs):
     """call(...), a call to the voice engine outside a line's synthesis, with a broken
     connection (the engine killed mid-request, or gone: RemoteProtocolError,
     ConnectError, ReadError...) ended as VoiceEngineDown. Left as it was it reached
-    the screen as "Unexpected error (RemoteProtocolError)" in English (H57/H58/H61)."""
+    the screen as "Unexpected error (RemoteProtocolError)" in English."""
     try:
         return call(*args, **kwargs)
     except httpx.TransportError as e:
@@ -313,7 +313,7 @@ def _answer(call, req, cancel_check: Optional[Callable[[], bool]], log: Callable
     the engine ends that one line with nobody listening and stays up, and no
     file comes of it (the caller writes the file, from the answer). Stop
     waited for the take being made, 12 to 33 s each on an M4 Pro: 38.4 s
-    against the 30 allowed (checklist H60, 2026-12-20)."""
+    against the 30 allowed (2026-12-20)."""
     if cancel_check is None:
         return call(req)
     box = []
@@ -475,7 +475,7 @@ FAST_SHORT_SLOT_S = 2.0
 # A line that runs away in Fast mode was left out of the dub for good. Made
 # again with a new seed it mostly does not: of 6 long Greek, Arabic and
 # Spanish runaways all 6 came out within 2 new seeds, of 6 short English ones
-# 4 (MOSS-TTS-Nano, C94, 2026-11-24). Its first try gets this many more. The
+# 4 (MOSS-TTS-Nano, 2026-11-24). Its first try gets this many more. The
 # cut audio itself is no use: a short line's was babble past its first words.
 FAST_CUT_RETRIES = 2
 FAST_SHORT_TAKES = 3
@@ -741,7 +741,7 @@ def _check_fast_lines(engine, segments: List[dict], seg_speakers: List[str], voi
     differ from the first pass's too (remake_seed + 1, + 2, ...).
     Without a working Whisper the lines stay as made, and the log says so.
     cancel_check is asked before each line made again: Stop waited for them
-    all, 6 min 42 s on a 22-minute video (Windows W19, 2026-12-19).
+    all, 6 min 42 s on a 22-minute video (Windows, 2026-12-19).
     Returns the lines no try came out right for."""
     tries = [(i, p) for i, p in enumerate(paths) if p]
     extra_files = []
@@ -1005,7 +1005,7 @@ def _unit_takes(synth: _LineSynth, unit: List[int], n_takes: int):
     rows: Dict[int, List[Optional[str]]] = {i: [] for i in unit}
     reused = 0
     for k in range(n_takes):
-        # Between takes too: Stop waited for all four of the lines being made, 98.6 s on a 10 s clip (H60, 2026-12-19).
+        # Between takes too: Stop waited for all four of the lines being made, 98.6 s on a 10 s clip (2026-12-19).
         raise_if_cancelled(synth.cancel_check, synth.log)
         out_paths = [os.path.join(synth.work_dir, "qwen_line_%d_t%d.wav" % (i, k)) for i in unit]
         if synth.kept(out_paths):
@@ -1483,7 +1483,7 @@ def resynth_one_line(work_dir, entry, text, language):
     # words (user decision 2026-08-28).
     seed = random.randrange(1, 2**31)
     slot = max(0.0, float(entry.get("end", 0) or 0) - float(entry.get("start", 0) or 0)) or None
-    # A runaway gets the first pass's new seeds, clear of the check's seed + 1, + 2 (C94).
+    # A runaway gets the first pass's new seeds, clear of the check's seed + 1, + 2.
     free = getattr(engine, "free_retakes", False)
     made = _synth_one(engine, {"text": text}, voice_id, language, seed,
                       out_path, lambda m: None, "line %d" % i, slot=slot,

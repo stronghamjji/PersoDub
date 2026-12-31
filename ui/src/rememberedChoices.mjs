@@ -1,7 +1,7 @@
 // The choices made for the last project -- the target language and every
 // Advanced option -- so the next project starts on them, after a restart too,
 // the paid Perso ones included (owner, 2026-08-27 and again 2026-10-06:
-// Windows test B7 dubbed with Perso API and Wren, and the next project came
+// a dub on Windows with Perso API and Wren, and the next project came
 // back On this computer with Oriole). Kept in the browser's own storage, one
 // entry per control, written only when the person changes that control: a
 // value the screen puts back by itself (a saved default, a fallback below)

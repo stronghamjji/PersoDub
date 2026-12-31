@@ -220,7 +220,7 @@ def test_a_fresh_install_is_asked_for_the_engine_pack_before_the_models(monkeypa
 
 def test_an_engine_pack_the_desktop_app_is_starting_again_is_not_missing(monkeypatch, _kit):
     # The app starts a voice engine that died by running the pack's install
-    # again, stamp and all: a dub started then was asked to download 9 GB (H55, 2026-11-29).
+    # again, stamp and all: a dub started then was asked to download 9 GB (2026-11-29).
     _put_whisper(_kit)
     _put_tts(_kit)
     _mk(_kit, ".install", "engine.installing")

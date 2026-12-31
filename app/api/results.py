@@ -291,7 +291,7 @@ def subtitles_burn(body: SubtitleBurnRequest):
     try:
         run = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     finally:
-        # It is written beside the user's own video: only the result stays there (F42, 2026-11-29).
+        # It is written beside the user's own video: only the result stays there (2026-11-29).
         with contextlib.suppress(OSError):
             os.remove(ass)
     if run.returncode != 0:
@@ -629,7 +629,7 @@ def _check_layout(layout) -> None:
               and isinstance(lay.get("w"), (int, float)) and isinstance(lay.get("h"), (int, float))
               # A line with no words ("Not translated") measures 0 wide; the
               # burn draws nothing for it, so it must not refuse the whole
-              # style (Windows D12, 2026-10-07).
+              # style (Windows, 2026-10-07).
               and (lay["w"] > 0 or not lay["text"].strip()) and lay["w"] <= 1000
               and 0 < lay["h"] <= 1000
               and (lay.get("weight") is None

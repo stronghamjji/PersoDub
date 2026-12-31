@@ -476,7 +476,7 @@ test("a share switch that could not be saved keeps the sheet open and is still a
 });
 
 // With nothing saved the picker picks the key's one workspace by itself.
-// That is not the user's edit (checklist G21: one switch read "2 changes",
+// That is not the user's edit (one switch read "2 changes",
 // and Cancel on an untouched sheet asked whether to discard).
 test("with no workspace saved, the one workspace the picker chose by itself is not a change", async (t) => {
   const h = harness({ responses: {

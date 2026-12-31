@@ -108,7 +108,7 @@ def test_a_remade_line_the_check_makes_again_comes_out_new_too(monkeypatch, tmp_
 
 def test_a_remade_line_that_runs_away_gets_new_seeds_on_a_free_engine(monkeypatch, tmp_path):
     """Remake on a line that ran away answered "Could not make the voice." at
-    once; it now gets the first pass's two more seeds (C94, 2026-11-24)."""
+    once; it now gets the first pass's two more seeds (2026-11-24)."""
     work_dir = _job_dir(tmp_path)
     seen = []
 

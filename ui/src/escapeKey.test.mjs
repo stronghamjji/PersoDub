@@ -82,7 +82,7 @@ test("Tab goes round a dialog's stops and comes in from outside; in between it i
   assert.equal(tabStays(1, 0, true), 0);
 });
 
-// The download window (checklist I16, 2026-12-20): opened with the mouse the keyboard is on the page, and the
+// The download window (2026-12-20): opened with the mouse the keyboard is on the page, and the
 // first Tab went to the menu behind the window; from inside, the twentieth left for the top bar's back arrow.
 test("Tab stays in the dialog on top: in from the page, round its ends, and never to the dialog under it", () => {
   const EXPORT = ["exportCloseX", "exportFolderPick", "exportGoBtn"];
@@ -240,7 +240,7 @@ test("every dialog that only closes shows Perso's corner X, a question of two an
 });
 
 // Escape and the backdrop close a dialog by the person's hand: charted by how,
-// never as the Cancel the code then presses (G39, owner 2026-11-29). The X is
+// never as the Cancel the code then presses (owner 2026-11-29). The X is
 // its own press. A menu Escape closes says so the same way.
 test("Escape and a press outside are each one press named by how the dialog was left; a menu's Escape too", async () => {
   const esc = page({ open: ["settingsOverlay"], hiddenIds: ESC_POPUPS });

@@ -1,7 +1,7 @@
 // The arrow keys on a row of choices, for the whole page: a role="radiogroup"
 // -- Free | High quality on the dubbing and Text to Speech screens, MP3 | WAV
 // in the download window -- is told to a screen reader as one the arrows move
-// along, and each answered Space and Enter only (checklist B83, 2026-12-20).
+// along, and each answered Space and Enter only (2026-12-20).
 // An arrow goes to the next choice and picks it, round the ends; Home and End
 // go to the ends, as on the Settings tabs (ui/src/settingsDialog.mjs). Tab
 // still stops on every choice, as it did.

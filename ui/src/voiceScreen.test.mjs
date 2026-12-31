@@ -106,7 +106,7 @@ test("a model changed after the lines are made marks every line, and a refusal i
   h.$("voiceModel").listeners.change[0]({ target: { value: "custom" } });
   assert.equal((h.$("voiceLines").innerHTML.match(/voice-row stale/g) || []).length, 2);
   assert.equal(h.$("voiceAudio").hidden, true, "the whole is the old voice's");
-  // The Save buttons are gone, and where they were the foot says why (checklist K62, 2026-12-20).
+  // The Save buttons are gone, and where they were the foot says why (2026-12-20).
   assert.deepEqual([h.$("voiceSaveWav").hidden, h.$("voiceSaveMp3").hidden], [true, true]);
   assert.equal(h.$("voiceState").textContent, "Make it again to save it.");
   h.$("voiceMake").click();
@@ -367,7 +367,7 @@ test("a line, or every line, is heard a pressed number of times as fast, with ei
 });
 
 test("a pace or a voice a line already has is not asked for again", async () => {
-  // Pressed twice 90 ms apart, the second went out once the first was answered (checklist K32, 2026-12-19).
+  // Pressed twice 90 ms apart, the second went out once the first was answered (2026-12-19).
   const fast = { ...job("done", 2), lines: job("done", 2).lines.map((row, i) => ({ ...row, speed: i ? 1.25 : 1 })) };
   const h = harness({ "GET /api/voice/models": () => [200, { models: MODELS }], "GET /api/voice/v1": () => [200, fast],
     "PUT /api/voice/v1/speed": () => [200, fast], "PUT /api/voice/v1/voice": () => [200, fast] });
@@ -381,7 +381,7 @@ test("a pace or a voice a line already has is not asked for again", async () => 
 });
 
 test("a line's Make again under another model sends the model on screen", async () => {
-  // It sent nothing: the line came back in the old model and still read "changed" (checklist K61, 2026-12-19).
+  // It sent nothing: the line came back in the old model and still read "changed" (2026-12-19).
   const h = harness({ "GET /api/voice/models": () => [200, { models: MODELS }], "GET /api/voice/v1": () => [200, job("done", 2)],
     "POST /api/voice/v1/lines/2/make": () => [200, job("done", 2)] });
   await h.screen.start("ko");

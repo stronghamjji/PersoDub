@@ -168,7 +168,7 @@ def split_at_sentence_ends(cues: List[Cue]) -> List[Cue]:
 def clamp_cues(cues: List[Cue], duration) -> List[Cue]:
     """Cues cut to end where the video does; one that starts there or later is
     dropped. Whisper put a line at 0-29.98 s on a 10 s clip (its 30 s window,
-    Windows B5/D14 2026-10-06). An unknown duration leaves them as they are."""
+    Windows, 2026-10-06). An unknown duration leaves them as they are."""
     if not duration:
         return cues
     return [dict(c, end=min(c["end"], duration)) for c in cues if c["start"] < duration]

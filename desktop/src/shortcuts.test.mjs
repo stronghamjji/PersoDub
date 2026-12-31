@@ -34,7 +34,7 @@ test("the page's own keys and the other system's modifier go through", () => {
   assert.equal(blockedKey({ type: "keyUp", key: "w", meta: true }, "darwin"), false, "only the press is swallowed");
 });
 
-// A real Cmd+Option+I on a Mac gives "ˆ" as its key, not "i" (H50, 2026-11-29).
+// A real Cmd+Option+I on a Mac gives "ˆ" as its key, not "i" (2026-11-29).
 test("a letter Option or an input source turned into another is still known by its physical key", () => {
   const mac = (key, code, mods) => blockedKey({ ...down(key, { meta: true, ...mods }), code }, "darwin");
   assert.equal(mac("ˆ", "KeyI", { alt: true }), true, "Cmd+Option+I");

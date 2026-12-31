@@ -30,7 +30,7 @@ export function fmtClockTenths(sec) {
 // fmtClock / fmtClockTenths.
 export function fmtLength(sec) {
   // The whole seconds of the player's own clock (fmtClockTenths), so a card and the player beside it say one
-  // length: a 4.97 s reel was 00:04 on its card and 00:00:05.0 on the player (checklist B84, 2026-12-21).
+  // length: a 4.97 s reel was 00:04 on its card and 00:00:05.0 on the player (2026-12-21).
   const t = Math.floor(Math.round(Math.max(0, Number(sec) || 0) * 10) / 10);
   const mm = String(Math.floor((t % 3600) / 60)).padStart(2, "0");
   const ss = String(t % 60).padStart(2, "0");

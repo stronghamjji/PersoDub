@@ -70,7 +70,7 @@ export function initHomeSidebar({ $, body, repoUrl, persoUrl, openUrl, showHomeP
   on("sideFold", () => { setOpen(!body.classList.contains("side-open")); drawer = floats(); });
   // Lying over the job (the stylesheet's --side-floats), it is a drawer: a press beside it, a row chosen in it or
   // Escape folds it, and the keys go back to its fold button. Ahead of the rows' own handlers, which may change the
-  // screen, and with it whether the menu floats (the review, 2026-12-31).
+  // screen, and with it whether the menu floats (2026-12-31).
   const floats = () => body.classList.contains("side-open")
     && globalThis.getComputedStyle?.($("sideFold")).getPropertyValue("--side-floats").trim() === "1";
   const fold = () => { setOpen(false); $("sideFold").focus(); };

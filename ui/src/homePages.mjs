@@ -109,7 +109,7 @@ export function initHomePages({ $, onNext, onErase = () => {}, onCaptions = () =
   }
   function takeFile(slot, file) {
     if (!file) return;
-    // Not an .srt: said in red, as the editor's own box says it, and not taken (checklist D57, 2026-11-29).
+    // Not an .srt: said in red, as the editor's own box says it, and not taken (2026-11-29).
     if (slot === "srt") {
       const bad = !/\.srt$/i.test(file.name || "");
       $("homeCapSrtError").textContent = bad ? t(NOT_SRT) : "";
@@ -186,7 +186,7 @@ export function initHomePages({ $, onNext, onErase = () => {}, onCaptions = () =
   });
   $("homeSaveLink").addEventListener("keydown", (e) => { if (e.key === "Enter") { keyPress($("homeSaveGo")); $("homeSaveGo").click(); } });
   // Pasted, it starts, as its line says and the Dubbing page's field does
-  // (checklist B18, B 4, 2026-11-29); typed, it waits for Save or Enter.
+  // (2026-11-29); typed, it waits for Save or Enter.
   $("homeSaveLink").addEventListener("input", (e) => {
     // The paste is the user's start: charted under its own name, as Save's click() by code is not.
     if (e && e.inputType === "insertFromPaste" && isLink(typed("homeSaveLink"))) { press("home_save_paste"); $("homeSaveGo").click(); }

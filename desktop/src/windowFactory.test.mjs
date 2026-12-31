@@ -85,7 +85,7 @@ test("the page is told when the build can send an inquiry, and not otherwise", (
 });
 
 // Windows hung its white system title bar over the dark app, with the app's own
-// 36px bar right under it (W26, 2026-10-14). There the system bar is hidden and
+// 36px bar right under it (2026-10-14). There the system bar is hidden and
 // the window's three buttons are drawn over the page's bar in the app's colours.
 // The Mac's system bar went too (2026-10-21): its lights sit in the page's 36px
 // bar, centred in its height. Linux keeps the system's.

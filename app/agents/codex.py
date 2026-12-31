@@ -145,7 +145,7 @@ def _transport_error(message) -> dict:
         return {"kind": "progress", "tool": "transport", "label": SIGNED_OUT}
     # A usage limit is not a connection to retry: the CLI still tries five
     # times over minutes, and the panel sat on "Reconnecting…" for 90 s after
-    # the limit was already known (Windows H18, 2026-10-07). Said at once, and
+    # the limit was already known (Windows, 2026-10-07). Said at once, and
     # the turn is ended (app/api/agent.py reads `stop`).
     if isinstance(message, str) and base._says(base._RATE_LIMITED, message):
         return {"kind": "error", "detail": message, "stop": True,

@@ -5,7 +5,7 @@ POST /api/dub/start, which app/api/dub.py's dub_start reads. Nothing ties the
 two together but the field names: FastAPI drops a form field that no
 parameter takes, without a word. So a field renamed on either side would not
 fail -- the dubbing would start without it (a local dub without dub_mode went
-to Perso and spent credits, Windows F10, 2026-10-07).
+to Perso and spent credits, Windows, 2026-10-07).
 
 The names checked here are the ones queue_dub really posts: it is run with its
 HTTP layer faked and the form it sends is captured, once for a dub on this

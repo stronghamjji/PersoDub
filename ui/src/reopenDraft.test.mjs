@@ -1,5 +1,5 @@
-// The top bar's way back on Home after a DRAFT was left (checklist B86,
-// 2026-12-20), run in the page itself: ui/src/app.mjs on the stand-in browser
+// The top bar's way back on Home after a DRAFT was left
+// (2026-12-20), run in the page itself: ui/src/app.mjs on the stand-in browser
 // of ui/testlib/stubDom.mjs. It named only a job: a draft opened and left for
 // Home left the arrow on the job before it, or put away.
 //

@@ -540,7 +540,7 @@ test("signed out of ChatGPT keeps Open Settings beside the translators", async (
 });
 
 test("Translate again's ChatGPT popup hands the pick back instead of resuming", async (t) => {
-  // The script pane's Translate again (Windows H14): same popup, same
+  // The script pane's Translate again (Windows): same popup, same
   // translators, but a pick translates those lines; there is no dubbing to resume.
   const h = harness({ status: "done", choices: HUNYUAN_AND_GEMMA });
   t.after(h.log.restore);

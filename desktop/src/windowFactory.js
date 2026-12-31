@@ -66,7 +66,7 @@ export function createWindow({ app, BrowserWindow, screen, shell, ctx, appDir, r
     // Mac menu bar is the system's and stays.
     autoHideMenuBar: true,
     // Windows hung its white system title bar over the dark app, with the app's
-    // own 36px bar right under it (W26, 2026-10-14). There the system bar is
+    // own 36px bar right under it (2026-10-14). There the system bar is
     // hidden and the window's three buttons are drawn over the page's bar in
     // the desk's colours (static/css/app.css --desk, --foreground), the bar's
     // height; the page marks its bar as what the window is moved by (the

@@ -150,7 +150,7 @@ test("the pack's percent is none until a byte counts, then the bytes' own", asyn
   if (notEnoughSpace(bytes, await freeSpaceAt(s.kitDir))) return t.skip("not enough free disk for the pack's preflight");
   await s.ask("shell:install-pack", "ollama-runtime");
   // The start, the step's own first line and 0 bytes were all 0% before: held
-  // for seconds through the engine pack's set-up, it read as stuck (Windows C2).
+  // for seconds through the engine pack's set-up, it read as stuck (Windows).
   assert.deepEqual(s.sent.slice(0, 4).map(([, p]) => [p.state, p.pct]),
     [["start", null], ["progress", null], ["progress", null], ["progress", 40]]);
 });

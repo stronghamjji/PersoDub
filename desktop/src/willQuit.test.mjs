@@ -22,7 +22,7 @@ function electron(sendLast) {
   return s;
 }
 
-// H12 (2026-11-29): with nothing to send, Cmd+Q left the app and its engines up.
+// 2026-11-29: With nothing to send, Cmd+Q left the app and its engines up.
 test("the engines are stopped once at the quit, whether the last batch is sent or not", async () => {
   for (const [what, sendLast] of [
     ["nothing to send (recording off, a development run)", async () => {}],

@@ -1304,10 +1304,10 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     if (document.body.dataset.screen !== "done" && !draftOn) return;
     if (e.isComposing) return;
     // The zoom slider keeps the focus once it is dragged, and Space went to it
-    // instead of playing (D74): a range takes no letters, so it is not a field.
+    // instead of playing: a range takes no letters, so it is not a field.
     if (e.target.closest('input:not([type="range"]), textarea, select, button, a, [contenteditable]')) return;
     if (document.querySelector(".modal-overlay.open")) return;
-    // A Korean input source sends ㅂ for Q and ₩ for \ (D73): when the key is
+    // A Korean input source sends ㅂ for Q and ₩ for \: when the key is
     // not a plain ASCII one, the physical key says which it was, as
     // desktop/src/shortcuts.js does.
     const code = e.code || "";
@@ -1518,7 +1518,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     // A block too narrow to have a middle is moved, not paced: one past the video's end is 8 px wide and could not be pulled back in.
     // (Twice the edge, not more: zoomed out on a long video every block is under 18 px, and none could be paced.)
     // A narrow one is paced by its last third: at 12 px its middle was its edge, and one past the video's end
-    // changed pace when it was pulled in (checklist K30, 2026-12-19).
+    // changed pace when it was pulled in (2026-12-19).
     const box = blk.getBoundingClientRect(), wide = box.right - box.left;
     const edge = !!made && wide >= 2 * VOICE_EDGE_PX && e.clientX >= box.right - Math.min(VOICE_EDGE_PX, wide / 3);
     let start = line.start, seconds = len, tip = null;

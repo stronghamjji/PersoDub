@@ -132,7 +132,7 @@ test("the Dubbing tab's card shows once a video is imported, and hides the Scrip
   assert.equal(log.moved, 1);
 });
 
-// Checklist P-5 (2026-11-29): High quality pressed on Home's Dubbing page took
+// 2026-11-29: High quality pressed on Home's Dubbing page took
 // the choices, the two model buttons with them, into the hidden editor.
 test("a choice changed on Home leaves the choices on Home's Dubbing page", () => {
   clearDraft();
@@ -204,7 +204,7 @@ test("Add language does not dub a language its project already has, and says whi
 });
 
 test("A start refused on this screen brings its reason into view", async () => {
-  // Under the opened options the line was below the window, 963 px in one 800 high: Start looked dead (checklist H29).
+  // Under the opened options the line was below the window, 963 px in one 800 high: Start looked dead.
   clearDraft();
   const { $, api, log } = harness();
   await api.openDraft({ file: { name: "a.mp4" } });
@@ -383,7 +383,7 @@ test("a Perso dubbing's foot says at most what it costs, the model's a second ti
 
 // Step models with Perso's speech-to-text or separation on credits says
 // so beside Start, in the paid way's words (owner, 2026-11-29: no credits
-// spent unsaid; C22, P-3).
+// spent unsaid).
 test("a dubbing on this computer whose speech-to-text or separation takes credits says so beside Start", () => {
   clearDraft();
   const { $ } = harness();
@@ -694,7 +694,7 @@ test("the foot says the credits for a Perso dubbing and the first download's siz
 });
 
 // The count comes from the shared block, which says auto-detect (undefined)
-// under Default on the free way whatever the hidden field holds (design 5.2).
+// under Default on the free way whatever the hidden field holds.
 test("a draft's Start sends the speaker count the shared block gives, none for auto-detect", async () => {
   clearDraft();
   const { $, log } = harness();

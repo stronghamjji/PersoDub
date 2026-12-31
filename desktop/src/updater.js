@@ -103,7 +103,7 @@ function about(info) {
  * releaseDate?, releaseNotes?, notesByLanguage?}, or {phase: "check-failed"} when the check itself found no
  * answer -- the window said "up to date" then, which nobody knew. A download
  * that broke keeps its version and says so: the button sat at its last
- * percent with nothing said (A29). Kept outside
+ * percent with nothing said. Kept outside
  * updateFlow.js so the two-step announcement ("found, downloading" first, "ready"
  * once the file is on disk) is testable. Returns `prev` unchanged for events
  * that carry nothing new -- progress before a version is known, or an event

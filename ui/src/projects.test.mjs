@@ -353,7 +353,7 @@ test("a queue row's X hands the job to the page, and a job on its way out has no
 
 test("a tick that finds the same line keeps its rows and X buttons, and moves only the words and the bar", async (t) => {
   // The rows used to be drawn again every tick, so an X pressed just then was
-  // a button already gone: the second Cancel did nothing (Windows C18).
+  // a button already gone: the second Cancel did nothing (Windows).
   let logs = ["Uploading the video to Perso"];
   const h = harness({
     responses: {
@@ -438,7 +438,7 @@ test("the rows are drawn again when the line changes: one taken out mid-tick, a 
 
 test("a job that leaves the line has the project list read again, so its card stops saying a percent", async (t) => {
   // The cards kept "Dubbing 97%" for over a minute after the job was done
-  // (Windows H19, 2026-10-07): only an event redrew them.
+  // (Windows, 2026-10-07): only an event redrew them.
   let jobs = [{ id: "r1", status: "running", project: "First" }];
   const h = harness({
     responses: {

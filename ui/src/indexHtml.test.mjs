@@ -538,7 +538,7 @@ test("the lane names give up the same room as the track's scrollbar", () => {
 
 // A model folder put back, or taken away, outside the app: the "Needs …" lines
 // under the choices were read again only when Settings opened, and stayed
-// after the model was back (checklist C13, Windows 2026-10-06 and 2026-10-10).
+// after the model was back (Windows 2026-10-06 and 2026-10-10).
 // Coming back to the window reads the models again.
 test("coming back to the window reads the models again", () => {
   const html = readPage();
@@ -546,16 +546,16 @@ test("coming back to the window reads the models again", () => {
 });
 
 // A rename changed the top bar and the project list, while the video clip on
-// the timeline kept the old name until the project was opened again (Windows
-// test G4, 2026-10-10). The strip is drawn again with the new one.
+// the timeline kept the old name until the project was opened again (Windows,
+// 2026-10-10). The strip is drawn again with the new one.
 test("a renamed project's video clip on the timeline takes the new name", () => {
   const html = readPage();
   assert.match(html, /\$\("topbarTitle"\)\.textContent = jobLabel\(state\.job \|\| \{\}\);\n    timeline\.redraw\(\);[^\n]*\n    projects\.renderHistory\(\)/);
 });
 
 // An empty erase screen lit Export for a draft still held from before, and
-// pressing it saved that video, which was nowhere on the screen (Windows test
-// E9, 2026-10-01 and 2026-10-10). The screen says whether its video is the draft.
+// pressing it saved that video, which was nowhere on the screen (Windows,
+// 2026-10-01 and 2026-10-10). The screen says whether its video is the draft.
 test("an erase screen exports only the video it shows", () => {
   const html = readPage();
   assert.match(html, /exportable = undefined, exportBlocked = "" \}\) \{/);
@@ -566,7 +566,7 @@ test("an erase screen exports only the video it shows", () => {
 
 // A dubbing project's Erase tab holds that project's video, which is not a
 // draft of the screen's own, so the screen had nothing to hand back and Save
-// video there did nothing: no dialog, no word (Windows test, 2026-11-14). It
+// video there did nothing: no dialog, no word (Windows, 2026-11-14). It
 // is the project's original that tab saves, as from the project's other tabs,
 // until the screen has an erased video of its own.
 test("Save video on a dubbing project's Erase tab saves the project's original", () => {
@@ -810,14 +810,14 @@ test("a dub refused because the voice engine is not running is retried after the
   // serverText: the engine's English, which the refusal is known by (ui/src/format.mjs).
   assert.match(html, /voice engine is not running\/\.test\(serverText\(e\)\)\) \{\n\s*const restart = await restartVoiceEngine\(errorEl, fd\.get\("tts_engine"\)\);/);
   // When it does not come back, why is said under the refusal, not thrown away
-  // -- or alone, when the memory ran out again and it says all of it (A37).
+  // -- or alone, when the memory ran out again and it says all of it.
   assert.match(html, /errorEl\.textContent = restart\.alone \? restart\.why : \[errorText\(e\), restart\.why\]\.filter\(Boolean\)\.join\("\\n"\);/);
   // And it is scrolled into view: under the advanced options it was below the fold.
   const start = html.slice(html.indexOf("async function submitDubStart"));
   const refused = start.slice(start.indexOf("} catch (e) {"), start.indexOf("return false;"));
   assert.match(refused, /if \(errorEl\.textContent\) errorEl\.scrollIntoView\(\{ block: "nearest" \}\);\n\s*$/);
-  // Into view above the Start bar stuck over the card's foot, not behind it
-  // (H29): the card keeps the bar's height clear at its bottom.
+  // Into view above the Start bar stuck over the card's foot, not behind it:
+  // the card keeps the bar's height clear at its bottom.
   const card = html.slice(html.indexOf("  .draft-setup {"), html.indexOf("  .draft-label {"));
   assert.match(card, /scroll-padding-bottom: 75px;/);
   assert.match(html, /keepPolling: \(\) => \$\("settingsOverlay"\)\.classList\.contains\("open"\)/);
@@ -1054,7 +1054,7 @@ test("the video's resize grip stands in the gap before its pane, outside the pan
 
 test("in a narrow agent column the model button takes its own line above the box", () => {
   // Beside the box at 260px it left 47px for typing (Windows, 2026-09-25); at 340px the model's name went to "…"
-  // (the audit, 2026-12-31), and at 356px once an answer added the model's version (Windows, 2026-12-31).
+  // (2026-12-31), and at 356px once an answer added the model's version (Windows, 2026-12-31).
   const html = readPage();
   assert.match(html, /\.agent \{ container: agentcol \/ inline-size; \}/);
   const q = html.slice(html.indexOf("@container agentcol (max-width: 399px)"));
@@ -1336,7 +1336,7 @@ test("the New project dialog is two columns, and its options carry their own loo
   assert.doesNotMatch(html, /\.project-(modal|right|options) \.opt-/, "no option rule depends on the dialog around it");
   assert.match(html, /\.project-modal \{ width: min\(720px, 92vw\);/);
   assert.match(html, /grid-template-columns: 320px minmax\(0, 1fr\); gap: 16px; padding: 16px; \}/);
-  // Scrolling, the dialog keeps its stuck 55 foot clear the way the draft card does (H29).
+  // Scrolling, the dialog keeps its stuck 55 foot clear the way the draft card does.
   assert.match(html, /@media \(max-width: 759px\) \{\n    \.project-modal \{ overflow-y: auto; scroll-padding-bottom: 55px; \}/);
 });
 
@@ -1381,7 +1381,7 @@ test("the four step models sit under the switch and three rows right under the A
   assert.ok(!Object.hasOwn(table("ko"), "Advanced options"), "the fold's name is out of the table");
 });
 
-// Step models has two faces (design 5.2), set by the Advanced options
+// Step models has two faces, set by the Advanced options
 // toggle under the languages (owner, 2026-11-18): closed, what Default dubs
 // with in two lines right under the languages, the ChatGPT sign-in green
 // (mockup v14, owner, 2026-11-24) and no model named (owner, 2026-11-27);
@@ -1788,8 +1788,8 @@ test("a draft is kept when it changes and when it is left, and let go when it is
   assert.match(html, /onOpenDraft: \(id\) => reopenDraft\(id\),/);
   // Made again from what was kept, it starts on the remembered choices, as a
   // new draft does: after a restart nothing else had put them back, and the
-  // card opened on English, ChatGPT and Fast mode (Windows test B7, 2026-10-10).
-  // Its own once it has them (B21, 2026-11-29), and the draft still in hand too:
+  // card opened on English, ChatGPT and Fast mode (Windows, 2026-10-10).
+  // Its own once it has them (2026-11-29), and the draft still in hand too:
   // Home starts on its own choices in between, one language (2026-12-01).
   assert.match(html, /    setRanges\(kept\.ranges\);\n  \}\n(  \/\/.*\n)+  newProject\.startOnDefaults\(kept\.choices \|\| null\)\.then\(draftSetup\.paint, draftSetup\.paint\);/,
     "a draft made again from its card starts on the remembered choices");
@@ -1936,7 +1936,7 @@ test("with no video there is no play sign over the panel and the foot's play is 
 // The script's three buttons (mockup script-one-ui): always in one place, in
 // one order, each with its hover text (scriptTable.mjs writes it: what each
 // does depends on the lines); no menu, and no "Proofread" on screen. Beside
-// the line count, what translated the script (B15).
+// the line count, what translated the script.
 test("no row of buttons over the script: Perso's Apply changes under the video, the app's own two behind three dots", () => {
   const html = readPage();
   const head = html.slice(html.indexOf('id="dubbingPaneHead"'), html.indexOf('id="doneNotice"'));
@@ -2067,7 +2067,7 @@ test("Home's Help sits above Send feedback and opens Bangul's Help; the guide an
 // Windows drew Chromium's stock scrollbar wherever a pane scrolls -- a 17px grey
 // trough with arrow buttons at both ends -- and the system's white title bar over
 // the dark app; the Mac floats a thin bar that goes away and its title bar is
-// left alone (W26, 2026-10-14). Everything here hangs off the data-platform the
+// left alone (2026-10-14). Everything here hangs off the data-platform the
 // preload stamps on the page, so the Mac's scrollbars are never styled: styling
 // ::-webkit-scrollbar at all pins them on screen.
 test("on Windows the page draws its own scrollbars and is moved by its top bar; the Mac's stay the system's", () => {
@@ -2189,7 +2189,7 @@ test("Home's sidebar has no Projects item", () => {
 });
 
 
-// Home's Erase, Burn in and Save pages (plan Task 6, owner 2026-11-24): each
+// Home's Erase, Burn in and Save pages (owner 2026-11-24): each
 // takes its video on the page and opens the editor with it.
 test("Home's three other pages open the editor with their video", () => {
   const html = readPage();
@@ -2485,7 +2485,7 @@ test("the editor's header reads back arrow, kind tag, name, as Perso's", () => {
   assert.match(html, /\$\("topbarBackHome"\)\.hidden = \$\("topbarKind"\)\.hidden = !back;/);
 });
 
-// Bangul on Home (plan Task 7): a 340px column on the right that slides in
+// Bangul on Home: a 340px column on the right that slides in
 // when it opens, and stays still for anyone who asked for less motion.
 test("Home's agent column is 340 wide and slides in", () => {
   const html = readPage();
@@ -2527,7 +2527,7 @@ test("M4: a batch's language that did not start says so in Home's Up next card, 
   assert.deepEqual([...html.matchAll(/class="home-chip" id="(\w+)" type="button" data-prompt="([^"]+)">\2</g)].map((m) => m[1]),
     ["agentChipFolder", "agentChipFit", "agentChipProofread", "agentChipCut", "agentChipLink", "agentChipErase"]);
   assert.match(html, /function languageNotStarted\(id, e, where = "runLangError"\)/);
-  // ...and is counted as the other refusals are (checklist C105).
+  // ...and is counted as the other refusals are.
   assert.match(html, /function languageNotStarted\([^)]*\) \{\s*record\("dub_not_started", refusedProps\(e, serverText\(e\)\)\);/);
   // A file turned away at the door is counted by its kind and size, before the red line and never by its name (2026-12-09).
   assert.match(html, /if \(bad\) \{[^}]*record\("media_refused", \{ reason: "type",\s*file_ext: [^\n]*file_mb: Math\.round\(f\.size \/ 1048576\) \}\);/);
@@ -2812,7 +2812,7 @@ test("everything pressable in the page has a name of its own", () => {
 // A voice the person picks is stored by the New project dialog's own change
 // listener; the model rows' repaint moves the voice to the language's
 // (followVoice). Wired first, the repaint ran first and put the pick back:
-// no voice could be chosen by hand (Windows C97, seen on the Mac too,
+// no voice could be chosen by hand (Windows, seen on the Mac too,
 // 2026-11-24). So the repaint is wired after the dialog is.
 test("a step pick is stored before the model rows repaint", () => {
   const app = readFileSync(new URL("./app.mjs", import.meta.url), "utf8");
@@ -2837,7 +2837,7 @@ test("B21: a kept draft opens on its own choices", () => {
   const remember = html.slice(html.indexOf("function rememberDraft()"), html.indexOf("function forgetDraft("));
   assert.match(remember, /if \(screen !== "home" && newProject\.defaultsReady\(\)\)/);
   assert.match(remember, /if \(!newProject\.sttPicked\(\)\) delete choices\.stt;/);
-  // A voice picked by hand is the draft's too: MOSS picked for Japanese came back as Qwen3-TTS after a restart (B21, 2026-12-19).
+  // A voice picked by hand is the draft's too: MOSS picked for Japanese came back as Qwen3-TTS after a restart (2026-12-19).
   assert.match(remember, /if \(!newProject\.voicePicked\(\)\) delete choices\.voice;/);
   assert.match(html, /"qualitySelect",\s+"voiceSelect", "targetLangSelect"/);   // ...and is kept at the pick
   assert.match(remember, /targets: newProject\.selectedTargets\(\)\.join\(","\),/);   // every language picked (2026-12-01)

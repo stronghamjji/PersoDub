@@ -121,7 +121,7 @@ export function defaultArea(videoW, videoH) {
 const CROP_MARGIN = 1 / 36;
 
 /**
- * The part of the frame the Area card enlarges (design 5, owner 2026-10-22):
+ * The part of the frame the Area card enlarges (owner 2026-10-22):
  * the box and a margin round it, widened or heightened to `aspect` (the
  * picture's width over its height) so it fills the picture, and kept inside
  * the frame wherever the frame is big enough. `box` is where the box sits in
@@ -212,7 +212,7 @@ export function partRange(source) {
 }
 
 /**
- * The video card's third line before an erase (design 5, owner 2026-10-22):
+ * The video card's third line before an erase (owner 2026-10-22):
  * "Part to erase · 00:00:00.0 – 00:00:10.0 · Whole video" when nothing was
  * cut, and every part the timeline kept when something was. "" when the
  * length is not known.

@@ -136,8 +136,8 @@ test("the first screen's card opens the tab asking for a video", () => {
 });
 
 // Opened empty from Home while a link's draft was still held: the top bar's
-// Export was lit and saved that draft, a video nowhere on the screen (Windows
-// test E9, 2026-10-01 and again 2026-10-10).
+// Export was lit and saved that draft, a video nowhere on the screen (Windows,
+// 2026-10-01 and again 2026-10-10).
 test("the empty tab offers nothing to export, whatever draft is still held", () => {
   clearDraft();
   const h = harness();

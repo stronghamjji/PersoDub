@@ -238,7 +238,7 @@ export function initSubtitleOverlay({ $, state, doneVideo, leftTabs, timeline, g
       const lay = subLayoutFor(i, lines);
       if (!lay) return null;
       // A line with no words ("Not translated") has nothing to draw, and its
-      // 0-wide box made the whole style unsaveable (Windows D12, 2026-10-07).
+      // 0-wide box made the whole style unsaveable (Windows, 2026-10-07).
       if (!lay.text.trim()) continue;
       out[String(i + 1)] = lay;
     }

@@ -99,7 +99,7 @@ def _hf_download_whole(base: str, markers, parts=()) -> bool:
 def pack_on_disk(entry, kit: str) -> bool:
     """Every marker of a pack is there: it is installed, even while the desktop
     app runs its install again -- which is how it starts a voice engine that
-    died, and a dub started meanwhile was asked to download 9 GB (H55, 2026-11-29)."""
+    died, and a dub started meanwhile was asked to download 9 GB (2026-11-29)."""
     # Pack markers are kit-relative (they span folders: the installer's
     # own .ok stamp plus the pack's files); the Ollama binary carries the
     # platform's suffix, as the shell writes it.
@@ -256,7 +256,7 @@ def status_rows():
         if rt.get("state") in ("queued", "downloading"):
             # Queued shows as downloading-with-no-percent, and so does one started
             # before its first byte: queued tells the screen to say "waiting", not
-            # "getting ready" (Windows C2, 2026-10-21).
+            # "getting ready" (Windows, 2026-10-21).
             row["state"] = "downloading"
             row["progress"] = rt.get("pct")
             row["queued"] = rt.get("state") == "queued"
@@ -346,7 +346,7 @@ def _drain():
                 return
             mid = _queue.pop(0)
             # No figure before the first byte: "Downloading… 0%" from the press
-            # on, held 4 s before the first percent, read as stuck (Windows C2, 2026-10-21).
+            # on, held 4 s before the first percent, read as stuck (Windows, 2026-10-21).
             _downloads[mid].update(state="downloading", pct=None)
         entry = find(mid)
         cancelled = _cancel[mid].is_set
@@ -377,7 +377,7 @@ def _drain():
 
 # The row's error is read on screen, so it says why in plain words; the
 # exception itself is in the log above. "ChunkedEncodingError: ('Connection
-# broken: IncompleteRead(...)')" was shown when Wi-Fi dropped (Windows H9/H10,
+# broken: IncompleteRead(...)')" was shown when Wi-Fi dropped (Windows,
 # 2026-10-06). The hf tool's failure arrives as its last lines of text.
 _NO_ROOM = ("no space left", "errno 28", "not enough space", "disk is full")
 _NO_NETWORK = ("connection", "incompleteread", "chunkedencoding", "timed out", "timeout",
@@ -561,7 +561,7 @@ def _hf_download(entry, kit, progress, cancelled, what, began, whole=None):
         # streams in, and the figure sat at 10% for a whole 2.9 GB (Windows).
         # A cancel is heard on the same clock, for the same reason: checked
         # only between the tool's lines, Cancel let a 3.1 GB download run to
-        # the end (Windows test C3, 2026-10-10). Ending the tool ends its
+        # the end (Windows, 2026-10-10). Ending the tool ends its
         # output, so the reading loop below stops by itself.
         stop_meter = _threading.Event()
 

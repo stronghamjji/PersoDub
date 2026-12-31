@@ -22,7 +22,7 @@ def _groups(lines: List[dict]) -> List[List[dict]]:
     """Runs of neighbouring lines that read the same source line. The same
     line, not the same words: three source lines saying the same sentence were
     taken for one sentence split over three lines, translated once and cut into
-    pieces over them (Windows test H14, 2026-10-10)."""
+    pieces over them (Windows, 2026-10-10)."""
     out: List[List[dict]] = []
     for line in lines:
         if (out and line["source"] and line["source_line"] is not None

@@ -1,4 +1,4 @@
-// The feature tour (owner, 2026-11-24, design 5-5 "B"): five features listed
+// The feature tour (owner, 2026-11-24): five features listed
 // on the left (#tourItem-0..4) and a moving picture of each on the right
 // (#tourScene-0..4), one after another every 4 seconds; a press picks one.
 // It opens by itself once per computer, after any

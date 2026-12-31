@@ -896,7 +896,7 @@ test("the ruler seeks the video, and the playhead can be dragged along it", (t) 
 // Move only, the way CapCut and Premiere do: a press on an empty part of a
 // finished job's lane, or on its video clip, moves the playhead there as the
 // ruler does, and Space plays. A line's bar still plays its line, and a
-// subtitle block keeps its ends to trim (owner, 2026-10-11; Windows D2 found
+// subtitle block keeps its ends to trim (owner, 2026-10-11; on Windows
 // the empty lane and the Video lane did nothing).
 test("on a finished job a press on an empty part of a lane moves the playhead, a bar still plays its line", (t) => {
   const h = harness();
@@ -1196,7 +1196,7 @@ test("the cut tools and the zoom buttons carry a fast tooltip, not the slow nati
   assert.ok(html.includes('id="tlZoomIn" type="button" data-tip="Zoom in" aria-label="Zoom in"'));
 });
 
-// D73: a Korean input source sends the jamo on the key, not the letter.
+// A Korean input source sends the jamo on the key, not the letter.
 test("the cut keys work under a Korean input source, by the key's place", (t) => {
   const h = drafting();
   t.after(h.log.restore);
@@ -1856,7 +1856,7 @@ test("the Erase lane's ends are dragged to say where the erase starts and stops"
 });
 
 // An end pulled out to the video's end is the video's end, not its length to a tenth: otherwise a video that is
-// 10.016 s long came back as 10.0 s, "cut" a hair, and the erase card stopped saying "Whole video" (checklist E25).
+// 10.016 s long came back as 10.0 s, "cut" a hair, and the erase card stopped saying "Whole video".
 test("the Erase lane's ends dragged back out to the video's ends give the whole video again", (t) => {
   const h = drafting();
   t.after(h.log.restore);
@@ -2001,7 +2001,7 @@ test("a voice made from text is dragged to its second on the timeline, and the c
   thin.fire("pointerup", {});
   assert.deepEqual(moved, [[2, { start: 1 }]]);
   // One just wide enough to be paced is still moved by its middle: its pace is the last third (12 px wide and
-  // taken by its middle, a block past the video's end changed pace and stayed where it was; checklist K30, 2026-12-19).
+  // taken by its middle, a block past the video's end changed pace and stayed where it was; 2026-12-19).
   moved.length = 0;
   const narrow = (x) => {
     const b = makeEl("blk");

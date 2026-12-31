@@ -21,7 +21,7 @@
 // And Tab. No dialog kept it: with the download window open the first Tab
 // (the press that opened the window left the keyboard on the page) went to the
 // menu behind it, and from inside it the twentieth left for the top bar
-// (checklist I16, 2026-12-20). Tab now goes round the dialog on top, and
+// (2026-12-20). Tab now goes round the dialog on top, and
 // comes into it from anywhere else.
 
 import { press as pressStep } from "./events.mjs";
@@ -102,7 +102,7 @@ export function initEscapeKey({ doc = document, win = window, zOf = (el) => Numb
 
   // Press a dialog's way out, if it has one to press right now. `how` it was
   // left, "esc" or "outside", is charted as <dialog>_close_<how>: the way out's
-  // click() is the code's, never recorded (G39). The corner X has its own press.
+  // click() is the code's, never recorded. The corner X has its own press.
   function leave(id, how) {
     const out = (WAYS_OUT[id] || []).map((b) => doc.getElementById(b)).find((b) => shown(b) && !b.disabled);
     const none = !out && WAYS_OUT[id] && !WAYS_OUT[id].length;

@@ -84,7 +84,7 @@ def test_the_limit_notice_says_when_it_resets_when_openai_said(tmp_path, monkeyp
 
 def test_the_limit_notice_on_a_korean_screen_writes_the_time_the_korean_way(tmp_path, monkeypatch):
     """The English keeps Codex's time for the page to read back; the line on
-    the screen says it as Korean writes a time (A32)."""
+    the screen says it as Korean writes a time."""
     from app import i18n
     _world(monkeypatch, tmp_path)
     monkeypatch.setattr(i18n, "_language", "ko")

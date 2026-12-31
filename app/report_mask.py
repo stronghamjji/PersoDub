@@ -89,8 +89,8 @@ def _host_only(match: "re.Match") -> str:
 def _separator_forms(path: str):
     """The same path written the four ways a log can spell it. Windows
     libraries disagree with each other about the separator inside one process,
-    and a command logged as a Python list doubles every backslash (Windows
-    full test 2026-09-25: the account name survived in a failure report)."""
+    and a command logged as a Python list doubles every backslash (Windows,
+    2026-09-25: the account name survived in a failure report)."""
     win = path.replace("/", "\\")
     return [path, path.replace("\\", "/"), win, win.replace("\\", "\\\\")]
 

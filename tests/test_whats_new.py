@@ -58,7 +58,7 @@ def test_the_notes_never_name_an_open_source_edition():
     path = os.path.join(os.path.dirname(os.path.dirname(misc_api.__file__)), "whats_new.json")
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    # One list for each language the screen speaks, so no screen shows the English lines (G75; owner, 2026-12-04: one language).
+    # One list for each language the screen speaks, so no screen shows the English lines (owner, 2026-12-04: one language).
     assert sorted(data) == ["notes", "notes_es", "notes_es-MX", "notes_ko", "notes_pt", "version"]
     assert {len(v) for k, v in data.items() if k != "version"} == {len(data["notes"])}
     for n in [n for k, v in data.items() if k != "version" for n in v]:

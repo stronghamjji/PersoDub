@@ -139,7 +139,7 @@ export function startEvents({ doc = document, win = window, shell = win.persodub
   let echo = null;   // a <label>'s field, about to be clicked by the browser for the label's own press
   doc.addEventListener("click", (e) => {
     // A click() the page's own code gives (the corner X pressing Cancel, Home's
-    // "Dub Agent" pressing the fold) is not a press: the person's own was recorded (G39, 2026-11-29).
+    // "Dub Agent" pressing the fold) is not a press: the person's own was recorded (2026-11-29).
     if (e.isTrusted === false) return;
     const name = pressedName(e.target);
     const again = !!echo && e.target === echo.field && name === echo.name;

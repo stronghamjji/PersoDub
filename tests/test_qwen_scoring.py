@@ -244,7 +244,7 @@ def test_asr_timeout_per_file_garbage_env_falls_back_to_default(monkeypatch):
         importlib.reload(qst)
 
 
-# --- C1: the parent (qwen_scoring.score_takes) subprocess timeout must read the
+# --- The parent (qwen_scoring.score_takes) subprocess timeout must read the
 # SAME PERSODUB_SCORER_ASR_TIMEOUT env var as the child, not hardcode 15 -- for
 # n>=14 takes a mismatched (kit.env sets 60) parent timeout killed the scorer
 # before the child's own budget expired, causing a silent take-0 fallback ---

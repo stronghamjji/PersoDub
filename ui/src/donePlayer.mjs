@@ -172,8 +172,8 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
   // two of the video's signals can start out saying the same thing as the rest.
   let doneClock = `${fmtClockTenths(0)} / ${fmtClockTenths(0)}`;
 
-  // Perso's line and its track lie along the picture, not the black a wide pane leaves beside it
-  // (checklist D3); the track is CSS, so the picture's place goes to the wrap as two variables.
+  // Perso's line and its track lie along the picture, not the black a wide pane leaves beside it;
+  // the track is CSS, so the picture's place goes to the wrap as two variables.
   let playedShare = 0;
   function paintPlayed(share = playedShare) {
     playedShare = share;
@@ -186,7 +186,7 @@ export function initDonePlayer({ $, state, doneVideo, timeline, join = null, pic
     wrap.setProperty("--pic-width", `${pic.width || 0}px`);
   }
   // The wrap too, as the subtitles' box watches both (ui/src/app.mjs): a pane dragged wider moves a paused
-  // picture sideways without changing its size, and the line stayed where the picture had been (D3, Mac and Windows).
+  // picture sideways without changing its size, and the line stayed where the picture had been (Mac and Windows).
   const picMoved = new ResizeObserver(() => paintPlayed());
   picMoved.observe(doneVideo);
   picMoved.observe($("videoWrap"));

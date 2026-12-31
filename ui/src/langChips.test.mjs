@@ -47,7 +47,7 @@ test("otherLanguageForms: each language can have its own Perso model", () => {
   assert.deepEqual(forms.map((fd) => fd.get("perso_model")), ["LINNET_4_LITE", null]);
 });
 
-// Checklist C104: the first's voice and translator are not handed on.
+// The first's voice and translator are not handed on.
 test("otherLanguageForms: each language is sent with its own voice and translator", () => {
   const opts = { downloadId: "d1", languages: LANGUAGES, ttsEngine: "qwen3", translateEngine: "hunyuan" };
   const own = { ja: { ttsEngine: "qwen3", translateEngine: "hunyuan" }, en: { ttsEngine: "moss", translateEngine: "chatgpt" } };
@@ -55,7 +55,7 @@ test("otherLanguageForms: each language is sent with its own voice and translato
   assert.deepEqual(forms.map((fd) => [fd.get("tts_engine"), fd.get("translate_engine")]), [["qwen3", "hunyuan"], ["moss", "chatgpt"]]);
 });
 
-// Final review I2: a language that cannot be built (the source language picked
+// A language that cannot be built (the source language picked
 // as a target) is that language's failure alone, met when its form is made.
 test("otherLanguageForms: each form is made on its own, so one that cannot be built stops only itself", () => {
   const next = otherLanguageForms({ downloadId: "d1", sourceLang: "ja", languages: LANGUAGES }, ["en", "ja", "es"], "job1");

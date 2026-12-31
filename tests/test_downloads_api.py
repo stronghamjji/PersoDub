@@ -210,7 +210,7 @@ def test_a_held_video_says_how_big_it_is(monkeypatch, tmp_path):
 
 
 def test_a_dropped_file_ffprobe_cannot_read_is_refused_and_not_kept(monkeypatch, tmp_path):
-    # A download cut short (no moov atom) went on to the Before dubbing card as 00:00 and failed at separation (G77).
+    # A download cut short (no moov atom) went on to the Before dubbing card as 00:00 and failed at separation.
     _wire(monkeypatch, tmp_path)
     monkeypatch.setattr(dl.media, "readable", lambda path: False)
     r = client.post("/api/downloads/upload", files={"video": ("cut short.mp4", b"no moov", "video/mp4")})
@@ -489,7 +489,7 @@ CLAUDE = {"X-PersoDub-Outside": "1", "X-PersoDub-Client": "claude_code"}
 
 
 def test_a_link_the_users_claude_fetched_is_handed_to_the_page_once_when_it_is_here(monkeypatch, tmp_path):
-    # It sat in the holding folder and Home showed nothing of it (checklist J15, J108).
+    # It sat in the holding folder and Home showed nothing of it.
     _wire(monkeypatch, tmp_path)
     dl.fetched_outside.clear()
     pasted = client.post("/api/downloads", json={"url": "https://youtu.be/x"}).json()["id"]   # the screen's own: it draws its draft itself

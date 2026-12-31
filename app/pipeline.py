@@ -320,8 +320,8 @@ def raise_notice(e, log, on_notice) -> NoReturn:
     # The log's "Error:" line keeps Perso's word, never its sentence: the
     # desktop app sorts failures by the job's last lines (desktop/src/
     # analytics.js classifyError), and free text such as "timed out" or
-    # "unsupported" would count Perso's refusal as this computer's fault
-    # (review M4). The job's error keeps the sentence.
+    # "unsupported" would count Perso's refusal as this computer's fault.
+    # The job's error keeps the sentence.
     logged = None
     if messages:
         logged = msg + _perso_said(said, code)

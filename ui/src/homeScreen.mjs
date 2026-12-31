@@ -54,7 +54,7 @@ export const cardKind = (job) => (isErase(job) ? "erase" : isSeparate(job) ? "se
 const draftKind = (d) => (d.tab === "erase" ? "erase" : "dub");
 // The job a card stands for and opens: the project's newest that was not
 // cancelled, else its newest. A second erase cancelled hid the finished one
-// behind it, with no way back to it (checklist E23, 2026-11-29). One that
+// behind it, with no way back to it (2026-11-29). One that
 // failed stays the card's: a failure is told (owner, 2026-11-29).
 export const cardLead = (members) => members.find((j) => j.status !== "cancelled") || members[0];
 // A card's tools in the order they were used, one word for a run of the same
@@ -122,7 +122,7 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
 
   // A project's picture. One the server has none for yet (a link still coming
   // down) takes itself off and leaves the plain tile. Words alone made into a
-  // voice have no video to take one from, so none is asked for (checklist K63).
+  // voice have no video to take one from, so none is asked for.
   const thumbImg = (job) => (job.kind === "voice" && !job.video_name ? "" : `<img class="proj-img" src="/api/dub/jobs/${encodeURIComponent(job.id)}/thumb" loading="lazy" alt=""
              onerror="this.remove()">`);
 
@@ -396,7 +396,7 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
     menu.hidden = false;   // shown first: its height is read below
     if (typeof anchor.getBoundingClientRect === "function") {
       const r = anchor.getBoundingClientRect();
-      // Over the button when there is no room under it: the last row's Delete was below the window (checklist G78).
+      // Over the button when there is no room under it: the last row's Delete was below the window.
       const tall = menu.offsetHeight || 0, under = r.bottom + 4;
       menu.style.top = `${under + tall > (globalThis.innerHeight || Infinity) ? Math.max(8, r.top - 4 - tall) : under}px`;
       menu.style.left = `${Math.max(8, r.right - 200)}px`;

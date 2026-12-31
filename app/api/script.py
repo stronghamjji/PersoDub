@@ -345,7 +345,7 @@ def dub_job_script_edit(jid: str, line: int, body: ScriptLineRequest):
 @router.post("/api/dub/jobs/{jid}/script/{line}/noted")
 def dub_job_script_edit_noted(jid: str, line: int):
     """An assistant's tool rewrote this line in the job's folder itself (app/mcp_server.py edit_script_line), so
-    the job's file says it as it does for a line rewritten on screen (checklist G46). The number only, never its words."""
+    the job's file says it as it does for a line rewritten on screen. The number only, never its words."""
     script_work_dir(jid)   # 404 for a job that is not here
     state.job_store.append_log(jid, "SCRIPT EDIT line %d" % line, screen=False)
     return {"ok": True}
@@ -382,7 +382,7 @@ def _voice_language(job: dict, data: dict) -> str:
     The line manifest carries a name too, but for a Perso result made editable
     it is Perso's name for the language ("English (US)"), and the engine knows
     only "English": every remake on such a job was refused with "Unsupported
-    languages" (0.6.2 full test, 2026-09-16). The code's first half is the
+    languages" (0.6.2, 2026-09-16). The code's first half is the
     engine's language whatever the region; the engine is the job's own
     ("tts"), since OmniVoice speaks languages Qwen3-TTS has no name for.
     """
@@ -500,7 +500,7 @@ def dub_job_stale_voices(jid: str):
 def dub_job_all_voices(jid: str):
     """Speak every line that has words again, in place, and rebuild the video
     once: "read it all again". Only the changed lines could be remade before,
-    so with none changed the Dub Agent had nothing to do (Windows test F18,
+    so with none changed the Dub Agent had nothing to do (Windows,
     2026-10-11). A line left untranslated has no words to speak and stays
     as it is."""
     return _remake_voices(jid, lambda line: bool(line["text"].strip()))

@@ -69,11 +69,11 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
     if (done) done(answer);
   }
   // The open job ended while its "Stop dubbing?" was up: nothing left to stop,
-  // and a late Stop was counted as one (checklist H16, C10, 2026-11-29).
+  // and a late Stop was counted as one (2026-11-29).
   function dropCancelDub() {
     if (ownStop && answerCancelDub) closeCancelDub(false);
   }
-  // A job Home's list read again: a stop question about it goes once it is over (checklist H65).
+  // A job Home's list read again: a stop question about it goes once it is over.
   function jobSeen(job) {
     if (answerCancelDub && askedJob && job.id === askedJob && !["running", "cancelling", "queued"].includes(job.status)) closeCancelDub(false);
   }
