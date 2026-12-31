@@ -60,11 +60,16 @@ export function initHomePages({ $, onNext, onErase = () => {}, onCaptions = () =
     }
   }
 
+  // The menu's one lit item: a page, by its name or its title (the work screen's kind is one of the titles).
+  function light(name) {
+    const lit = NAVS[name] ? name : Object.keys(TITLES).find((n) => TITLES[n] === name);
+    for (const [n, id] of Object.entries(NAVS)) $(id).classList.toggle("on", n === lit);
+  }
   function show(name) {
     if (onTool && name !== "home" && name !== "voice") { onTool(name); return; }
     page = name;
     for (const [n, id] of Object.entries(PANELS)) $(id).hidden = n !== name;
-    for (const [n, id] of Object.entries(NAVS)) $(id).classList.toggle("on", n === name);
+    light(name);
     $("homePageTitle").textContent = t(pageTitle(name));
     recent(name === "home");
   }
@@ -197,6 +202,7 @@ export function initHomePages({ $, onNext, onErase = () => {}, onCaptions = () =
   paintPages();
   return {
     show,
+    light,
     current: () => page,
     dubWith,
     /** Hold a video on the Dubbing page until Next; one put in on Home goes there, on the free model.

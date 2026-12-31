@@ -2478,7 +2478,9 @@ test("the editor's header reads back arrow, kind tag, name, as Perso's", () => {
     ["topbarBackHome", "topbarKind", "topbarTitle"]);
   assert.match(html, /\$\("topbarBackHome"\)\.addEventListener\("click", \(\) => \$\("homeBtn"\)\.click\(\)\);/);
   // The erase screen is Erase subtitles once erased too, not only before.
-  assert.match(html, /\$\("topbarKind"\)\.textContent = t\(erase \|\| document\.body\.dataset\.screen === "erase" \? "Erase subtitles"\n    : job && job\.kind === "captions" \|\| tab === "captions" \? "Burn in subtitles"\n    : job && job\.kind === "voice" \? "Text to Speech"\n    : tab === "save" \? "Download video" : "Dubbing"\);/);
+  assert.match(html, /const kind = erase \|\| document\.body\.dataset\.screen === "erase" \? "Erase subtitles"\n    : job && job\.kind === "captions" \|\| tab === "captions" \? "Burn in subtitles"\n    : job && job\.kind === "voice" \? "Text to Speech"\n    : tab === "save" \? "Download video" : "Dubbing";\n  \$\("topbarKind"\)\.textContent = t\(kind\);/);
+  // The menu lights the same kind beside a job, and Home's page on Home: one item on every screen (2026-12-31).
+  assert.match(html, /homePages\.light\(document\.body\.dataset\.screen === "home" \? homePages\.current\(\) : kind\);\n\}/);
   // A new project with no job yet is named by the tool whose tab is lit, painted again as a tab is shown (2026-12-28).
   assert.match(html, /const tab = !state\.jobId && \$\("leftTabs"\)\.querySelector\("\[data-tab\]\.on"\)\?\.dataset\.tab;/);
   assert.match(html, /leftTabsShow: \(name\) => \{ leftTabs\.show\(name\); paintKind\(\); \},/);
@@ -2723,8 +2725,11 @@ test("the menu is an icon rail under the back arrow, on Home under the app's mar
   assert.match(html, /\.home-side \.side-fold::after, body:not\(\.side-open\) \.home-side \.home-brand::after \{ content: attr\(aria-label\); \}/);
   // Open, the menu clips its sides, so the fold button's tip stands under it.
   assert.match(html, /body\.side-open \.home-side \.side-fold::after \{ left: 0; top: calc\(100% \+ 6px\); transform: none; z-index: 1; \}/);
-  // No page of Home is up beside a job, so none is lit there.
-  assert.match(html, /body:not\(\[data-screen="home"\]\) \.home-side \.home-nav\.on \{ color: inherit; \}/);
+  // The item for where the user is has one look on every screen, folded or open, and keeps it under the
+  // pointer: beside a job it was turned off, so the Erase subtitles screen lit nothing (2026-12-31).
+  assert.match(html, /\.home-side \.home-nav\.on, \.home-side \.home-nav\.on:hover \{ color: var\(--primary-ink\); background: var\(--primary-soft\); \}/);
+  assert.doesNotMatch(html, /\[data-screen[^{}]*\.home-nav\.on|\.home-nav\.on[^{}]*\[data-screen|side-open[^{}]*\.home-nav\.on/,
+    "no rule changes the lit item's look by screen or by the menu being open");
   assert.match(html, /showHomePage: \(name\) => \{\n    if \(document\.body\.dataset\.screen !== "home"\) \$\("homeBtn"\)\.click\(\);\n    homePages\.show\(name\);\n  \},/);
   assert.match(html, /<button class="home-nav" id="homeNavSettings" type="button">/);
 });

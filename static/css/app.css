@@ -979,7 +979,8 @@
     border-radius: 6px; background: none; }
   .home-side .home-nav { font-weight: 600; }
   .home-nav:hover { background: var(--secondary); }
-  .home-side .home-nav.on { color: var(--primary-ink); }
+  /* The item for where the user is, on every screen, folded or open, and under the pointer too. */
+  .home-side .home-nav.on, .home-side .home-nav.on:hover { color: var(--primary-ink); background: var(--primary-soft); }
   .home-side .icon { width: 16px; height: 16px; flex: none; stroke-width: 1.7; }
   .home-badge { margin-left: auto; font-size: 10px; font-weight: 700; border-radius: 99px; padding: 1px 7px;
     background: var(--primary-soft); color: var(--primary-ink); }
@@ -1112,7 +1113,6 @@
   body.side-open:not([data-screen="home"]) :is(.home-side, .side-scroll) > * { align-self: stretch; }
   body.side-open:not([data-screen="home"]) .side-fold { margin-left: 8px; }
   body:not([data-screen="home"]) .home-side > * { flex: none; }
-  body:not([data-screen="home"]) .home-side .home-nav.on { color: inherit; }
   body:not(.side-open) .home-side :is(.home-grp, .home-promo, .home-out, .home-brand span, .home-nav span + span) { display: none; }
   body:not(.side-open) .home-side .home-nav { width: 40px; padding: 0; justify-content: center; position: relative; }
   /* Folded, each icon's own word is its name on hover or focus, to its right,
@@ -1137,13 +1137,12 @@
   /* Folded, the rail cannot scroll (its names show beside it), so a short window
      takes 4 off each row to keep Perso Dubbing, its last, inside the window. */
   @media (max-height: 720px) { body:not(.side-open) .home-side .home-nav { height: 40px; } }
-  /* Home's rail: the mark alone, 44 high over the fold button, and the page that is up in the accent's pale fill.
+  /* Home's rail: the mark alone, 44 high over the fold button.
      Open, the fold button stands at the name's own row, at its far end. */
   body[data-screen="home"]:not(.side-open) .home-side { width: 80px; padding: 0 0 16px; align-items: center; }
   body[data-screen="home"]:not(.side-open) .home-side > * { flex: none; }
   body[data-screen="home"]:not(.side-open) .home-gh { order: -1; padding: 8px 0; }
   body[data-screen="home"]:not(.side-open) .home-brand { padding: 0; }
-  body[data-screen="home"]:not(.side-open) .home-side .home-nav.on { background: var(--primary-soft); }
   /* The rows' own box: open, it scrolls above Perso Dubbing (its 3 of padding for the focus ring); folded, the
      rail does not scroll (its names show beside it) and the box is as tall as its rows. */
   .side-scroll { display: flex; flex-direction: column; gap: inherit; align-items: inherit; }

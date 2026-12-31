@@ -534,10 +534,13 @@ function paintExportTip() {
 function paintKind(erase = false) {
   const job = state.job && state.job.id === state.jobId ? state.job : null;
   const tab = !state.jobId && $("leftTabs").querySelector("[data-tab].on")?.dataset.tab;
-  $("topbarKind").textContent = t(erase || document.body.dataset.screen === "erase" ? "Erase subtitles"
+  const kind = erase || document.body.dataset.screen === "erase" ? "Erase subtitles"
     : job && job.kind === "captions" || tab === "captions" ? "Burn in subtitles"
     : job && job.kind === "voice" ? "Text to Speech"
-    : tab === "save" ? "Download video" : "Dubbing");
+    : tab === "save" ? "Download video" : "Dubbing";
+  $("topbarKind").textContent = t(kind);
+  // The menu lights where the user is: Home's page on Home, the kind of work beside a job.
+  homePages.light(document.body.dataset.screen === "home" ? homePages.current() : kind);
 }
 
 function setTopbar({ title, subtitle = "", running = false, done = false, back = false,
