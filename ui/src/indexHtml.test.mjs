@@ -1961,7 +1961,9 @@ test("no row of buttons over the script: Perso's Apply changes under the video, 
   assert.match(html, /#scriptBox \.sc-row:not\(\.head\) > \.sc-listen \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 50%;/);
   const table = readFileSync(new URL("./scriptTable.mjs", import.meta.url), "utf8");
   for (const [name, text] of [["index.html", html], ["scriptTable.mjs", table]]) {
-    assert.ok(!/Proofread/.test(text.replace(/\/\/.*|\/\*[^]*?\*\/|<!--[^]*?-->/g, "")), `${name} says Proofread`);
+    let code = text, was;
+    do { was = code; code = code.replace(/\/\/.*|\/\*[^]*?\*\/|<!--[^]*?-->/g, ""); } while (code !== was);
+    assert.ok(!/Proofread/.test(code), `${name} says Proofread`);
   }
 });
 
@@ -2788,7 +2790,9 @@ test("a job's end is watched on every screen and said unless its own screen is i
 // A press is charted under the button's own name (events.mjs pressedName). One
 // without an id, English words or data-press would be charted as "in_<the box around it>".
 test("everything pressable in the page has a name of its own", () => {
-  const tags = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").match(/<[a-z0-9]+\b[^>]*>/g);
+  let page = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8"), was;
+  do { was = page; page = page.replace(/<!--[\s\S]*?-->/g, "").replace(/<script\b[\s\S]*?<\/script\s*>/gi, ""); } while (page !== was);
+  const tags = page.match(/<[a-z0-9]+\b[^>]*>/g);
   const pressable = tags.filter((tag) => /^<(button|a|summary)\b/.test(tag) || /^<input\b[^>]*type="(checkbox|radio)"/.test(tag) || /\brole="(button|tab|menuitem\w*)"/.test(tag));
   const unnamed = pressable.filter((tag) => !/\s(id|data-press|data-i18n|data-i18n-aria-label)="[^"]+"/.test(tag));
   assert.ok(pressable.length > 150, "the page's buttons were found");

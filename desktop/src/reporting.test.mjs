@@ -553,7 +553,7 @@ test("an inquiry goes out by the system's network (outFetch), the backend's logs
   });
   assert.deepEqual(await reporter.sendInquiry(FORM, { kitDir, ...FACTS }), { id: "5E5E5E5E" });
   assert.deepEqual(system, [[INQUIRY_URL, "POST", true]]);
-  assert.ok(plain.length > 0 && !plain.includes(INQUIRY_URL), "the logs come from the backend by the plain fetch");
+  assert.ok(plain.length > 0 && !plain.some((url) => url === INQUIRY_URL), "the logs come from the backend by the plain fetch");
 });
 
 test("an inquiry of another kind carries no logs, and a form the web app would refuse is not sent", async () => {
@@ -617,7 +617,7 @@ test("an inquiry that did not go says whose side it is on and why, and waits in 
     "[persodub-report] inquiry other not sent: blocked_page (a page, not JSON, from another site than the web app) after N ms",
     "[persodub-report] inquiry other sent Q3Q3Q3Q3 after N ms",
   ]);
-  assert.ok(!s.logged.join("\n").includes("corp.example") && !s.logged.join("\n").includes(INQUIRY_URL));
+  assert.ok(!s.logged.join("\n").includes("corp.example") && !s.logged.join("\n").includes(new URL(INQUIRY_URL).host));
 });
 
 test("inquiryFailure names the side and the reason from the error's own words", () => {

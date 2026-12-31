@@ -28,7 +28,7 @@ test("a try that may have arrived is not sent a second time", async () => {
     "The operation was aborted due to timeout"]) {
     let plain = 0;
     const out = makeOutFetch(failing(message), async () => { plain += 1; return "second"; });
-    await assert.rejects(out("https://x.example/", {}), new RegExp(message.replace(/[.()]/g, "\\$&")), message);
+    await assert.rejects(out("https://x.example/", {}), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), message);
     assert.equal(plain, 0, message);
   }
 });

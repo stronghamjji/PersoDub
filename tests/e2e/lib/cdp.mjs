@@ -309,7 +309,9 @@ export async function connect({ port = 9333, out = "." } = {}) {
   const snippet = (looks) => inPage((sels) => {
     const els = sels.map((s) => document.querySelector(s)).filter(Boolean);
     const el = els.find((e) => e.getClientRects().length > 0) || els[0];
-    const html = el ? el.outerHTML.replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, " ") : `(none of ${sels})`;
+    let html = el ? el.outerHTML : `(none of ${sels})`, was;
+    do { was = html; html = html.replace(/<!--[\s\S]*?-->/g, ""); } while (html !== was);
+    html = html.replace(/\s+/g, " ");
     return `screen=${document.body.dataset.screen} ${html.slice(0, 1500)}`;
   }, looks);
 

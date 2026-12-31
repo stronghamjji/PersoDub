@@ -378,7 +378,7 @@ async function captionsStep(snap, base) {
   if (!mp4 || !srt) throw new Error(`saved ${moved.map(([f]) => f).join(", ")}: not one .mp4 and one .srt`);
   const [got, input] = [seconds(mp4[1]), seconds(capVideo)];
   if (Math.abs(got - input) > 1) throw new Error(`${mp4[0]} is ${got.toFixed(2)} s, the video ${input.toFixed(2)} s`);
-  const cues = (readFileSync(srt[1], "utf8").match(/-->/g) || []).length;
+  const cues = readFileSync(srt[1], "utf8").split("-->").length - 1;
   if (cues !== CUES.length) throw new Error(`${srt[0]} has ${cues} cues, not ${CUES.length}`);
   await closeExport();
   return { note: `job ${files.job} (${job.kind}); files row "${files.video}" + "${files.srt}" "${files.lines}"; `
@@ -476,7 +476,7 @@ const report = {
   ok: !failed, steps: results,
 };
 writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n");
-const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\s+/g, " ");
+const cell = (s) => String(s).replace(/[\\|]/g, "\\$&").replace(/\s+/g, " ");
 const md = [
   "# PersoDub click-through", "",
   `- Run: ${report.started} to ${clock(finishedAt).slice(11)} (${report.timeZone}), ${Math.round((finishedAt - startedAt) / 1000)} s`,

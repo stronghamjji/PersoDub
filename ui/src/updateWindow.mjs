@@ -61,8 +61,10 @@ export function noteLines(notes, version) {
     const own = notes.find((n) => n?.version === version);
     notes = (own ? [own] : notes).map((n) => n?.note || "").join("\n");
   }
-  const text = String(notes)
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
+  let text = String(notes), was;
+  // Again until none is left: taking one out can join the halves of another around it.
+  do { was = text; text = text.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ""); } while (text !== was);
+  text = text
     .replace(/<\s*\/?\s*(br|p|li|ul|ol|div|h[1-6])\b[^>]*>/gi, "\n")
     .replace(/<[^>]*>/g, "");
   return decode(text).split(/\r?\n/)

@@ -173,7 +173,9 @@ async function windowPage() {
     js,
     url: () => js("location.href"),
     async click(sel) {
-      const r = await js(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+      // The selector as a JS string, with the characters that could end a script written as escapes.
+      const quoted = JSON.stringify(sel).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+      const r = await js(`(() => { const b = document.querySelector(${quoted}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) {
         await send("Input.dispatchMouseEvent", { type, x: r[0], y: r[1], button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
       }

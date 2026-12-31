@@ -505,7 +505,7 @@ const ALL = [
       if (Math.abs(sec - 10) > 0.1) throw new Error(`${mp4.name} is ${sec.toFixed(3)} s, not 10.0 ± 0.1`);
       out[look] = { ...mp4, sec };
       if (srt) {
-        cues = (readFileSync(srt.path, "utf8").match(/-->/g) || []).length;
+        cues = readFileSync(srt.path, "utf8").split("-->").length - 1;
         if (cues !== 3) throw new Error(`${srt.name} has ${cues} cues, not 3`);
         out.srt = srt.name;
       }
