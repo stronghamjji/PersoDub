@@ -869,8 +869,11 @@ test("the top bar is the name, the tools that carry the video on, then the pane 
   assert.ok(home.includes("M15 21v-8a1 1 0 0 0-1-1h-4") && home.includes("<span>Home</span>") && !home.includes("data-tab"),
     "Home is the Lucide house with its word");
   assert.match(html, /<button class="left-tab way-out way-new" id="newProjectBtn"[^>]*>[^]*?<span>New project<\/span><\/button>/);
-  assert.match(html, /\.way-out, \.left-sep, \.left-tab:is\(\[data-tab="dubbing"\], \[data-tab="save"\]\) \{ display: none; \}/,
-    "Home, Dubbing, Save video and New project are not shown");
+  assert.match(html, /\.way-out, \.left-sep, \.left-tab\[data-tab="save"\]:not\(\.on\) \{ display: none; \}/,
+    "Home and New project are not shown, Download video only on its own screen");
+  // The tool on show is always in the row, lit: a dubbing's Dubbing and Download video's own were hidden,
+  // where Erase and Burn in showed lit (2026-12-31).
+  assert.doesNotMatch(html, /\.left-tab(:is\([^)]*)?\[data-tab="dubbing"\][^{}]*\{ display: none/, "Dubbing is never hidden");
   // Perso's Export button, measured (2026-11-25): 14px/600, a 1px border,
   // 4px corners, 12px either side; 28px high to fit this 36px bar, not 40.
   assert.match(html, /\.left-tab \{ height: 28px; padding: 0 12px; border: 1px solid var\(--divider\); border-radius: 4px;/);
@@ -2828,11 +2831,10 @@ test("a step pick is stored before the model rows repaint", () => {
 });
 
 // Full test fixes of the layout (2026-11-29).
-test("Line numbers keep three digits' room, the erase column stays beside the video, Dubbing shows with another tool lit", () => {
+test("Line numbers keep three digits' room, the erase column stays beside the video", () => {
   const html = readPage();
   assert.match(html, /#scriptBox \.sc-n > span \{ min-width: 3ch; \}/);
   assert.match(html, /body\[data-screen="erase"\] \.done-main:has\(#eraseBody:not\(\[hidden\]\)\) \{ gap: 8px; flex-direction: row; \}/);
-  assert.match(html, /#leftTabs:has\(> \.left-tab\.on:not\(\[data-tab="dubbing"\]\)\) > \.left-tab\[data-tab="dubbing"\] \{ display: inline-flex; \}/);
   // Back from a draft's Erase, its Home card is a dubbing draft again.
   assert.match(html, /else \{ draftSetup\.showDraftScreen\(\); rememberDraft\(\); \}/);
 });

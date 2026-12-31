@@ -1698,14 +1698,11 @@
     font-size: 12px; font-weight: 500; color: var(--destructive); white-space: nowrap; }
   .left-tab.on { border-color: var(--primary-line); background: var(--primary-soft); color: var(--primary-ink); }
   .left-tab.on .lu { color: var(--primary); }
-  /* shortcut: Home, Dubbing, Save video and New project are still written
-     into the row, not shown -- the back arrow presses Home and the lit tool
-     presses Dubbing; take them and the New project window out
-     once the owner settles this bar. */
-  .way-out, .left-sep, .left-tab:is([data-tab="dubbing"], [data-tab="save"]) { display: none; }
-  /* ...but with another tool lit, Dubbing is shown: pressing the lit tool again was a way back nobody
-     found, from a draft's Erase or a running dub's Burn in subtitles (2026-11-29). */
-  #leftTabs:has(> .left-tab.on:not([data-tab="dubbing"])) > .left-tab[data-tab="dubbing"] { display: inline-flex; }
+  /* shortcut: Home and New project are still written into the row, not shown -- the back arrow presses
+     Home; take them and the New project window out once the owner settles this bar. The tool on show is
+     always there, lit, as Erase and Burn in were: Dubbing on a dubbing (and as the way back from another
+     tool, 2026-11-29), Download video on its own screen only (2026-12-31). */
+  .way-out, .left-sep, .left-tab[data-tab="save"]:not(.on) { display: none; }
   /* Each tab's body fills the panel under the row; position, for the Dubbing
      tab's floating save line. */
   .tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
