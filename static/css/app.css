@@ -974,7 +974,6 @@
   .home-side .home-brand { display: flex; align-self: flex-start; align-items: center; gap: 10px; padding: 0 8px; border: none; background: none; font-size: 17px; font-weight: 700; }
   .home-brand img { width: 28px; height: 28px; border-radius: 7px; }
   .home-grp { color: var(--muted-foreground); font-size: 11px; font-weight: 700; padding: 12px 12px 6px; }
-  .home-grow { flex: 1; min-height: 12px; }
   .home-nav { display: flex; align-items: center; gap: 10px; height: 36px; padding: 6px 10px; border: none;
     border-radius: 6px; background: none; }
   .home-side .home-nav { font-weight: 600; }
@@ -1146,7 +1145,7 @@
   /* The rows' own box: open, it scrolls above Perso Dubbing (its 3 of padding for the focus ring); folded, the
      rail does not scroll (its names show beside it) and the box is as tall as its rows. */
   .side-scroll { display: flex; flex-direction: column; gap: inherit; align-items: inherit; }
-  .side-scroll > :not(.home-grow) { flex: none; }
+  .side-scroll > * { flex: none; }
   body.side-open .home-side > .side-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: -3px -12px 0; padding: 3px 12px; }
   body:not(.side-open) .side-scroll { flex: 1 0 auto; }
   /* Open beside a job, the menu pushes it only where the job then keeps room for its two panes side by side:

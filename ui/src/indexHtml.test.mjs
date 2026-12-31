@@ -150,6 +150,13 @@ test("Perso Dubbing is the menu's last row, pinned to its bottom, under the app'
   const html = readPage();
   assert.match(html, /<button class="home-nav home-perso" id="homePerso" type="button" aria-label="Perso Dubbing"><img class="icon" src="\/perso-dubbing\.svg" alt=""><span translate="no">Perso Dubbing<\/span><svg class="icon home-out"/);
   assert.match(html, /id="homeWhatsNew"[^]*?id="homePerso"[^]*?<\/aside>/, "after everything else in the menu");
+  // ...and out of the rows' box, which scrolls on a low window: inside it, it was the row cut in half under
+  // Perso Dubbing on every work screen up to 800 high (2026-12-31).
+  const from = html.indexOf('<div class="side-scroll">');
+  let depth = 0, end = -1;
+  for (const m of html.slice(from).matchAll(/<(\/?)div\b/g)) { depth += m[1] ? -1 : 1; if (!depth) { end = from + m.index; break; } }
+  assert.ok(from > 0 && end > from && html.indexOf('id="homeWhatsNew"') > end && html.indexOf('id="homeWhatsNew"') < html.indexOf('id="homePerso"'),
+    "What's new stands between the rows' box and Perso Dubbing");
   assert.doesNotMatch(html, /<div class="home-gh">[^]*?id="homePerso"[^]*?<\/div>\s*<button class="home-nav" id="homeNavHome"/);
   assert.match(html, /\.home-side \.home-perso \{ flex: none; position: sticky; bottom: 0; margin-top: auto; border: 1px solid var\(--border\); background: var\(--background\); \}/);
   assert.doesNotMatch(html, /#dfe8ff/, "no pale blue chip");
