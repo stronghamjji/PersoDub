@@ -1527,7 +1527,9 @@
   .link-card { margin-top: -2px; }
 
   /* Projects, on the Home screen only (decision, mockup 2026-09-29). */
-  .projects-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  /* Its filters and search go under the title where the row has no room, as a page's header does: they pushed the page
+     sideways between the open menu and the Dub Agent (960 and 1100 wide, 2026-12-31). */
+  .projects-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
   .projects-head h3 { font-size: 14px; font-weight: 600; margin: 0; }
   .projects-head .projects-count { font-size: 12px; color: var(--muted-foreground); }
   .home-sbtn { margin-left: auto; height: 26px; border-radius: 6px; background: var(--secondary);
