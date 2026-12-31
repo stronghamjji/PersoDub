@@ -12,6 +12,9 @@
 #
 # torch/torchaudio: pip auto-selects the Apple Silicon (arm64, MPS-capable)
 # wheel for these version numbers on macOS -- do not add a CUDA index-url.
+# Every version, of these and of what they bring along, is in this file
+# beside this one.
+-c constraints_engines.txt
 torch==2.8.0
 torchaudio==2.8.0
 
@@ -37,6 +40,10 @@ openai-whisper
 # scoring (app/scripts/qwen_score_takes.py). Matches the version already
 # verified working on the server's qwen venv (same onnxruntime used there).
 onnxruntime==1.27.0
+
+# MOSS-TTS-Nano's tokenizer (vendor/sidecar/moss_nano). The rest of what that
+# model runs on is above: onnxruntime, numpy, torch + torchaudio.
+sentencepiece==0.2.3
 scikit-learn==1.9.0
 scipy==1.17.1
 soundfile==0.14.0

@@ -19,7 +19,16 @@ export function run(argv, { cwd, env, onLine = () => {} } = {}) {
   return new Promise((resolve, reject) => {
     // windowsHide: the installer runs console programs (tar, pip, hf...) from
     // a GUI process, and without it each one opened its own console window.
-    const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    let child;
+    try {
+      child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    } catch (err) {
+      // A refusal node has no name for is thrown here as "spawn UNKNOWN" and
+      // nothing else. The program goes on the error the way node's own
+      // errors carry it, and errorText.js writes it after the message.
+      if (err && typeof err === "object" && !err.path) err.path = argv[0];
+      throw err;
+    }
     current = child;
     const recent = [];
     const feed = (buf) => {

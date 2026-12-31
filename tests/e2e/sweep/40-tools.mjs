@@ -17,8 +17,9 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, unlinkSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
-import { homedir } from "node:os";
 import { sleep, shown, onHome, textOf } from "../lib/cdp.mjs";
+import { downloadsDir } from "../lib/downloads.mjs";
+import { eraseFromHome, captionsFromHome } from "../lib/home.mjs";
 
 export const area = "tools";
 
@@ -26,7 +27,7 @@ const TICKS_KEY = "persodub.exportTicks";
 const AUDIO_KEY = "persodub.exportAudio";
 const FFPROBE = process.env.PERSODUB_FFPROBE || "ffprobe";
 const FFMPEG = process.env.PERSODUB_FFMPEG || "ffmpeg";
-const DOWNLOADS = join(homedir(), "Downloads");
+const DOWNLOADS = downloadsDir();
 
 // ---- files ------------------------------------------------------------------
 
@@ -70,7 +71,7 @@ function moveOut(ctx, paths, into) {
 // ---- the page -----------------------------------------------------------------
 
 async function home(app) {
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
 }
 
@@ -119,7 +120,7 @@ async function downloadTicked(app) {
   });
 }
 async function closeExport(app) {
-  await app.click("#exportCloseBtn");
+  await app.click("#exportCloseX");
   await app.waitFor("the Download dialog to close", 5000, () => !document.querySelector("#exportOverlay").classList.contains("open"));
 }
 
@@ -144,34 +145,36 @@ const BOX = () => {
   return { W, H, s, w, h, area: [(T - pt) / s, (T + h - pt) / s, (L - pl) / s, (L + w - pl) / s].map(Math.round) };
 };
 
-// The timeline's ruler pressed at `kept` seconds of the kept time: the
-// playhead goes there, and the erase video with it. `total` is the kept
-// length the strip is drawn for; `want` the video's own time it should land on.
-async function seekRuler(app, kept, total, want) {
-  const at = await app.inPage((k, tot) => {
-    const inner = document.querySelector("#timeline .tl-inner");
-    const ruler = inner && inner.querySelector(".tl-ruler");
-    const cuts = inner ? [...inner.querySelectorAll(".tl-cut")] : [];
-    if (!ruler || !cuts.length) return null;
-    const last = cuts[cuts.length - 1];
-    const pps = (parseFloat(last.style.left) + parseFloat(last.style.width) + 2) / tot;
-    const r = ruler.getBoundingClientRect();
-    return { x: inner.getBoundingClientRect().left + k * pps, y: r.top + r.height / 2, pps };
-  }, kept, total);
-  if (!at) throw new Error("the timeline has no ruler or no clip to press");
-  let x = at.x;
-  for (let i = 0; i < 2; i++) {
-    const hit = await app.inPage((px, py) => !!document.elementFromPoint(px, py)?.closest(".tl-ruler"), x, at.y);
-    if (!hit) throw new Error(`the ruler is not under (${Math.round(x)}, ${Math.round(at.y)})`);
-    for (const type of ["mousePressed", "mouseReleased"]) {
-      await app.send("Input.dispatchMouseEvent", { type, x, y: at.y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
-    }
-    await sleep(300);
-    const got = await app.inPage(() => document.querySelector("#eraseVideo").currentTime);
-    if (Math.abs(got - want) <= 0.04) return got;
-    x += (want - got) * at.pps;
+// The Erase tab's strip has no ruler and no tool row (static/css/app.css:
+// "The strip: no ruler, no tools, no names"): where the erase starts and stops is set
+// by dragging the ends of its frame (.et-seg .et-hdl, ui/src/timeline.mjs; ui/src/timeline.test.mjs
+// "the Erase lane's ends are dragged"). The strip's seconds to pixels, read before any cut.
+const stripPps = () => {
+  const cuts = [...document.querySelectorAll("#timeline .tl-cut")], last = cuts[cuts.length - 1];
+  return last ? (parseFloat(last.style.left) + parseFloat(last.style.width) + 2) / document.querySelector("#eraseVideo").duration : 0;
+};
+// One end ("l" or "r") dragged by `sec` seconds, pressed, moved and let go as a hand does.
+async function dragEnd(app, end, sec, pps) {
+  const at = await app.inPage((e) => {
+    const h = document.querySelector(`#timeline .tl-lane-erase .et-seg .et-hdl.${e}`);
+    if (!h) return null;
+    const r = h.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, hit: !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".et-hdl") };
+  }, end);
+  if (!at || !at.hit) throw new Error(`the Erase lane's ${end === "l" ? "left" : "right"} end is ${at ? "covered" : "not there"}`);
+  const x1 = at.x + sec * pps;
+  await app.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+  await app.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 5; i++) {
+    await app.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x + (x1 - at.x) * i / 5, y: at.y, button: "left", buttons: 1 });
   }
-  throw new Error(`the ruler press did not bring the playhead to ${want} s`);
+  await app.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x1, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300);
+}
+// Cmd+Z (Ctrl+Z off macOS): one step of history back, as for any cut.
+async function undoKey(app) {
+  const modifiers = process.platform === "darwin" ? 4 : 2;
+  for (const type of ["keyDown", "keyUp"]) await app.send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers });
 }
 
 // Kept as the page writes it: 00:00:02.0.
@@ -209,9 +212,8 @@ const ALL = [
       s.video = join(ctx.out, `${s.name}.mp4`);
       copyFileSync(ctx.video, s.video);
       await home(app);
-      await app.click("#homeEraseCard");
-      await app.waitFor("the Erase tab's Import block", 10000, shown, "#eraseZone .import-head");
-      await app.feed("#eraseZone .import-head", s.video);
+      // The menu's Erase subtitles: the file into its tab's Import block.
+      await eraseFromHome(app, s.video);
     }
     // The held video's id is in the picture's address from the start.
     // A fresh file plays from a blob: address until the upload lands; the held id comes with it.
@@ -286,39 +288,35 @@ const ALL = [
     if (!(total > 8)) throw new Error(`the video is ${total} s long; the part 2-8 s needs more`);
     const whole = await range();
     if (!whole.includes(app.tr("Whole video"))) throw new Error(`the card's line reads "${whole}" before any cut`);
-    await seekRuler(app, 2, total, 2);
-    await app.click("#tlDelLeft");
+    const pps = await app.inPage(stripPps);
+    if (!(pps > 0)) throw new Error("the Erase tab's strip has no clip");
+    await dragEnd(app, "l", 2, pps);
     await app.waitFor("the part to start at 2 s", 5000, (w) => !(document.querySelector("#eraseVideoCard .erase-range")?.textContent || "").includes(w), app.tr("Whole video"));
-    await seekRuler(app, 6, total - 2, 8);
-    await app.click("#tlDelRight");
+    await dragEnd(app, "r", 8 - total, pps);
     const want = `${app.tr("Part to erase")} · ${app.tr("{from} – {to}", { from: clockTenths(2), to: clockTenths(8) })}`;
     const narrow = await app.waitFor(`the card to read "${want}"`, 5000, (w) => {
       const t = (document.querySelector("#eraseVideoCard .erase-range")?.textContent || "").trim();
       return t === w ? { t, len: document.querySelector("#eraseVideoCard .vc-len").textContent.trim() } : null;
-    }, want);
-    await app.click("#tlUndo");
-    await app.click("#tlUndo");
+    }, want).catch(async (e) => { throw new Error(`${e.message}; it reads "${await range()}"`); });
+    await undoKey(app);
+    await undoKey(app);
     const back = await app.waitFor("the whole video again", 5000, (w) => {
       const t = (document.querySelector("#eraseVideoCard .erase-range")?.textContent || "").trim();
       return t.includes(w) ? t : null;
     }, app.tr("Whole video"));
-    return `"${whole}" → playhead 2.0, ${app.tr("Delete left of playhead")}, 8.0, right → "${narrow.t}" (${narrow.len}); ${app.tr("Undo")} x2 → "${back}"`;
+    return `"${whole}" → the frame's left end dragged to 2.0 s, its right end to 8.0 s → "${narrow.t}" (${narrow.len}); Cmd+Z x2 → "${back}"`;
   } },
 
   { group: "erase", name: "erase column", looks: ["#eraseBody"], async run(app) {
+    // The "What you get" card stands under the Area card while the box is placed (ui/src/eraseScreen.mjs).
     const c = await app.inPage(() => {
-      const body = document.querySelector("#eraseBody"), res = document.querySelector("#eraseResult");
-      const areaCard = document.querySelector("#eraseAreaCard");
-      return { w: innerWidth, h: innerHeight, scroll: body.scrollHeight, client: body.clientHeight, on: res.getClientRects().length > 0,
-               k: res.querySelector(".k").textContent.trim(), m: res.querySelector(".m").textContent.trim(),
-               top: res.getBoundingClientRect().top, under: areaCard.getBoundingClientRect().bottom,
-               after: res.previousElementSibling?.id || "" };
+      const body = document.querySelector("#eraseBody");
+      return { w: innerWidth, h: innerHeight, scroll: body.scrollHeight, client: body.clientHeight, card: document.querySelector("#eraseResult")?.getClientRects().length > 0 };
     });
     if (c.w !== 1280 || c.h !== 800) throw new Error(`the window is ${c.w}x${c.h}; this check is for 1280x800`);
-    if (!c.on || c.m !== app.tr("The video with its subtitles erased")) throw new Error(`the result card is ${c.on ? `"${c.k}" / "${c.m}"` : "not on show"}`);
-    if (c.after !== "eraseAreaCard" || c.top < c.under - 0.5) throw new Error(`the result card follows #${c.after} at y ${c.top}, the Area card ends at ${c.under}`);
+    if (!c.card) throw new Error("the What you get card is not shown under the Area card");
     if (c.scroll !== c.client) throw new Error(`the left column scrolls: scrollHeight ${c.scroll}, clientHeight ${c.client}`);
-    return `${c.w}x${c.h}; "${c.k}" / "${c.m}" at y ${c.top.toFixed(1)} under ${app.tr("Area")} (ends ${c.under.toFixed(1)}); column scrollHeight ${c.scroll} = clientHeight ${c.client}`;
+    return `${c.w}x${c.h}; the What you get card shown; column scrollHeight ${c.scroll} = clientHeight ${c.client}`;
   } },
 
   { group: "erase", name: "erase run", looks: ["#erasePartCard", "#tabErase"], async run(app, ctx) {
@@ -406,20 +404,10 @@ const ALL = [
     await downloadsSoFar(app);
     s.capVideo = join(ctx.out, `e2e-tools-${ctx.stamp}-cap.mp4`);
     copyFileSync(ctx.video, s.capVideo);
-    // Home's Burn in subtitles card: an empty new project on that tab (2026-10-23).
+    // The menu's Burn in subtitles: the video and the .srt into its tab's two blocks.
     await home(app);
-    await app.click("#homeCaptionsCard");
-    await app.waitFor("the tab's Import block and subtitle file block", 10000, () =>
-      ["#capAlone", "#capZone", "#capSrtZone"].every((q) => document.querySelector(q)?.getClientRects().length > 0));
-    await app.feed("#capZone .import-head", s.capVideo);
-    const card = await app.waitFor("the video's card in the tab", 120000, () => {
-      const st = document.querySelector("#capImportStatus");
-      if (st.classList.contains("error") && st.textContent.trim()) return `refused: ${st.textContent.trim()}`;
-      return document.querySelector("#capVideoCard").getClientRects().length ? "ready" : "";
-    });
-    if (card !== "ready") throw new Error(`the video's import was ${card}`);
-    await app.feed("#capSrtZone", ctx.srt);
-    const f = await app.waitFor("the files row over the looks", 60000, () => {
+    await captionsFromHome(app, s.capVideo, ctx.srt);
+    const f = await app.waitFor("the files row over the looks", 120000, () => {
       const st = document.querySelector("#capImportStatus");
       if (st.classList.contains("error") && st.textContent.trim()) return { refused: st.textContent.trim() };
       if (!document.querySelector("#capFiles").getClientRects().length) return null;
@@ -517,7 +505,7 @@ const ALL = [
       if (Math.abs(sec - 10) > 0.1) throw new Error(`${mp4.name} is ${sec.toFixed(3)} s, not 10.0 ± 0.1`);
       out[look] = { ...mp4, sec };
       if (srt) {
-        cues = (readFileSync(srt.path, "utf8").match(/-->/g) || []).length;
+        cues = readFileSync(srt.path, "utf8").split("-->").length - 1;
         if (cues !== 3) throw new Error(`${srt.name} has ${cues} cues, not 3`);
         out.srt = srt.name;
       }

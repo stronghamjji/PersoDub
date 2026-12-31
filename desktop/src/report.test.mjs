@@ -56,6 +56,11 @@ test("a file under the home directory keeps only its extension", () => {
   assert.equal(out, "cannot open ~/\u2026/*.mp4");
 });
 
+test("a file name with spaces is folded in when a colon follows it", () => {
+  assert.equal(maskText("Error opening /Users/jane/Movies/Q3 board review.mp4: Invalid data", { home: "/Users/jane" }),
+    "Error opening ~/\u2026/*.mp4: Invalid data");
+});
+
 test("a sentence about a home path is still a sentence", () => {
   // The reason a path stops at whitespace: without that, the words after it
   // would be swallowed along with the folder names.
@@ -171,7 +176,7 @@ test("POSIX paths and line numbers drop out of a fingerprint too", () => {
 
 // A helper's own words are cut to their last 400 characters, and where that
 // cut lands moves with the length of the path inside them. The same broken
-// file, sent twice, came out as two fingerprints (0.6.2 full test, 2026-09-17).
+// file, sent twice, came out as two fingerprints (0.6.2, 2026-09-17).
 test("the same failure is one fingerprint however its detail was cut", () => {
   const sample = (cut) => buildReport({
     ...SAMPLE, kind: "dub", code: "unknown",
@@ -548,7 +553,7 @@ test("the Perso workspace name is masked in the message too", () => {
 
 // perso_client logs the workspace by number alone, and the rule above only
 // knew the job log's "name (#number)" line: the number went out in the app
-// log tail (0.6.2 full test, 2026-09-17).
+// log tail (0.6.2, 2026-09-17).
 test("the Perso workspace number is masked wherever the app log names it", () => {
   assert.equal(maskText("Perso dubbing project 777 (workspace 123456)"),
     "Perso dubbing project 777 (workspace *)");
@@ -613,11 +618,11 @@ test("masking hides a sign-in token and an e-mail address (review 2026-09-23)", 
 
 test("a Windows path logged as a Python list is masked", () => {
   // Doubled backslashes: the account name and project folder survived (2026-09-25).
-  const home = "C:\\Users\\EST-INFRA";
+  const home = "C:\\Users\\Jane";
   const kit = home + "\\AppData\\Local\\PersoDub";
-  const line = "Command '['ffmpeg', '-i', 'C:\\\\Users\\\\EST-INFRA\\\\AppData\\\\Local\\\\PersoDub\\\\app\\\\workspace\\\\2026-09-25\\\\broken-test_ko\\\\input.mp4', '-ac', '2']'";
+  const line = "Command '['ffmpeg', '-i', 'C:\\\\Users\\\\Jane\\\\AppData\\\\Local\\\\PersoDub\\\\app\\\\workspace\\\\2026-09-25\\\\broken-test_ko\\\\input.mp4', '-ac', '2']'";
   const out = maskText(line, { home, kit });
-  assert.ok(!out.includes("EST-INFRA"), out);
+  assert.ok(!out.includes("Jane"), out);
   assert.ok(!out.includes("broken-test_ko"), out);
   assert.ok(out.includes("input.mp4"), out);
 });
@@ -625,4 +630,12 @@ test("a Windows path logged as a Python list is masked", () => {
 test("the environment names the build's edition, and nothing when not given", () => {
   assert.equal(collectEnvironment({ sys: MAC, edition: "opensource" }).edition, "opensource");
   assert.equal(collectEnvironment({ sys: MAC }).edition, "");
+});
+
+test("a finished job's record and a failure report say which Claude started the job, one of three words and else nothing", () => {
+  for (const code of ["ok", "disk-full"]) {
+    assert.equal(buildReport({ ...SAMPLE, kind: "dub", code, client: "claude_code" }).client, "claude_code", code);
+    assert.equal("client" in buildReport({ ...SAMPLE, kind: "dub", code, client: "x" }), false, code);
+    assert.equal("client" in buildReport({ ...SAMPLE, kind: "dub", code }), false, code);
+  }
 });

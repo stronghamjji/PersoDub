@@ -14,7 +14,35 @@
 // touch window, document or fetch before it is called.
 
 // The languages a table can exist for; "en" needs none.
-export const LANGUAGES = ["en", "ko"];
+// Perso's five (owner, 2026-11-27), as desktop/src/i18n.js and app/i18n.py.
+export const LANGUAGES = ["en", "ko", "pt", "es", "es-MX"];
+
+// The language menus (Home's header and the sign-in screen), each in its own words, in Perso's order.
+export const LANGUAGE_NAMES = { ko: "한국어", en: "English", pt: "Português",
+  es: "Español (España)", "es-MX": "Español (México)" };
+// The button's short word for each: two letters, Mexico's Spanish as MX.
+export const LANGUAGE_SHORT = { "es-MX": "MX" };
+
+// shortcut: the same rule as desktop/src/i18n.js localeLanguage, copied, since
+// the page cannot import the shell's file; change both together.
+// The first of the computer's languages (a tag, a list of tags, or a
+// browser's Accept-Language line) that the app speaks; English when none is.
+// Spanish as Spain's (es, es-ES) or Latin America's (every other es-*, said as
+// Mexico's). Perso's workspace has these five (owner, 2026-11-27); the tables
+// of the four taken out (ja, zh-Hant, fr, de) are kept beside the others.
+export function localeLanguage(tags) {
+  const list = Array.isArray(tags) ? tags : String(tags || "").split(",");
+  for (const raw of list) {
+    const tag = String(raw || "").split(";")[0].trim().toLowerCase().replace(/_/g, "-");
+    const [base, ...rest] = tag.split("-");
+    if (base === "es") {
+      return !rest.length || rest[0] === "es" ? "es" : "es-MX";
+    } else if (["en", "ko", "pt"].includes(base)) {
+      return base;
+    }
+  }
+  return "en";
+}
 
 const tables = {};   // code -> its table, once loadTable has read it
 let language = "en";
@@ -88,7 +116,10 @@ export function languageName(code, english) {
   try {
     // "standard": "Spanish (Spain)" as the list says it, not "European Spanish".
     const name = new Intl.DisplayNames([language], { type: "language", languageDisplay: "standard" }).of(tag);
-    return name && name.toLowerCase() !== tag.toLowerCase() ? name : fallback;
+    // A name that is only the code again, or the newer code the browser files an old one under ("mhr" said as "chm":
+    // seven languages showed a code for a name, 2026-12-30), is no name.
+    const codes = [tag, ...Intl.getCanonicalLocales(tag)].map((c) => c.toLowerCase());
+    return name && !codes.includes(name.toLowerCase()) ? name : fallback;
   } catch {
     return fallback;   // a code the browser will not take
   }
@@ -133,7 +164,7 @@ export function applyTranslations(root) {
 export function pickLanguage(setting, shellLocale, browserLanguage) {
   if (LANGUAGES.includes(setting)) return setting;
   if (LANGUAGES.includes(shellLocale)) return shellLocale;
-  return String(browserLanguage || "").toLowerCase().startsWith("ko") ? "ko" : "en";
+  return localeLanguage(browserLanguage);
 }
 
 /** Switch the page to what `setting` means here: load the table, then redraw
@@ -185,5 +216,5 @@ export function pageLanguage() {
     // top-level await on a fetch that never answers would then end the run
     // instead of waiting out the cap. A browser's timer is a number; no-op.
     setTimeout(() => done(language), START_CAP_MS)?.ref?.();
-  })]);
+  })]).finally(() => globalThis.document?.documentElement?.classList?.remove("i18n-wait"));
 }

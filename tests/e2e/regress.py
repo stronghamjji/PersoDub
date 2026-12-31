@@ -285,6 +285,21 @@ def step_answers(ctx):
             f"ui_language={settings['ui_language']}")
 
 
+ALLOW_PAID = os.environ.get("E2E_ALLOW_PAID") == "1"
+FREE_TRANSLATORS = ("hunyuan", "gemma", "qwen")   # on this computer
+
+
+def refuse_paid(parser, args):
+    """Unless E2E_ALLOW_PAID=1: the dubs' translator is a free one, Hunyuan
+    when none is named (a blank is the saved one, which may be ChatGPT or
+    Gemini), and a paid choice ends the run before its first step."""
+    if ALLOW_PAID:
+        return
+    args.translator = args.translator or "hunyuan"
+    if args.translator not in FREE_TRANSLATORS or getattr(args, "perso", False):
+        parser.error(f"--perso, or a --translator not in {'/'.join(FREE_TRANSLATORS)}, is paid: set E2E_ALLOW_PAID=1 to allow it")
+
+
 def start_dub(ctx, dub_mode, project, upload=None, **fields):
     """POST /api/dub/start with the form the New project dialog builds
     (ui/src/dubApi.mjs buildDubFormData) for the held clip: English to Korean,
@@ -292,8 +307,8 @@ def start_dub(ctx, dub_mode, project, upload=None, **fields):
     means the saved default, which may be Perso and would spend credits on a
     run that is meant to stay on this computer; a Perso dubbing ignores both
     (the cloud does every stage). The translator is --translator, sent the
-    way the dialog's Translation dropdown sends a choice; without it the
-    field stays blank and the saved one translates. Its evidence names which.
+    way the dialog's Translation dropdown sends a choice; without it
+    Hunyuan (refuse_paid), or with E2E_ALLOW_PAID=1 the saved one. Its evidence names which.
     `upload` is a file sent with it (the advanced options' subtitle file),
     `fields` more of the dialog's fields (num_speakers)."""
     form = {"download_id": held(ctx, ctx["args"].clip), "language": "Korean", "language_code": "ko",
@@ -503,7 +518,7 @@ def step_settings(ctx):
     """A setting written, read back, and put back: the interface language,
     turned from "auto" to the language the engine already speaks (or from a
     chosen language to "auto") for the moment it takes to read it. The keys
-    and the Share usage data switch are left alone: a key changed even briefly
+    and the Privacy switch (share_usage) are left alone: a key changed even briefly
     can fail somebody's dub, and the switch written back as on can turn the
     sending on where it was only ever off by the environment."""
     status, now = api("GET", "/api/settings")
@@ -601,28 +616,30 @@ def step_captions(ctx):
 SHELL_EDITION_LINE = "PERSODUB_EDITION opensource stronghamjji/PersoDub"
 
 
-def step_edition(ctx):
-    """Which edition the app answers as, the open-source one: GET /api/setup's
-    default Dubbing mode is "local" (app/setup.py _fallback), with --kit,
-    kit.env holds no PERSODUB_EDITION=production line, and with --logs, the
-    last PERSODUB_EDITION line of shell.log (desktop/main.js writes one a
-    launch) names the open-source build and its repository."""
+def step_default_mode(ctx):
+    """Where a dub runs when nothing is chosen: GET /api/setup's default
+    Dubbing mode is "local" (app/setup.py _fallback). With --kit, the
+    PERSODUB_EDITION lines of kit.env are reported: the app neither reads nor
+    writes one, and a kit an older version made may still hold its line. With
+    --logs, the last PERSODUB_EDITION line of shell.log (desktop/main.js
+    writes one a launch) names the open-source build and its repository."""
     status, setup = api("GET", "/api/setup")
     if status != 200:
         raise Fail(f"GET /api/setup: HTTP {status} {detail(setup)}")
     mode = (setup.get("defaults") or {}).get("dub_mode")
+    # defaults are kit.env's choice where one is saved (app/setup.py default_for):
+    # the fallback shows only on a kit with no DUB_MODE, which this run does not write.
+    if "dub_mode" in (setup.get("saved") or []):
+        raise Skip(f"a Dubbing mode is saved in kit.env ({mode}), so the fallback is not what GET /api/setup answers")
     if mode != "local":
-        raise Fail(f"the default Dubbing mode is {mode!r}, not 'local' (opensource edition)")
-    said = f"opensource: defaults.dub_mode {mode}, choices {setup['choices']['dub_mode']}"
+        raise Fail(f"the default Dubbing mode is {mode!r}, not 'local'")
+    said = f"defaults.dub_mode {mode}, choices {setup['choices']['dub_mode']}"
     if not ctx["args"].kit:
         said += "; kit.env not read (no --kit)"
     else:
         with open(os.path.join(ctx["args"].kit, "kit.env"), encoding="utf-8") as f:
             editions = [line.strip() for line in f if line.strip().startswith("PERSODUB_EDITION=")]
-        production = [line for line in editions if line.split("=", 1)[1].strip() == "production"]
-        if production:
-            raise Fail(f"kit.env has {len(production)} PERSODUB_EDITION=production line(s) for the opensource edition")
-        said += f"; kit.env: {len(production)} production lines, edition lines {editions or 'none'}"
+        said += f"; kit.env edition lines (an older version's): {editions or 'none'}"
     if not ctx["args"].logs:
         return said + "; shell.log not read (no --logs)"
     # A line is "<day> <time> - shell - INFO - <text>" (desktop/src/logLine.js).
@@ -709,12 +726,18 @@ def step_unused_routes(ctx):
     if spoke <= MIN_SAY_SECONDS:
         raise Fail(f"tts/say gave {spoke:.2f}s of wav, not more than {MIN_SAY_SECONDS}s")
     said.append(f"tts/say 200, wav {spoke:.2f}s")
-    status, out = api("POST", "/api/translate", json_body={"texts": ["This is the best view in all of Paris."],
-                                                           "target_lang": "Korean", "source_lang": "en"}, timeout=600)
-    words = (out.get("translations") or [""])[0] if status == 200 else ""
-    if not flat(words):
-        raise Fail(f"translate: HTTP {status} {detail(out)}")
-    said.append(f"translate 200, 1 line ({len(words)} characters)")
+    # This route takes no translator: it uses the default one.
+    _, setup = api("GET", "/api/setup")
+    default = setup["defaults"]["translator"]
+    if not ALLOW_PAID and default not in FREE_TRANSLATORS:
+        said.append(f"translate not asked: the default translator is {default}, and E2E_ALLOW_PAID is not 1")
+    else:
+        status, out = api("POST", "/api/translate", json_body={"texts": ["This is the best view in all of Paris."],
+                                                               "target_lang": "Korean", "source_lang": "en"}, timeout=600)
+        words = (out.get("translations") or [""])[0] if status == 200 else ""
+        if not flat(words):
+            raise Fail(f"translate: HTTP {status} {detail(out)}")
+        said.append(f"translate 200, 1 line ({len(words)} characters)")
     frame = os.path.join(ctx["files"], "subtitle-preview.jpg")
     status, got = fetch(f"/api/dub/result/{jid}/subtitle_preview?preset=sticker", frame)
     with open(frame, "rb") as f:
@@ -813,7 +836,7 @@ STEPS =(("1. Engines and settings answer", step_answers),
          ("7. Settings round trip", step_settings),
          ("8. The dub's step timings", step_timings),
          ("9. Subtitles on their own", step_captions),
-         ("10. The edition", step_edition),
+         ("10. The default Dubbing mode", step_default_mode),
          ("11. A dub with its subtitle file", step_srt_dub),
          ("12. Remake the voices (redub)", step_redub),
          ("13. The six routes no screen calls", step_unused_routes),
@@ -885,15 +908,16 @@ def main():
     parser.add_argument("--clip", required=True, help="about 10 seconds of English speech")
     parser.add_argument("--subs-clip", required=True, help="about 10 seconds with subtitles burned in")
     parser.add_argument("--out", required=True, help="folder for report.md, report.json and the files fetched")
-    parser.add_argument("--perso", action="store_true", help="also dub through Perso (spends credits)")
+    parser.add_argument("--perso", action="store_true", help="also dub through Perso (spends credits; needs E2E_ALLOW_PAID=1)")
     parser.add_argument("--translator", help="the dub's translator, any name in app/engines_status.py "
-                                             "TRANSLATORS (e.g. hunyuan); default: the saved one")
+                                             "TRANSLATORS (e.g. hunyuan); default: hunyuan, or the saved one with E2E_ALLOW_PAID=1")
     parser.add_argument("--srt", help="a subtitle file for step 11's dub, cues in Korean; "
                                       "default: three cues the run writes")
     parser.add_argument("--kit", help="the app's kit folder, whose kit.env step 10 reads")
     parser.add_argument("--logs", help="the app's logs folder, whose shell.log step 10 reads and whose "
                                        "job-<id>.log steps 15 and 16 read; default: the job record's log")
     args = parser.parse_args()
+    refuse_paid(parser, args)
     global BASE, FFPROBE
     BASE, FFPROBE = args.base.rstrip("/"), find_ffprobe()
     if not FFPROBE:

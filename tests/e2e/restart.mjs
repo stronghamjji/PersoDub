@@ -22,6 +22,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { connect, sleep, shown, isOpen, isClosed, onHome } from "./lib/cdp.mjs";
+import { dubFromHome } from "./lib/home.mjs";
 import { parseEnvFile, withKitEnvValue } from "../../desktop/src/kitEnv.js";
 
 const { values: opt } = parseArgs({ options: {
@@ -172,7 +173,9 @@ async function windowPage() {
     js,
     url: () => js("location.href"),
     async click(sel) {
-      const r = await js(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+      // The selector as a JS string, with the characters that could end a script written as escapes.
+      const quoted = JSON.stringify(sel).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+      const r = await js(`(() => { const b = document.querySelector(${quoted}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) {
         await send("Input.dispatchMouseEvent", { type, x: r[0], y: r[1], button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
       }
@@ -236,7 +239,7 @@ async function toHome() {
   for (const id of ["#exportOverlay", "#deleteOverlay"]) {
     if (await app.inPage(isOpen, id).catch(() => false)) await app.key("Escape");
   }
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn", 20000);
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome", 20000);
   await app.waitFor("the Home screen", 10000, onHome);
 }
 const dubOnScreen = (jid) => document.body.dataset.screen === "done" && document.body.dataset.jobId === jid
@@ -271,7 +274,7 @@ async function openExport() {
 }
 async function closeExport() {
   if (!(await app.inPage(isOpen, "#exportOverlay"))) return;
-  await app.click("#exportCloseBtn", 120000);
+  await app.click("#exportCloseX", 120000);
   await app.waitFor("the Download dialog to close", 5000, isClosed, "#exportOverlay");
 }
 // `row` alone ticked, Download pressed, and the row saved: the line under the rows then.
@@ -280,7 +283,7 @@ async function downloadRow(row, ms = 120000) {
     .map((a) => [a.dataset.row, a.getAttribute("aria-checked") === "true"]));
   for (const [id, on] of rows) {
     if (on === (id === row)) continue;
-    await app.click(`#exportList a[data-row="${id}"]`);
+    await app.click(`#exportList a[data-row="${id}"] .export-check`);
     await app.waitFor(`${id} ${on ? "unticked" : "ticked"}`, 5000, (i, v) => document.querySelector(`#exportList a[data-row="${i}"]`)
       .getAttribute("aria-checked") === String(v), id, !on);
   }
@@ -306,17 +309,6 @@ const added = (before, dirs) => filesIn(dirs).filter((p) => !before.includes(p))
 const today = () => new Date().toLocaleDateString("sv-SE");
 const downloadsDirs = (day) => [...new Set([today(), day])].map((d) => join(DOWNLOADS, d));
 const loose = (before, day, name) => [...added(before, downloadsDirs(day)), ...(existsSync(join(DOWNLOADS, name)) ? [join(DOWNLOADS, name)] : [])];
-// A saved file out of Downloads into the run's folder, its emptied folders after it.
-function moveOut(path, into) {
-  mkdirSync(into, { recursive: true });
-  const to = join(into, basename(path));
-  copyFileSync(path, to);
-  unlinkSync(path);
-  for (let d = dirname(path); d !== DOWNLOADS; d = dirname(d)) {
-    try { rmdirSync(d); } catch { break; }
-  }
-  return to;
-}
 const rel = (p) => p.replace(`${out}/`, "<out>/").replace(`${DOWNLOADS}/`, "~/Downloads/");
 
 // ---- the steps ----
@@ -355,27 +347,18 @@ const steps = [
     setKit(DIR_KEY, gone);
     const job = s.job;
     if (!(await app.inPage(dubOnScreen, job.id))) await openNewestDub();
-    const rows = await openExport();
+    await openExport();
     const said = app.tr("Cannot find {folder}.", { folder: "gone" });
     const times = (t) => t.split(said).length - 1;
     const dialogText = () => document.querySelector("#exportOverlay").innerText;
     const line = await app.inPage(where);
     const n1 = times(await app.inPage(dialogText));
     if (n1 !== 1) throw new Error(`the dialog says "${said}" ${n1} times before the download: "${line}"`);
-    const row = rows.includes("srt") ? "srt" : "audio";
-    const into = join(DOWNLOADS, job.day, job.project);
-    const before = filesIn([into, DL]);
-    const after = await downloadRow(row);
-    const n2 = times(await app.inPage(dialogText));
-    if (n2 !== 1) throw new Error(`the dialog says "${said}" ${n2} times after the download: "${after}"`);
+    // Not downloaded: the file would land in the person's own Downloads.
     await app.shot("p3-folder-gone");
-    const files = added(before, into);
-    if (files.length !== 1) throw new Error(`${files.length} new file(s) in ~/Downloads/${job.day}/${job.project}`);
     if (existsSync(gone)) throw new Error("the app made the missing folder");
-    if (added(before, DL).length) throw new Error(`a file went into dl: ${added(before, DL).map(rel)}`);
-    const kept = moveOut(files[0], join(out, "p3"));
     await closeExport();
-    return `before "${line}" (1 time), after ${row} "${after}" (1 time); ${basename(kept)} landed in ~/Downloads/${job.day}/${job.project}, moved to ${rel(kept)}`;
+    return `"${line}" (1 time); nothing downloaded: it would go to the person's own Downloads`;
   } },
 
   { id: "P4", hold: "downloads", name: "erased video and Save video under the picked folder", async run() {
@@ -406,15 +389,13 @@ const steps = [
       await closeExport();
       notes.push(`erase ${er.id}: "${after}", ${rel(files[0])} ${(statSync(files[0]).size / 1e6).toFixed(2)} MB, 0 new under ~/Downloads`);
     }
-    // Save video: a copy of the clip through Home's banner, the Video row alone.
+    // Save video: a copy of the clip through Home's Dubbing page, the Video row alone.
     await toHome();
     const drafts = await app.js(`localStorage.getItem("persodub.drafts") || "[]"`);
     mkdirSync(join(out, "in"), { recursive: true });
     const clip = join(out, "in", `e2e-restart-save-${stamp}.mp4`);
     copyFileSync(opt.video, clip);
-    await app.click("#homeSaveCard");
-    await app.waitFor("the link field asked for", 5000, () => document.activeElement === document.querySelector("#linkInput"));
-    await app.feed("#uploadZone .home-banner-head", clip);
+    await dubFromHome(app, clip);
     await app.waitFor("the held video with Start lit", 120000, () => !document.querySelector("#draftSetup").hidden
       && !document.querySelector("#draftStartBtn").disabled);
     const rows = await openExport();
@@ -433,6 +414,8 @@ const steps = [
     await toHome();
     const left = await app.js(`JSON.parse(localStorage.getItem("persodub.drafts") || "[]").map((d) => d.downloadId)`);
     for (const id of left.filter((id) => !JSON.parse(drafts).some((d) => d.downloadId === id))) {
+      // The "..." button shows only on a card the pointer or the focus is on.
+      await app.js(`document.querySelector('#projectsGrid .proj-more[data-more-draft="${id}"]').closest(".proj-card").focus()`);
       await app.click(`#projectsGrid .proj-more[data-more-draft="${id}"]`);
       await app.waitFor("the card menu", 5000, shown, "#projectMenuDelete");
       await app.click("#projectMenuDelete");
@@ -510,7 +493,8 @@ const steps = [
     await quit();
     await bootNormally();
     await attach();
-    await app.waitFor("Home", 20000, onHome);
+    // A normal boot opens a new dubbing, not Home, unless a project was open.
+    await toHome();
     if (starts1 !== 1 || starts2 !== 2) throw new Error(`backend START lines: ${starts1} then ${starts2}, not 1 then 2`);
     if (!same) throw new Error(`the screen after Try again differs: ${JSON.stringify(again.text)}`);
     if (port !== PORT) throw new Error(`the failing boot used port ${port}`);
@@ -543,7 +527,8 @@ const steps = [
     rmdirSync(empty);
     await bootNormally();
     await attach();
-    await app.waitFor("Home", 20000, onHome);
+    // A normal boot opens a new dubbing, not Home, unless a project was open.
+    await toHome();
     if (kitShown !== empty) throw new Error(`the screen names the kit "${kitShown}", not the empty folder`);
     if (missing !== 4) throw new Error(`the screen lists ${missing} missing files, not 4`);
     return `"${text.join(" / ")}"; kit shown = the empty folder, ${missing} missing; terminal commands in its words: `

@@ -20,16 +20,19 @@ from app.i18n import t
 
 router = APIRouter()
 
-# The two videos a job's folder can hold, by the kind each is asked for as.
-_JOB_VIDEOS = {"job": "input.mp4", "join": JOIN_VIDEO}
+# A job's files by kind: "job" its original, "dubbed" the dub (dubbed.wav when
+# the original is an audio file), whose sound the timeline's waveform shows
+# while the player is on it, "join" the video brought to an audio project.
+_JOB_FILES = {"job": ("input.mp4",), "dubbed": ("dubbed.mp4", "dubbed.wav"), "join": (JOIN_VIDEO,)}
 
 
 def _source(kind: str, ident: str) -> str:
     path: Optional[str] = None
-    if kind in _JOB_VIDEOS:
+    if kind in _JOB_FILES:
         job = state.job_store.get(ident)
         work = work_dir_of(job) if job else ""
-        path = os.path.join(work, _JOB_VIDEOS[kind]) if work else None
+        found = [os.path.join(work, n) for n in _JOB_FILES[kind] if work and os.path.exists(os.path.join(work, n))]
+        path = found[0] if found else None
     elif kind == "download":
         d = download_store.get(ident)
         path = d.path if d is not None and d.status == "ready" else None

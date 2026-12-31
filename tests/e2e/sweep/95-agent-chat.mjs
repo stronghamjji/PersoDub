@@ -1,5 +1,5 @@
-// The sweep's Dub Agent chat: the conversation itself, on the newest finished
-// e2e- dub, once with Claude and once with Codex (AGENTS.md: every agent
+// The sweep's Dub Agent chat: the conversation itself, on a finished dub
+// this run made (lib/home.mjs ownDub), once with Claude and once with Codex (AGENTS.md: every agent
 // feature runs on both). Each pass picks its assistant in the model menu, asks
 // a question that needs no tool, has line 2 rewritten through the chat and put
 // back, stops a long turn, asks for a model download, reads the log for
@@ -10,6 +10,7 @@
 // Download button is counted, never pressed; a sign-in is never started.
 // Notes never carry an account address or a home folder's name.
 import { onHome, shown, sleep, Skip } from "../lib/cdp.mjs";
+import { signedIn, ownDub } from "../lib/home.mjs";
 
 export const area = "agent";
 
@@ -33,7 +34,7 @@ async function ready(app, s) {
   if (!s || !s.jobId) throw new Error("no finished dub was opened in the first step");
   const here = await app.inPage((jid) => document.body.dataset.screen === "done" && document.body.dataset.jobId === jid, s.jobId);
   if (!here) {
-    if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+    if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
     await app.waitFor("the Home screen", 10000, onHome);
     await app.click(`#projectsGrid .proj-card[data-job="${s.jobId}"]`, 20000);
     await app.waitFor("the finished dub and its table", 20000, (jid) => document.body.dataset.screen === "done"
@@ -62,10 +63,11 @@ const rowAt = (w, models) => {
     && (!w || k.querySelector(".menu-name").firstChild.nodeValue.trim() === w));
 };
 async function pick(app, vendor, model) {
+  if (!(await signedIn(app, vendor.toLowerCase()))) throw new Skip(`${vendor} not signed in`);
   if (await app.inPage(() => document.querySelector("#assistantMenu").hidden)) await app.click("#assistantModelBtn");
   const v = await app.waitFor(`${vendor} in the model menu`, 10000, rowAt, vendor, false);
   await app.click(`#assistantMenu > :nth-child(${v})`);
-  // Codex not signed in opens the ChatGPT sign-in instead of its models:
+  // Codex signed out meanwhile opens the ChatGPT sign-in instead of its models:
   // closed with its Cancel, never signed in, and the pass skipped.
   const opened = await app.waitFor(`${vendor}'s models`, 30000, () => document.querySelector("#chatgptSignInOverlay").classList.contains("open")
     ? "sign-in" : !!document.querySelector("#assistantMenu .menu-back"));
@@ -300,25 +302,19 @@ function pass(who) {
 }
 
 export const steps = [
-  { name: "open the newest finished e2e- dub and the conversation", looks: ["#projectsGrid", "#agentStrip"], stopsArea: true,
+  { name: "open this run's own dub and the conversation", looks: ["#projectsGrid", "#agentStrip"], stopsArea: true,
     async run(app, ctx) {
       const st = ctx.state.agent = {};
       st.pick = await app.js(`localStorage.getItem(${JSON.stringify(PICK_KEY)})`);
       st.label = await app.inPage(() => document.querySelector("#assistantModelLabel").textContent.trim());
       const dialog = await app.js(`document.querySelector(".modal-overlay.open")?.id || ""`);
       if (dialog) throw new Error(`#${dialog} is open; the area starts with no dialog in the way`);
-      if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+      if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
-      const { jobs } = await app.api("/api/dub/jobs");
-      // Only a dub Home has a card for: a dub that finished after Home last drew its grid has none yet.
-      const cards = await app.inPage(() => [...document.querySelectorAll("#projectsGrid .proj-card[data-job]")].map((c) => c.dataset.job));
-      const done = jobs.filter((j) => String(j.title || j.project || "").startsWith("e2e-") && j.kind === "dub"
-        && j.status === "done" && j.dub_mode === "local" && cards.includes(j.id));
-      let job = null;
-      for (const j of done) {
-        if ((await script(app, j.id)).length === 3) { job = j; break; }
-      }
-      if (!job) throw new Error(`no finished local e2e- dub of 3 lines among ${done.length}`);
+      // This run's own dub: the assistant is asked to change its line 2.
+      const job = await app.api(`/api/dub/jobs/${await ownDub(app, ctx, "b")}`);
+      const n = (await script(app, job.id)).length;
+      if (n !== 3) throw new Error(`this run's own dub ${job.id} has ${n} line(s), not 3`);
       st.jobId = job.id;
       await app.click(`#projectsGrid .proj-card[data-job="${job.id}"]`, 20000);
       await app.waitFor("the finished dub and its table", 20000, (jid) => document.body.dataset.screen === "done"
@@ -336,15 +332,17 @@ export const steps = [
       try { p = JSON.parse(st.pick || "null"); } catch { p = null; }
       p = p && p.agent ? p : { agent: "claude", model: "opus" };
       const vendor = p.agent === "claude" ? "Claude" : "Codex";
-      await pick(app, vendor, p.agent === "claude" ? (CLAUDE_LABELS[p.model] || p.model) : p.model);
+      // Signed out, it cannot be picked in the menu; the saved words below bring it back.
+      const there = await signedIn(app, p.agent);
+      if (there) await pick(app, vendor, p.agent === "claude" ? (CLAUDE_LABELS[p.model] || p.model) : p.model);
       // The saved words exactly as they were, or none, as at the start.
       await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; }, PICK_KEY, st.pick);
       const label = await app.inPage(() => document.querySelector("#assistantModelLabel").textContent.trim());
       await app.click("#paneAgent");
       await app.waitFor("the conversation to fold", 5000, () => !document.body.classList.contains("agent-open"));
-      await app.click("#homeBtn");
+      await app.click("#topbarBackHome");
       await app.waitFor("Home", 10000, onHome);
       await app.waitFor("the panel to be off Home", 5000, () => !document.querySelector("#agentStrip").getClientRects().length);
-      return `picked ${vendor} · ${p.model} again, label "${label}" (was "${st.label}"), saved pick restored; conversation folded, on Home, panel closed`;
+      return `${there ? `picked ${vendor} · ${p.model} again` : `${vendor} not signed in, not picked in the menu`}, label "${label}" (was "${st.label}"), saved pick restored; conversation folded, on Home, panel closed`;
     } },
 ];

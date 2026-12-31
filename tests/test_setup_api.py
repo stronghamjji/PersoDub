@@ -85,7 +85,33 @@ def test_an_edition_line_in_an_older_kit_changes_nothing(tmp_path, monkeypatch):
     monkeypatch.setenv("PERSODUB_BUILD_EDITION", "production")
     body = client.get("/api/setup").json()
     assert body["defaults"]["dub_mode"] == "local"
-    assert body["choices"]["voice"] == ["qwen3", "omnivoice"]
+    assert body["choices"]["voice"] == ["qwen3", "omnivoice", "moss"]
+
+
+def test_get_lists_only_the_stages_kit_env_holds(tmp_path, monkeypatch):
+    # The screen can tell "never chose a way to dub" from "chose the one the
+    # default happens to be": `saved` names only what kit.env holds.
+    _kit(tmp_path, monkeypatch, "PERSODUB_KIT_DIR=/x\nDUB_MODE=perso\n")
+    body = client.get("/api/setup").json()
+    assert body["saved"] == ["dub_mode"]
+    assert body["defaults"]["dub_mode"] == "perso"
+    (tmp_path / "kit" / "kit.env").write_text("PERSODUB_KIT_DIR=/x\n", encoding="utf-8")
+    body = client.get("/api/setup").json()
+    assert body["saved"] == []
+    assert body["defaults"]["dub_mode"] == "local"
+
+
+def test_a_value_no_stage_offers_or_an_empty_one_is_not_saved(tmp_path, monkeypatch):
+    _kit(tmp_path, monkeypatch, "PERSODUB_KIT_DIR=/x\nDUB_MODE=\nSTT_ENGINE=whisper\nVOICE_QUALITY=high\n")
+    assert dub_setup.saved_stages() == ["voice_quality"]
+
+
+def test_a_dub_mode_in_the_process_environment_counts_as_saved(tmp_path, monkeypatch):
+    # A server deployment has no kit.env, only the environment: that is a way
+    # to dub somebody chose, the same source default_for reads.
+    _kit(tmp_path, monkeypatch)
+    monkeypatch.setenv("DUB_MODE", "local")
+    assert dub_setup.saved_stages() == ["dub_mode"]
 
 
 def test_a_saved_dub_mode_beats_the_default(tmp_path, monkeypatch):
@@ -108,7 +134,7 @@ def test_without_a_key_start_asks_for_the_models_not_a_key(tmp_path, monkeypatch
     r = client.post("/api/dub/start", files={"video": ("v.mp4", b"vid", "video/mp4")},
                     data={"language": "Korean", "language_code": "ko"})
     assert r.status_code == 422
-    assert r.json()["detail"].startswith("Perso API dubbing needs an API key")
+    assert r.json()["detail"].startswith("The All-in-one dubbing model needs an API key")
 
 
 def test_a_key_cleared_in_kit_env_reads_as_no_key(tmp_path, monkeypatch):
@@ -134,8 +160,8 @@ def test_post_saves_a_default_and_the_next_read_sees_it(tmp_path, monkeypatch):
 
 def test_an_unsaved_quality_runs_as_the_fast_the_screen_shows(tmp_path, monkeypatch):
     # /api/setup answered "fast" while the count in force was the engine's
-    # own 4: an agent's Fast dub made four takes per line (0.6.2 full test,
-    # F10, 2026-09-16). What the screen shows is what runs.
+    # own 4: an agent's Fast dub made four takes per line (0.6.2,
+    # 2026-09-16). What the screen shows is what runs.
     _kit(tmp_path, monkeypatch)
     assert client.get("/api/setup").json()["defaults"]["voice_quality"] == "fast"
     assert dub_setup.default_n_takes() == 1

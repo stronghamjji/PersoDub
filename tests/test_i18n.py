@@ -107,7 +107,7 @@ def test_kit_env_auto_and_nonsense_both_mean_the_locale(undecided, tmp_path, mon
 
 
 def test_an_unknown_locale_is_english(undecided, monkeypatch):
-    monkeypatch.setenv("PERSODUB_LOCALE", "fr")
+    monkeypatch.setenv("PERSODUB_LOCALE", "ru")
     assert i18n.current_language() == "en"
 
 
@@ -150,6 +150,10 @@ def test_the_page_tables_are_served_by_name_only():
     assert isinstance(r.json(), dict)
     assert client.get("/i18n/app.ko.json").status_code == 404
     assert client.get("/i18n/..%2Fstatic%2Findex.html").status_code == 404
+    # The five's tables, Mexico's Spanish by its full name.
+    for code in i18n.LANGUAGES[1:]:
+        assert client.get("/i18n/ui.%s.json" % code).status_code == 200, code
+    assert client.get("/i18n/ui.ko-..%2F..json").status_code == 404
 
 
 # --- the engine's tables -------------------------------------------------------------
@@ -190,6 +194,14 @@ def test_every_translation_fills_the_same_placeholders_as_its_english_sentence()
             continue
         wrong = {k: v for k, v in _table(code).items() if names(k) != names(v)}
         assert wrong == {}, f"app.{code}.json says other {{names}} than the English"
+
+
+def test_the_cards_button_words_are_the_pages_in_every_language():
+    for path in sorted(TABLES.glob("app.*.json")):
+        code = path.name[len("app."):-len(".json")]
+        page = json.loads((ROOT / "static" / "i18n" / f"ui.{code}.json").read_text(encoding="utf-8"))
+        for word in ("Approve", "Download"):
+            assert _table(code)[word] == page[word], f"app.{code}.json: {word}"
 
 
 def test_the_english_table_is_the_sentences_themselves():
@@ -320,7 +332,36 @@ def test_the_advice_under_a_stage_that_stopped_is_said_in_both(korean_computer):
 def test_app_in_a_sentence_is_the_name_the_shell_passed(monkeypatch):
     monkeypatch.delenv(i18n.APP_NAME_ENV, raising=False)
     assert i18n.t("Quit and reopen {app}.") == "Quit and reopen PersoDub."
-    monkeypatch.setenv(i18n.APP_NAME_ENV, "PersoDubbing")
-    assert i18n.t("Quit and reopen {app}.") == "Quit and reopen PersoDubbing."
-    assert i18n.t("{app} answered {status}.", status=500) == "PersoDubbing answered 500."
-    assert i18n.both("Quit and reopen {app}.")[0] == "Quit and reopen PersoDubbing."
+    monkeypatch.setenv(i18n.APP_NAME_ENV, "ShellSays")
+    assert i18n.t("Quit and reopen {app}.") == "Quit and reopen ShellSays."
+    assert i18n.t("{app} answered {status}.", status=500) == "ShellSays answered 500."
+    assert i18n.both("Quit and reopen {app}.")[0] == "Quit and reopen ShellSays."
+
+
+def test_the_way_to_dub_is_named_free_on_your_pc_in_the_server_sentences():
+    """The length-limit sentence names the free way by its new name, in both
+    languages, and no sentence the engine says still calls it a local model."""
+    en, ko = _table("en"), _table("ko")
+    key = "This video is longer than your Perso plan allows. Upgrade your plan, or set Choose a model to Step models."
+    assert en[key] == key
+    assert "'단계별 모델'" in ko[key]
+    assert not any("Local model" in k for k in en)
+    assert not any("로컬 모델" in v for v in ko.values())
+
+
+def test_the_dubbing_and_separation_names_are_new_in_the_server_sentences():
+    en, ko = _table("en"), _table("ko")
+    assert ko["A dubbing made with the All-in-one dubbing model cannot be resumed here. Use Start over."].startswith("더빙 올인원 모델로 한 더빙은")
+    assert ko["The All-in-one dubbing model needs an API key. Open Settings and save your Perso API key, "
+              "or choose Step models."].startswith("더빙 올인원 모델로 더빙하려면")
+    assert ko["Background separation failed on this computer."] == "내 컴퓨터에서 배경음 분리에 실패했어요."
+    assert not any("Voice separation" in k or "Perso API dubbing" in k for k in en)
+
+
+def test_the_five_languages_are_settings_whatever_their_case(monkeypatch):
+    # Perso's workspace's five (owner, 2026-11-27), as desktop/src/i18n.js and ui/src/i18n.mjs.
+    assert i18n.LANGUAGES == ("en", "ko", "pt", "es", "es-MX")
+    assert i18n.resolve("es-mx") == "es-MX"
+    assert i18n.resolve("es-MX") == "es-MX"
+    monkeypatch.setenv(i18n.LOCALE_ENV, "es-MX")
+    assert i18n.resolve("auto") == "es-MX"

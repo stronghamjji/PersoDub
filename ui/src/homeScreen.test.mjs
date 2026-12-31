@@ -43,7 +43,7 @@ function harness({ fetchOk = true, storage = null } = {}) {
                           createElement: () => node("") };
   globalThis.fetch = async (url, init) => {
     log.calls.push(`${(init && init.method) || "GET"} ${url}${init && init.body ? " " + init.body : ""}`);
-    return { ok: fetchOk, json: async () => ({}) };
+    return { ok: fetchOk, json: async () => (url === "/api/settings/storage" ? { bytes: 1.5e9 } : {}) };
   };
   log.restore = () => { globalThis.fetch = real.fetch; globalThis.document = real.document; };
 
@@ -170,13 +170,13 @@ test("failed, cancelled and queued jobs each carry their own chip", (t) => {
   assert.match(html, /proj-dur">00:10</);  // c: 12-2=10s
 });
 
-test("an erase job wears the eraser mark and says what it did, not which languages", (t) => {
+test("an erase job is tagged Erase subtitles and says what it did, not which languages", (t) => {
   const h = harness();
   t.after(h.log.restore);
   h.api.renderProjects(JOBS());
   const html = h.$("projectsGrid").innerHTML;
   const card = html.slice(html.indexOf('data-job="f"'));
-  assert.match(card, /proj-kind/);
+  assert.match(card, /<em class="proj-type">Erase subtitles<\/em><\/span>/);
   assert.match(card, />Subtitles erased</);
 });
 
@@ -198,6 +198,27 @@ test("clicking a card opens it, and the \"...\" button opens the menu without op
   more.fire("click", e);
   assert.equal(e.stopped, true);
   assert.equal(h.$("projectCardMenu").hidden, false);
+});
+
+test("a card's menu opens over its button when there is no room under it", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  const was = globalThis.innerHeight;
+  globalThis.innerHeight = 800;
+  t.after(() => { globalThis.innerHeight = was; });
+  const more = makeEl("more-b");
+  more.dataset.more = "b";
+  h.$("projectsGrid").qs[".proj-more"] = [more];
+  h.api.renderProjects(JOBS());
+  const menu = h.$("projectCardMenu");
+  menu.offsetHeight = 94;
+  // The last row at 1280x800: under the button the menu's Delete ended at 892.
+  more.getBoundingClientRect = () => ({ top: 770, bottom: 794, right: 1200 });
+  more.fire("click", clickEvent(more));
+  assert.equal(menu.style.top, "672px");
+  more.getBoundingClientRect = () => ({ top: 300, bottom: 324, right: 1200 });
+  more.fire("click", clickEvent(more));
+  assert.equal(menu.style.top, "328px");
 });
 
 test("Delete in the menu hands the job to the page's own confirm dialog", (t) => {
@@ -232,7 +253,7 @@ test("Rename turns the card's name into a field, and Enter saves it", async (t) 
 
   input.value = "New name";
   await input.fire("keydown", { key: "Enter", preventDefault() {} });
-  assert.deepEqual(h.log.calls, [
+  assert.deepEqual(h.log.calls.filter((c) => c !== "GET /api/settings/storage"), [
     'POST /api/dub/jobs/a/title {"title":"New name"}',
   ]);
   // Back to a plain name once saved.
@@ -354,13 +375,32 @@ test("an audio draft's card is a waveform tile where a video's is a frame of it"
   assert.match(card, /<div class="proj-name">talk\.wav<\/div><div class="proj-meta">Not dubbed yet<\/div>/);
 });
 
+// The drafts stood first whatever their age, the finished work under them (owner, 2026-12-03).
+test("drafts and projects are one row of cards, the last worked on first; a draft with no time is last", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  const at = (iso) => new Date(iso).getTime();
+  h.api.renderProjects([
+    { id: "new", status: "done", project: "New", created: "2026-12-03T10:00:00" },
+    { id: "old", status: "done", project: "Old", created: "2026-12-01T10:00:00" },
+  ]);
+  h.api.renderDrafts([
+    { ...KEPT[0], downloadId: "aaaaaaaa", at: at("2026-12-03T11:00:00") },
+    { ...KEPT[0], downloadId: "bbbbbbbb", at: at("2026-12-02T10:00:00") },
+    { ...KEPT[0], downloadId: "cccccccc" },   // kept by an older build: no time
+  ]);
+  const html = h.$("projectsGrid").innerHTML;
+  assert.deepEqual([...html.matchAll(/data-(?:draft|job)="(\w+)" tabindex/g)].map((m) => m[1]),
+    ["aaaaaaaa", "new", "bbbbbbbb", "old", "cccccccc"]);
+});
+
 // A draft left on the Erase tab read "Not dubbed yet" (2026-10-21).
-test("a draft left on the Erase tab says what it was being made into, with the eraser", (t) => {
+test("a draft left on the Erase tab says what it was being made into, tagged Erase subtitles", (t) => {
   const h = harness();
   t.after(h.log.restore);
   h.api.renderDrafts([{ ...KEPT[0], tab: "erase" }]);
   const erase = h.$("projectsGrid").innerHTML;
-  assert.match(erase, /<span class="proj-kind" title="Erase subtitles"><svg viewBox="0 0 24 24" width="12" height="12">/);
+  assert.match(erase, /<span class="proj-tags"><em class="proj-type">Erase subtitles<\/em><\/span>/);
   assert.match(erase, /<span class="proj-chip proj-chip-muted">Draft<\/span>/);
   assert.match(erase, /<div class="proj-meta">Not erased yet<\/div>/);
   // The Korean the owner approved names the tool (2026-10-21).
@@ -369,7 +409,7 @@ test("a draft left on the Erase tab says what it was being made into, with the e
   // The same draft moved to Dubbing is drawn again with its own words.
   h.api.renderDrafts([{ ...KEPT[0], tab: "dubbing" }]);
   const again = h.$("projectsGrid").innerHTML;
-  assert.doesNotMatch(again, /proj-kind/);
+  assert.match(again, /<em class="proj-type">Dubbing<\/em><\/span>/);
   assert.match(again, /data-draft="0a1b2c3d"[^]*?<div class="proj-meta">Not dubbed yet<\/div>/);
 });
 
@@ -422,6 +462,58 @@ test("a project of two languages is one card that names both and opens the newes
   assert.deepEqual(h.log.opened, ["en2"]);
 });
 
+// One video taken on from tool to tool is one card too (owner, 2026-11-27):
+// each result after the first names the first as its project_id
+// (app/api/chain.py). The card wears the tools in the order they were used.
+const RUN = () => [
+  { id: "c3", kind: "captions", status: "done", project: "Paris", project_id: "e1", created: "2026-11-27T10:09" },
+  { id: "d2", status: "done", project: "Paris", language: "English", language_code: "en",
+    project_id: "e1", created: "2026-11-27T10:05" },
+  { id: "e1", kind: "erase", status: "done", project: "Paris", created: "2026-11-27T10:00" },
+];
+
+test("a video taken on from tool to tool is one card that names the tools in order and opens the last", async (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  const card = makeEl("card");
+  card.dataset.job = "c3";
+  h.$("projectsGrid").qs[".proj-card"] = [card];
+  h.api.renderProjects(RUN());
+  const html = h.$("projectsGrid").innerHTML;
+  assert.equal((html.match(/class="proj-card"/g) || []).length, 1);
+  assert.match(html, /data-job="c3"[^]*?<em class="proj-type">Erase subtitles → Dubbing → Burn in subtitles<\/em><em class="proj-lang">English<\/em>/);
+  // The tools are not languages.
+  assert.doesNotMatch(html, /proj-lang">Dubbing</);
+  await card.fire("click");
+  assert.deepEqual(h.log.opened, ["c3"]);
+});
+
+// 2026-11-29: Erase another part, then Cancel, hid the
+// finished erase behind the cancelled one on the card.
+test("a card opens its newest job that was not cancelled, so a finished one is not hidden and a failure is told", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  const run = [
+    { id: "e3", kind: "erase", status: "error", project: "Paris", project_id: "e1", created: "2026-11-29T10:09" },
+    { id: "e2", kind: "erase", status: "cancelled", project: "Paris", project_id: "e1", created: "2026-11-29T10:05" },
+    { id: "e1", kind: "erase", status: "done", project: "Paris", created: "2026-11-29T10:00" },
+  ];
+  // Cancelled over finished: the finished one, with no chip.
+  h.api.renderProjects(run.slice(1));
+  const html = h.$("projectsGrid").innerHTML;
+  assert.match(html, /data-job="e1"/);
+  assert.doesNotMatch(html, /proj-chip/, "the finished one carries no chip");
+  // A newer one that failed is the card's, with its chip (owner, 2026-11-29).
+  h.api.renderProjects(run);
+  assert.match(h.$("projectsGrid").innerHTML, /data-job="e3"[^]*proj-chip-bad/);
+  // Nothing but cancelled: the newest, as before.
+  h.api.renderProjects([run[1]]);
+  assert.match(h.$("projectsGrid").innerHTML, /data-job="e2"/);
+  // One still running stays the card's.
+  h.api.renderProjects([{ ...run[1], status: "running" }, run[2]]);
+  assert.match(h.$("projectsGrid").innerHTML, /data-job="e2"/);
+});
+
 test("an old job without a project keeps its own card and its own line", (t) => {
   const h = harness();
   t.after(h.log.restore);
@@ -456,7 +548,7 @@ test("Rename on a project's card renames every language", async (t) => {
   await h.$("projectMenuRename").fire("click");
   input.value = "Kittens";
   await input.fire("keydown", { key: "Enter", preventDefault() {} });
-  assert.deepEqual(h.log.calls, [
+  assert.deepEqual(h.log.calls.filter((c) => c !== "GET /api/settings/storage"), [
     'POST /api/dub/jobs/en2/title {"title":"Kittens"}',
     'POST /api/dub/jobs/ko1/title {"title":"Kittens"}',
   ]);
@@ -584,6 +676,22 @@ test("a picture the server had none for is asked for again when the cards are pa
   assert.equal(card.querySelector(".proj-thumb").kids[0].className, "proj-img");
 });
 
+test("a Text to Speech card with no video asks for no picture: the server has none (K63)", (t) => {
+  // Each painting asked again and got a 404: 123 of 123 text-only jobs on the test rig, 2026-12-20.
+  const h = harness();
+  t.after(h.log.restore);
+  const grid = liveGrid(h);
+  const jobs = [{ id: "v1", kind: "voice", status: "done", created: "2026-12-20T02:00:00" },
+                { id: "v2", kind: "voice", status: "done", video_name: "a.mp4", created: "2026-12-20T01:00:00" }];
+  h.api.renderProjects(jobs);
+  assert.doesNotMatch(grid.innerHTML, /jobs\/v1\/thumb/);
+  assert.match(grid.innerHTML, /jobs\/v2\/thumb/);
+  const thumb = cardOf(grid, "v1").querySelector(".proj-thumb");
+  thumb.querySelector(".proj-img").remove();   // the test's card always has one
+  h.api.renderProjects(jobs);
+  assert.equal(thumb.kids.some((k) => k.className === "proj-img"), false);
+});
+
 // A long list is a lot to face (owner, 2026-10-23): Collapse folds the cards
 // away to the heading row, and the next start remembers it.
 test("Collapse folds the grid away and Expand brings it back, remembered for the next start", (t) => {
@@ -628,4 +736,61 @@ test("opening the search unfolds a folded grid", (t) => {
   assert.equal(h.$("projectsGrid").hidden, false);
   assert.match(h.$("projectFoldBtn").innerHTML, /<span>Collapse<\/span>$/);
   assert.equal(kept.get(FOLD_KEY), "0");
+});
+
+// Perso's project cards (owner, 2026-11-24): at the picture's bottom left what
+// the project is and its languages, as Perso's 더빙 · Korean tags.
+test("a card wears Perso's tags: what it is, then its languages", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.api.renderProjects([...JOBS(), ...FAMILY()]);
+  const html = h.$("projectsGrid").innerHTML;
+  const card = (id) => html.slice(html.indexOf(`data-job="${id}"`)).split('<div class="proj-card"')[0];
+  assert.match(card("a"), /<span class="proj-tags"><em class="proj-type">Dubbing<\/em><em class="proj-lang">English<\/em><\/span>/);
+  assert.match(card("en2"), /<em class="proj-type">Dubbing<\/em><em class="proj-lang">Korean<\/em><em class="proj-lang">English<\/em>/);
+  assert.match(card("f"), /<span class="proj-tags"><em class="proj-type">Erase subtitles<\/em><\/span>/);
+  assert.doesNotMatch(html, /proj-kind/);
+});
+
+test("All, Dubbing and Erase subtitles narrow the grid to that kind, drafts too", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.api.renderDrafts([{ downloadId: "dr1", name: "Kept", ranges: [[0, 5]], tab: "erase" }]);
+  h.api.renderProjects(JOBS());
+  h.$("projFilterErase").fire("click");
+  let html = h.$("projectsGrid").innerHTML;
+  assert.deepEqual([...html.matchAll(/data-(?:job|draft)="([^"]*)"/g)].map((m) => m[1]), ["dr1", "f"]);
+  assert.equal(h.$("projFilterErase").attrs["aria-pressed"], "true");
+  assert.equal(h.$("projFilterAll").attrs["aria-pressed"], "false");
+  h.$("projFilterDub").fire("click");
+  html = h.$("projectsGrid").innerHTML;
+  assert.deepEqual([...html.matchAll(/data-(?:job|draft)="([^"]*)"/g)].map((m) => m[1]), ["a", "b", "c", "d", "e"]);
+  h.$("projFilterAll").fire("click");
+  assert.equal([...h.$("projectsGrid").innerHTML.matchAll(/data-(?:job|draft)="/g)].length, 7);
+});
+
+// Where the projects are kept, above them (owner, 2026-11-26, answer A):
+// "Saved on this computer · 6 projects · 1.5 GB · Open folder".
+test("Home says where the projects are kept, how many and how big, and opens their folder", async (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  h.$("storageLine").hidden = true;
+  h.api.renderProjects([]);
+  await settle();
+  assert.equal(h.$("storageLine").hidden, true, "nothing kept yet, nothing to say");
+  h.api.renderProjects(JOBS());
+  await settle();
+  assert.equal(h.$("storageLine").hidden, false);
+  assert.equal(h.$("storageWords").textContent, "Saved on this computer · 6 projects · 1.5 GB");
+  // The size is asked again only when the number of projects changes.
+  h.api.renderProjects(JOBS());
+  await settle();
+  assert.equal(h.log.calls.filter((c) => c === "GET /api/settings/storage").length, 1);
+  h.api.renderProjects(JOBS().slice(0, 1));
+  await settle();
+  assert.equal(h.$("storageWords").textContent, "Saved on this computer · 1 project · 1.5 GB");
+  assert.equal(h.log.calls.filter((c) => c === "GET /api/settings/storage").length, 2);
+  await h.$("storageOpen").fire("click");
+  assert.ok(h.log.calls.includes("POST /api/settings/reveal-output"));
 });

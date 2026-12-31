@@ -90,8 +90,15 @@ test("the build's repository goes from the window's arguments through the preloa
   const flag = preload.match(/const REPO_ARG = "([^"]+)";/)?.[1];
   assert.ok(flag, "the preload no longer names the flag it reads the repository from");
   assert.match(preload, /^\s*repo: process\.argv\.find\(\(a\) => a\.startsWith\(REPO_ARG\)\)/m);
-  assert.ok(mainCode.includes(`additionalArguments: [\`${flag}`), `the main process does not pass ${flag} to the window`);
+  assert.ok(mainCode.includes(`\`${flag}\${repo}\``), `the main process does not pass ${flag} to the window`);
   assert.match(pageCode, /window\.persodubShell\?\.repo\b/, "no page reads persodubShell.repo");
+});
+
+// There is one build, so the page is told no edition and none asks which it is.
+test("the window hands the page no edition", () => {
+  assert.doesNotMatch(preload, /EDITION_ARG|dataset\.edition/);
+  assert.doesNotMatch(mainCode, /--persodub-edition=/);
+  assert.doesNotMatch(pageCode, /persodubShell\??\.edition\b/);
 });
 
 // The computer's language the same way: the window passes it, the preload reads

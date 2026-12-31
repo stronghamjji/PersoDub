@@ -10,7 +10,7 @@
 // #keyCancel), and the dropdowns that need a key: #dubModeSelect, #sepSelect,
 // #sttSelect and #translateSelect.
 import { t } from "./i18n.mjs";
-import { record as recordStep } from "./events.mjs";
+import { record as recordStep, keyPress } from "./events.mjs";
 
 /**
  * @param {object} deps
@@ -102,11 +102,13 @@ export function initKeyWindow({ $, keySaved, onSaved, persoKeyLink = () => null,
     $("keyError").textContent = "";
     $("keySave").disabled = true;
     $("keyOverlay").classList.add("open");
+    record("key_window_shown", { kind, space_only: spaceOnly });   // beside key_saved: opened and left is the difference
     if (spaceOnly) loadKeySpaces(null);
     else $("keyInput").focus();
   }
   function closeKey(keep) {
     $("keyOverlay").classList.remove("open");
+    $("keyInput").value = "";   // a key typed and left must not stay in the page (2026-12-31)
     const ask = keyAsk;
     keyAsk = null;
     if (ask && !keep && ask.sel) {
@@ -136,11 +138,10 @@ export function initKeyWindow({ $, keySaved, onSaved, persoKeyLink = () => null,
     keyLookupTimer = setTimeout(() => loadKeySpaces(key), 400);   // a paste settles at once
   });
   $("keySpace").addEventListener("change", paintKeySave);
-  $("keyInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("keySave").disabled) $("keySave").click(); });
-  $("keyCancel").addEventListener("click", () => closeKey(false));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && $("keyOverlay").classList.contains("open")) { e.stopPropagation(); closeKey(false); }
-  }, true);
+  $("keyInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("keySave").disabled) { keyPress($("keySave")); $("keySave").click(); } });
+  // Escape, the X and a press outside all come here (ui/src/escapeKey.mjs), and Escape in its open workspace list
+  // closes the list alone: a listener of its own caught the key first and closed the window under it (2026-12-30).
+  $("keyOverlay").addEventListener("dismiss", () => closeKey(false));
   $("keySave").addEventListener("click", async () => {
     if (!keyAsk) return;
     $("keySave").disabled = true;

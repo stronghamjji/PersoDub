@@ -46,11 +46,13 @@ function write(list) {
  * A job without an id is never remembered -- there is nothing to remember it
  * by -- and answers false, so it still gets counted exactly as it did before.
  */
-export function countedOnce(jobId) {
+export function countedOnce(jobId, status = "") {
   if (!jobId || typeof jobId !== "string") return false;
   const list = read();
-  if (list.includes(jobId)) return true;
-  list.push(jobId);
+  // A bare id (kept by an older build) covers every ending of that job.
+  const key = status ? `${jobId}:${status}` : jobId;
+  if (list.includes(jobId) || list.includes(key)) return true;
+  list.push(key);
   write(list);
   return false;
 }

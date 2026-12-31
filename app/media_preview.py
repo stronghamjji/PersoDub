@@ -2,10 +2,10 @@
 loudness of its sound, each made once with ffmpeg and kept beside the video.
 
 Two files, named after the video they describe:
-  <video>.filmstrip.jpg  N frames of FRAME_W x FRAME_H side by side, evenly
+  <video>.filmstrip180.jpg  N frames of FRAME_W x FRAME_H side by side, evenly
                          spaced over the video (the screen reads N off the
                          image's width)
-  <video>.waveform.json  {"rate": values per second, "duration": seconds,
+  <video>.waveform200.json  {"rate": values per second, "duration": seconds,
                          "peaks": RMS loudness 0..1}
 
 A kept file is used again only while it is newer than its video, so a video
@@ -25,11 +25,16 @@ from app import media
 from app.i18n import t
 from app.timeouts import scaled_timeout
 
-FRAME_W, FRAME_H = 69, 39
+# The Erase tab draws a frame 192 by 108 (ui/src/timeline.mjs), on screens of
+# two pixels to the point: the 69 by 39 of before was a blur there.
+FRAME_W, FRAME_H = 320, 180
+SLOT_W = 69              # how much timeline one frame stands for at zoom 1
 MAX_FRAMES = 60
 PX_PER_SEC = 77          # the timeline's scale at zoom 1
-PEAKS_PER_SEC = 25
-MAX_PEAKS = 6000         # an hour of video still answers in a few kilobytes
+# 200 a second: zoomed all the way in (616px a second) the timeline draws a
+# value every 3px. The 25 of before were pulled wide there (owner, 2026-11-26).
+PEAKS_PER_SEC = 200
+MAX_PEAKS = 240_000      # twenty minutes at full detail, about 1.4 MB; longer is merged
 SAMPLE_RATE = 4000       # enough to see speech by, small enough to add up fast
 # Past this, frames are taken from keyframes only: decoding every frame of a
 # long video to keep sixty of them would take minutes.
@@ -60,14 +65,14 @@ def frame_count(duration: float) -> int:
     """One frame per strip-width of timeline at zoom 1, at most MAX_FRAMES."""
     if duration <= 0:
         return 1
-    return max(1, min(MAX_FRAMES, math.ceil(duration * PX_PER_SEC / FRAME_W)))
+    return max(1, min(MAX_FRAMES, math.ceil(duration * PX_PER_SEC / SLOT_W)))
 
 
 def filmstrip_command(video: str, out: str, duration: float) -> list:
     n = frame_count(duration)
     rate = n / duration if duration > 0 else 1
     # yuvj444p before the crop: in 4:2:0 a frame must be an even number of
-    # pixels wide, and 69 would come out as 68.
+    # pixels wide, so an odd width (the 69 of before) would come out one short.
     vf = (f"fps={rate:.6f},format=yuvj444p,"
           f"scale={FRAME_W}:{FRAME_H}:force_original_aspect_ratio=increase,"
           f"crop={FRAME_W}:{FRAME_H},tile={n}x1")
@@ -82,7 +87,7 @@ def waveform_command(video: str) -> list:
 
 
 def peaks_from_pcm(pcm: bytes, duration: float) -> dict:
-    """RMS per 1/25 s of 16-bit mono samples, scaled so the loudest is 1.
+    """RMS per 1/200 s of 16-bit mono samples, scaled so the loudest is 1.
 
     A long video's values are merged (the loudest of each group) until there
     are at most MAX_PEAKS of them; `rate` says how many stand for a second.
@@ -119,7 +124,9 @@ def filmstrip(video: str) -> str:
     """The film strip's path, made first when there is none (or an old one).
     An audio file has none, said the way an unreadable video is: ffmpeg would
     otherwise tile an album cover into one."""
-    out = video + ".filmstrip.jpg"
+    # Named for the frame's height: a strip kept from when frames were 39
+    # tall is not one of these, and the screen counts frames by their width.
+    out = f"{video}.filmstrip{FRAME_H}.jpg"
     with _lock_for(out):
         if _fresh(out, video):
             return out
@@ -145,7 +152,8 @@ def filmstrip(video: str) -> str:
 def waveform(video: str) -> dict:
     """The sound's loudness, made first when there is none (or an old one).
     A video with no sound answers an empty list."""
-    out = video + ".waveform.json"
+    # The rate in the name, so one kept at 25 a second is never read as this.
+    out = f"{video}.waveform{PEAKS_PER_SEC}.json"
     with _lock_for(out):
         if _fresh(out, video):
             with open(out, encoding="utf-8") as f:

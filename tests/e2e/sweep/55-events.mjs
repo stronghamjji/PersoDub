@@ -1,4 +1,4 @@
-// The sweep's button events: Settings > Privacy's "Share usage data" switch
+// The sweep's button events: Settings > Privacy's one switch ("Help improve")
 // turned on, two presses, and the shell's own count of what it kept
 // (persodubShell.sendEvents([]) only asks: {on, kept, sent, recent}); then
 // the switch off, two more presses, and nothing more kept. The switch is put
@@ -21,11 +21,11 @@ async function setSwitch(app, on) {
   await app.waitFor("the Settings dialog", 10000, isOpen, "#settingsOverlay");
   await app.click("#settingsTab-privacy");
   await app.waitFor("the Privacy tab", 5000, () => !document.querySelector("#settingsPanel-privacy").hidden);
-  if ((await app.inPage(() => document.querySelector("#shareToggle").checked)) !== on) {
-    await app.click("#shareToggle");
+  if ((await app.inPage(() => document.querySelector("#improveToggle").checked)) !== on) {
+    await app.click("#improveToggle");
     await app.click("#settingsSaveBtn");
   } else {
-    await app.click("#settingsCancelBtn");
+    await app.click("#settingsCloseBtn");
   }
   await app.waitFor("the Settings dialog to close", 10000, isClosed, "#settingsOverlay");
   if ((await app.api("/api/settings")).share_usage !== on) throw new Error(`share_usage did not become ${on}`);
@@ -37,7 +37,7 @@ async function pressTwo(app) {
   await app.click("#homeNavSettings");
   await app.waitFor("the Settings dialog", 10000, isOpen, "#settingsOverlay");
   await app.click("#settingsTab-about");
-  await app.click("#settingsCancelBtn");
+  await app.click("#settingsCloseBtn");
   await app.waitFor("the Settings dialog to close", 10000, isClosed, "#settingsOverlay");
 }
 

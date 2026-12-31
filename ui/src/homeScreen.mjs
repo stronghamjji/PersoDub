@@ -46,6 +46,24 @@ const CHIP = {
   get queued() { return [t("Queued"), "queued"]; },
 };
 
+// What a card is, said on its first tag and picked by the filters above the
+// grid (Perso's All / Dubbing / Lip sync pills, owner 2026-11-24).
+export const KIND_WORD = { dub: "Dubbing", erase: "Erase subtitles", separate: "Separate audio", captions: "Burn in subtitles", voice: "Text to Speech" };
+export const cardKind = (job) => (isErase(job) ? "erase" : isSeparate(job) ? "separate"
+  : job.kind === "captions" ? "captions" : job.kind === "voice" ? "voice" : "dub");
+const draftKind = (d) => (d.tab === "erase" ? "erase" : "dub");
+// The job a card stands for and opens: the project's newest that was not
+// cancelled, else its newest. A second erase cancelled hid the finished one
+// behind it, with no way back to it (2026-11-29). One that
+// failed stays the card's: a failure is told (owner, 2026-11-29).
+export const cardLead = (members) => members.find((j) => j.status !== "cancelled") || members[0];
+// A card's tools in the order they were used, one word for a run of the same
+// (owner, 2026-11-27: a video taken on from tool to tool is one card).
+export const cardSteps = (members) => [...members].reverse().map(cardKind).filter((k, i, a) => k !== a[i - 1]);
+const tagsHtml = (kinds, langs = []) => `<span class="proj-tags"><em class="proj-type">${
+  [].concat(kinds).map((k) => t(KIND_WORD[k])).join(" → ")}</em>${
+  langs.map((l) => `<em class="proj-lang">${escapeHtml(l)}</em>`).join("")}</span>`;
+
 /**
  * Wire the Projects grid to a page.
  *
@@ -71,11 +89,13 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
   let drafts = [];
   let menuDraftId = null;
   let query = "";
+  let kind = "all";
   let menuJobId = null;
   let renamingId = null;
   // What the grid last drew: the search, the card being renamed and its
   // cards in order. While those stay the same, the cards stay.
   let drawn = "";
+  let keptFor;   // the number of projects the storage line was last asked about
 
   function cardDuration(job) {
     if (job.trim) return fmtLength(job.trim.end - job.trim.start);
@@ -97,37 +117,35 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
   function cardMeta(members) {
     const langs = projectLanguages(members);
     return langs.length > 1 ? langs.map((j) => languageLabel(j, langName)).join(" · ")
-      : projectMeta(members[0], langName);
+      : projectMeta(cardLead(members), langName);
   }
 
   // A project's picture. One the server has none for yet (a link still coming
-  // down) takes itself off and leaves the plain tile.
-  const thumbImg = (job) => `<img class="proj-img" src="/api/dub/jobs/${encodeURIComponent(job.id)}/thumb" loading="lazy" alt=""
-             onerror="this.remove()">`;
+  // down) takes itself off and leaves the plain tile. Words alone made into a
+  // voice have no video to take one from, so none is asked for.
+  const thumbImg = (job) => (job.kind === "voice" && !job.video_name ? "" : `<img class="proj-img" src="/api/dub/jobs/${encodeURIComponent(job.id)}/thumb" loading="lazy" alt=""
+             onerror="this.remove()">`);
 
-  // The eraser on an erase's card, and on a draft's left on the Erase tab.
-  const eraseKind = () => `<span class="proj-kind" title="${t("Erase subtitles")}"><svg viewBox="0 0 24 24" width="12" height="12"><rect x="2.5" y="5" width="15" height="11" rx="2"/><path d="M13.5 21l6.8-6.8a1.6 1.6 0 0 0 0-2.3l-1.7-1.7a1.6 1.6 0 0 0-2.3 0L9.5 17z"/></svg></span>`;
 
   function cardHtml(members) {
-    const job = members[0];
+    const job = cardLead(members);
     const chip = cardChip(job);
     const dur = cardDuration(job);
     const name = shownName(job);
     const nameHtml = job.id === renamingId
       ? `<input class="proj-rename" data-rename="${job.id}" maxlength="80" value="${escapeHtml(name)}">`
       : `<div class="proj-name">${escapeHtml(name)}</div>`;
-    return `<div class="proj-card" data-job="${escapeHtml(job.id)}" tabindex="0" role="button" aria-label="${t("Open {name}", { name: escapeHtml(name) })}">
+    return `<div class="proj-card" data-job="${escapeHtml(job.id)}" tabindex="0" role="button" data-press="project_card" aria-label="${t("Open {name}", { name: escapeHtml(name) })}">
       <div class="proj-thumb">
         ${thumbImg(job)}
-        ${isErase(job) ? eraseKind() : ""}
-        ${isSeparate(job) ? `<span class="proj-kind" title="${t("Separate audio")}"><svg viewBox="0 0 24 24" width="12" height="12">${SOUND_BARS}</svg></span>` : ""}
+        ${tagsHtml(cardSteps(members), projectLanguages(members).filter((j) => j.language_code).map((j) => languageLabel(j, langName)))}
         ${chip ? `<span id="projChip-${escapeHtml(job.id)}" class="proj-chip proj-chip-${chip[1]}">${escapeHtml(chip[0])}</span>` : ""}
         ${dur ? `<span class="proj-dur">${escapeHtml(dur)}</span>` : ""}
       </div>
       <div class="proj-row">
         <div class="proj-info">${nameHtml}<div class="proj-meta">${escapeHtml(cardMeta(members))}</div></div>
         <button class="proj-more" type="button" data-more="${escapeHtml(job.id)}"
-                aria-haspopup="menu" aria-label="${t("More for {name}", { name: escapeHtml(name) })}">${lucide("ellipsis", 14)}</button>
+                aria-haspopup="menu" aria-label="${t("More for {name}", { name: escapeHtml(name) })}" data-press="project_more">${lucide("ellipsis-vertical", 16)}</button>
       </div>
     </div>`;
   }
@@ -152,17 +170,17 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
   function draftCardHtml(d) {
     const name = d.name || t("Draft");
     const kept = keptOf(d);
-    return `<div class="proj-card" data-draft="${escapeHtml(d.downloadId)}" tabindex="0" role="button" aria-label="${t("Open the draft {name}", { name: escapeHtml(name) })}">
+    return `<div class="proj-card" data-draft="${escapeHtml(d.downloadId)}" tabindex="0" role="button" data-press="draft_card" aria-label="${t("Open the draft {name}", { name: escapeHtml(name) })}">
       <div class="proj-thumb">
         ${draftPicture(d)}
-        ${d.tab === "erase" ? eraseKind() : ""}
+        ${tagsHtml(draftKind(d))}
         <span class="proj-chip proj-chip-muted">${t("Draft")}</span>
         <span class="proj-dur">${escapeHtml(fmtLength(kept))}</span>
       </div>
       <div class="proj-row">
         <div class="proj-info"><div class="proj-name">${escapeHtml(name)}</div><div class="proj-meta">${escapeHtml(draftMeta(d))}</div></div>
         <button class="proj-more" type="button" data-more-draft="${escapeHtml(d.downloadId)}"
-                aria-haspopup="menu" aria-label="${t("More for {name}", { name: escapeHtml(name) })}">${lucide("ellipsis", 14)}</button>
+                aria-haspopup="menu" aria-label="${t("More for {name}", { name: escapeHtml(name) })}" data-press="draft_more">${lucide("ellipsis-vertical", 16)}</button>
       </div>
     </div>`;
   }
@@ -171,7 +189,7 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
   // on another screen, or put back), the words under it, its chip and length,
   // and a picture the server had none for when the card was drawn.
   function patchCard(card, members) {
-    const job = members[0];
+    const job = cardLead(members);
     const name = shownName(job);
     setName(card, name, t("Open {name}", { name }));
     card.querySelector(".proj-meta").textContent = cardMeta(members);
@@ -179,7 +197,7 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
     const chip = cardChip(job);
     setLabel(thumb, ".proj-chip", chip && chip[0], chip && `proj-chip proj-chip-${chip[1]}`, `projChip-${job.id}`);
     setLabel(thumb, ".proj-dur", cardDuration(job), "proj-dur");
-    if (!thumb.querySelector(".proj-img")) thumb.insertAdjacentHTML("afterbegin", thumbImg(job));
+    if (thumbImg(job) && !thumb.querySelector(".proj-img")) thumb.insertAdjacentHTML("afterbegin", thumbImg(job));
   }
 
   // A draft's name, and how much its cuts keep, change as it is worked on.
@@ -274,35 +292,66 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
     const grid = $("projectsGrid");
     const q = query.toLowerCase();
     const projects = groupProjects(jobs);
-    const shown = projects.filter((m) => !q || shownName(m[0]).toLowerCase().includes(q));
-    const shownDrafts = drafts.filter((d) => !q || (d.name || "").toLowerCase().includes(q));
+    const shown = projects.filter((m) => (kind === "all" || cardKind(cardLead(m)) === kind)
+      && (!q || shownName(cardLead(m)).toLowerCase().includes(q)));
+    const shownDrafts = drafts.filter((d) => (kind === "all" || draftKind(d) === kind)
+      && (!q || (d.name || "").toLowerCase().includes(q)));
     // With a search typed: how many it found, out of how many there are.
     // Draft cards are counted: the number is how many cards there are.
     const all = projects.length + drafts.length;
     if ($("projectsCount")) $("projectsCount").textContent = !all ? ""
       : q ? t("{shown} of {all}", { shown: shown.length + shownDrafts.length, all }) : String(all);
+    // shortcut: the size is asked again only when the number of projects changes, so a dub
+    // that finishes into an existing card shows its bytes at the next count change.
+    if (all !== keptFor) { keptFor = all; paintStorage(all); }
+    // One row of cards, the last worked on first, drafts among the projects
+    // (owner, 2026-12-03: the drafts stood first, whatever their age). A
+    // project's time is its newest dubbing's; a draft kept before drafts had
+    // a time (an older build) goes last until it is opened again.
+    const cards = [...shownDrafts.map((d) => ({ at: d.at || 0, d })),
+                   ...shown.map((m) => ({ at: Date.parse(m[0].created) || 0, m }))].sort((a, b) => b.at - a.at);
     // A draft's tab is in it: the card's eraser and words change with it.
-    const layout = JSON.stringify([q, renamingId, shownDrafts.map((d) => [d.downloadId, d.tab]), shown.map((m) => m[0].id)]);
+    const layout = JSON.stringify([q, kind, renamingId, cards.map((c) => (c.d ? [c.d.downloadId, c.d.tab] : cardLead(c.m).id))]);
     // Patched, not drawn again: a redraw loaded every draft's <video> again (it flickered) and lost clicks.
     if (layout === drawn && (shown.length || shownDrafts.length)) {
       for (const card of grid.querySelectorAll(".proj-card")) {
         if (card.dataset.draft) patchDraft(card, shownDrafts.find((d) => d.downloadId === card.dataset.draft));
-        else patchCard(card, shown.find((m) => m[0].id === card.dataset.job));
+        else patchCard(card, shown.find((m) => cardLead(m).id === card.dataset.job));
       }
       return;
     }
     drawn = layout;
     grid.innerHTML = shown.length || shownDrafts.length
-      ? shownDrafts.map(draftCardHtml).join("") + shown.map(cardHtml).join("")
+      ? cards.map((c) => (c.d ? draftCardHtml(c.d) : cardHtml(c.m))).join("")
       : `<div class="projects-empty">${jobs.length || drafts.length ? t("No projects match your search.") : t("No projects yet.")}</div>`;
     for (const card of grid.querySelectorAll(".proj-card")) wireCard(card);
     for (const btn of grid.querySelectorAll(".proj-more")) wireMore(btn);
     for (const input of grid.querySelectorAll(".proj-rename")) wireRename(input);
-    if (renamingId && shown.some((m) => m[0].id === renamingId)) {
+    if (renamingId && shown.some((m) => cardLead(m).id === renamingId)) {
       const input = grid.querySelector(`[data-rename="${renamingId}"]`);
       if (input && input.focus) { input.focus(); if (input.select) input.select(); }
     }
   }
+
+  // "Saved on this computer · 6 projects · 1.5 GB · Open folder" above the
+  // projects (owner, 2026-11-26, answer A). GB as Finder counts them.
+  async function paintStorage(count) {
+    $("storageLine").hidden = !count;
+    if (!count) return;
+    let bytes;
+    try { ({ bytes } = await (await fetch("/api/settings/storage")).json()); } catch { return; }
+    if (count !== keptFor) return;   // an older answer than the projects on show
+    const size = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+    $("storageWords").textContent = count === 1
+      ? t("Saved on this computer · 1 project · {size}", { size })
+      : t("Saved on this computer · {count} projects · {size}", { count, size });
+  }
+  $("storageOpen").addEventListener("click", async () => {
+    try {
+      const r = await fetch("/api/settings/reveal-output", { method: "POST" });
+      if (!r.ok) onError((await r.json()).detail);
+    } catch { /* the engine is gone: the page says so elsewhere */ }
+  });
 
   function renderProjects(list) {
     jobs = list || [];
@@ -344,12 +393,14 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
     menuDraftId = draftId;
     // A draft has no name of its own to change: it is called what its video is.
     if ($("projectMenuRename")) $("projectMenuRename").hidden = !!draftId;
+    menu.hidden = false;   // shown first: its height is read below
     if (typeof anchor.getBoundingClientRect === "function") {
       const r = anchor.getBoundingClientRect();
-      menu.style.top = `${r.bottom + 4}px`;
-      menu.style.left = `${Math.max(8, r.right - 150)}px`;
+      // Over the button when there is no room under it: the last row's Delete was below the window.
+      const tall = menu.offsetHeight || 0, under = r.bottom + 4;
+      menu.style.top = `${under + tall > (globalThis.innerHeight || Infinity) ? Math.max(8, r.top - 4 - tall) : under}px`;
+      menu.style.left = `${Math.max(8, r.right - 200)}px`;
     }
-    menu.hidden = false;
   }
 
   if ($("projectMenuRename")) {
@@ -420,6 +471,17 @@ export function initHomeScreen({ $, langName, onOpenJob, onDeleteJob, onError = 
     });
     $("projectSearchInput").addEventListener("input", () => {
       query = $("projectSearchInput").value;
+      paint();
+    });
+  }
+
+  for (const [id, k] of [["projFilterAll", "all"], ["projFilterDub", "dub"], ["projFilterErase", "erase"]]) {
+    $(id).setAttribute("aria-pressed", String(k === kind));
+    $(id).addEventListener("click", () => {
+      kind = k;
+      for (const [other, ok] of [["projFilterAll", "all"], ["projFilterDub", "dub"], ["projFilterErase", "erase"]]) {
+        $(other).setAttribute("aria-pressed", String(ok === kind));
+      }
       paint();
     });
   }

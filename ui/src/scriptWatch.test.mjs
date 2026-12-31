@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scriptChecker } from "./scriptWatch.mjs";
+import { scriptChecker, LOOK_EVERY_MS } from "./scriptWatch.mjs";
 
 // The server's stamp, as the next look will find it, and the table's own.
 function setup({ drawn = "100", active = true } = {}) {
@@ -54,4 +54,10 @@ test("a script with no stamp (a read-only Perso mirror) is never asked about", a
   const s = setup({ drawn: null });
   await s.look();
   assert.equal(s.asked, 0);
+});
+
+test("a line Claude changed is on screen inside three seconds", () => {
+  // The worst case is two whole waits (the change lands just after a look, and the stamp must be seen
+  // twice) and the redraw: at a look every 3 s that was 4 to 5 s on the result screen.
+  assert.ok(2 * LOOK_EVERY_MS + 500 <= 3000);
 });

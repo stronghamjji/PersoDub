@@ -23,6 +23,9 @@
 import { escapeHtml, errorText } from "./format.mjs";
 import { CHECK_ICON_SM } from "./icons.mjs";
 import { t } from "./i18n.mjs";
+import { record as recordStep, press as pressStep } from "./events.mjs";
+import { startedFromJob } from "./dubTrack.mjs";
+import { voiceProps } from "./jobWatch.mjs";
 
 // Model aliases, not version numbers -- an alias keeps pointing at the current
 // model of that size, so this menu does not go stale.
@@ -121,9 +124,10 @@ const GO_STOP = '<rect class="stop-mark" x="5.5" y="5.5" width="13" height="13" 
 // One row of the picker. It needs no page of its own -- it builds a button out
 // of the document and hands it back for the menu to hang a click on -- so it
 // sits out here where its markup can be read on its own.
-export function menuRow(label, { note = "", sub = "", tick = false, disabled = false, chevron = false } = {}) {
+export function menuRow(label, { note = "", sub = "", tick = false, disabled = false, chevron = false, press = "agent_menu_row" } = {}) {
   const b = document.createElement("button");
   b.type = "button";
+  b.setAttribute("data-press", press);   // the name its press is recorded under (events.mjs), never the label
   b.className = "menu-item";
   b.disabled = disabled;
   // `sub` is the reason a row is greyed out. It goes under the name rather than
@@ -150,14 +154,46 @@ export function menuRow(label, { note = "", sub = "", tick = false, disabled = f
 }
 
 // The assistant writes a little markdown. Escape the whole answer first, then
-// put back the three marks it actually uses -- so nothing an answer contains
+// put back the marks it actually uses -- so nothing an answer contains
 // can become a tag of its own, and no link or raw HTML ever survives.
 export function replyHtml(text) {
-  return escapeHtml(text)
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+  let html = "", table = false;
+  const lines = escapeHtml(text).split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const rows = [];
+    while (i < lines.length && TABLE_ROW.test(lines[i])) rows.push(lines[i++]);
+    if (rows.length) i--;
+    // A table is a block of its own: no line break on either side of it.
+    html += (html && !table && !rows.length ? "\n" : "") + (rows.length ? tableHtml(rows) : marks(lines[i]));
+    table = rows.length > 0;
+  }
+  return html;
+}
+
+// Its | rows were shown as they came, |---| and all (C-1, 2026-11-29).
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const RULE_ROW = /^[\s|:-]*-[\s|:-]*$/;
+function tableHtml(rows) {
+  const head = rows.length > 1 && RULE_ROW.test(rows[1]);
+  const cells = (row) => row.trim().slice(1, -1).split("|").map((c) => marks(c.trim()));
+  return "<table>" + rows.filter((r) => !RULE_ROW.test(r)).map((r, n) => "<tr>"
+    + cells(r).map((c) => (head && n === 0 ? `<th>${c}</th>` : `<td>${c}</td>`)).join("") + "</tr>").join("") + "</table>";
+}
+
+// One line's marks. Code and a link are taken out first and nothing inside
+// them is read as a mark: a file's name_with_underscores lost them to slant
+// (F-4). A link keeps its words, its address only on hover.
+function marks(line) {
+  const kept = [];
+  const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  return line
+    .replace(/`([^`\n]+)`/g, (_, code) => keep(`<code>${code}</code>`))
+    // An address in angle brackets (escaped by now) may hold spaces and brackets of its own.
+    .replace(/\[([^\]\n]+)\]\((?:&lt;(.+?)&gt;|([^)\s]+))\)/g, (_, words, wide, to) => keep(`<span title="${wide || to}">${words}</span>`))
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>")
-    .replace(/(?<![\w_])_([^_\n]+)_(?![\w_])/g, "<em>$1</em>");
+    .replace(/(?<![\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, "<em>$1</em>")
+    .replace(/\u0000(\d+)\u0000/g, (_, n) => kept[n]);
 }
 
 function renderReply(node, text) {
@@ -203,9 +239,12 @@ export function chipText(label, lines) {
  */
 // The tools that add, stop or start jobs: after a turn that used one, the
 // Projects list and the Up next card read their rows again.
-const JOB_TOOLS = new Set(["queue_dub", "cancel_dub", "erase_subtitles"]);
+const JOB_TOOLS = new Set(["queue_dub", "cancel_dub", "erase_subtitles", "resume_dub", "make_voice"]);
+// The ones that can start one: what they started is a dub_started or a
+// tool_started, as a start pressed on the screen is (F-8, 2026-11-29).
+const START_TOOLS = new Set(["queue_dub", "erase_subtitles", "make_voice"]);
 
-export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJobId, emit }) {
+export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJobId, emit, record = recordStep }) {
   const log = $("assistantLog"), input = $("assistantInput");
   const stateLine = $("assistantState");
   const modelBtn = $("assistantModelBtn"), modelLabel = $("assistantModelLabel");
@@ -308,6 +347,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
       const b = document.createElement("button");
       b.type = "button";
       b.className = "state-signin";
+      b.setAttribute("data-press", "agent_signin_cancel");
       b.textContent = t("Cancel");
       b.addEventListener("click", cancelSignIn);
       stateLine.append(" ", b);
@@ -324,6 +364,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
       const b = document.createElement("button");
       b.type = "button";
       b.className = "state-signin";
+      b.setAttribute("data-press", "agent_signin");
       b.textContent = oneOut || outs.length < 2 ? t("Sign in") : x.name;
       b.addEventListener("click", () => signIn(x));
       stateLine.append(" ", b);
@@ -403,6 +444,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
       const words = busy ? t("Stop") : t("Send");
       goIcon.innerHTML = busy ? GO_STOP : GO_SEND;
       goBtn.disabled = !busy && !input.value.trim();
+      goBtn.dataset.press = busy ? "assistant_stop" : "assistant_go";   // one button, two presses (C-2)
       goBtn.setAttribute("aria-label", words);
       goBtn.title = words;
     });
@@ -419,6 +461,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     });
     wire("picker", () => {
       modelLabel.textContent = labelFor(chosen, agentList, servedModel);
+      modelBtn.title = modelLabel.textContent;   // shortened to "…" in a narrow column (static/css/agent.css)
       // With nothing signed in there is nothing to pick, and the 109px it
       // takes is 109px the sentence in the box needs (user, 2026-09-10). The
       // wrap, not the button: the menu hangs off the wrap, and a menu left
@@ -448,10 +491,10 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
         // one the user reads while typing.
         input.placeholder = anySignedIn() ? SIGN_IN_NARROW() : SIGN_IN_BOX();
       } else if (document.body.classList.contains("agent-open")) {
-        input.placeholder = t("Ask anything");
+        input.placeholder = t("Ask for anything");
       } else if (screen === "home") {
         // No script on screen to point at, so no line-number example here.
-        input.placeholder = t("Ask anything");
+        input.placeholder = t("Ask for anything");
       } else {
         // Three words, because the box is 107px wide: the example that used to
         // stand here needed 382px and the user saw the first two words of it.
@@ -487,14 +530,20 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
   // The one pending look at the list while a Codex model is still being checked.
   let statesTimer = null;
 
+  // Rows the same as those on show stay where they are: the sign-in check's answer, about 1.8s after opening, put new
+  // rows in place of the same ones, and a click that landed as it did was lost, the menu left open (e2e, 2026-12-31).
   function buildMenu() {
-    menu.innerHTML = "";
+    const box = document.createElement("div");
+    fillMenu(box);
+    if (box.innerHTML !== menu.innerHTML) menu.replaceChildren(...box.children);
+  }
+  function fillMenu(box) {
 
     if (!menuLevel) {
       const head = document.createElement("div");
       head.className = "menu-group";
       head.innerHTML = `<span>${t("Assistant")}</span>`;
-      menu.appendChild(head);
+      box.appendChild(head);
       for (const a of agentList) {
         const usable = a.installed && a.supported;
         // Signed out is greyed out. Picking one that cannot answer only moves
@@ -507,6 +556,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
         // the account's, so there are none to show until then (2026-09-28).
         const signsInHere = usable && signedOut && !a.login_command;
         const row = menuRow(a.name, {
+          press: `agent_menu_agent_${a.id}`,   // which one, not one name for both
           note: !a.installed ? t("not installed") : "",
           // Why this one cannot be picked, said where the picking happens -- or,
           // for one that can, whether it is signed in.
@@ -527,7 +577,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
           menu.hidden = true;
           emit("persodub:chatgpt-signin", () => recheckLogin());
         });
-        menu.appendChild(row);
+        box.appendChild(row);
       }
       return;
     }
@@ -541,8 +591,9 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     backLabel.innerHTML = CHEVRON_LEFT;
     backLabel.appendChild(document.createTextNode(a ? a.name : ""));
     back.style.cursor = "pointer";
+    back.dataset.press = "agent_menu_back";   // a div: no name of its own
     back.addEventListener("click", (e) => { e.stopPropagation(); menuLevel = ""; buildMenu(); });
-    menu.appendChild(back);
+    box.appendChild(back);
 
     // Codex's whole list, each model with its check, when it has one: a model
     // still being checked, or one the account cannot use, is shown greyed and
@@ -552,12 +603,13 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     if (states.length) {
       for (const { id: m, state } of states) {
         const row = menuRow(MODEL_LABELS[m] || m, {
+          press: `agent_menu_model_${m}`,
           tick: state === "ok" && chosen.agent === menuLevel && chosen.model === m,
           sub: state === "checking" ? t("Checking…") : state === "no" ? t("Not available on this account") : "",
           disabled: state !== "ok",
         });
         if (state === "ok") row.addEventListener("click", () => pickModel(a, m));
-        menu.appendChild(row);
+        box.appendChild(row);
       }
       if (states.some((s) => s.state === "checking") && !statesTimer) {
         const level = menuLevel;
@@ -574,9 +626,9 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
       // version and all ("gpt-6-luna"). Only an empty entry -- an assistant
       // with no list -- falls back to the assistant's name.
       const row = menuRow(MODEL_LABELS[m] || m || (a ? a.name : ""),
-                          { tick: chosen.agent === menuLevel && chosen.model === m });
+                          { press: `agent_menu_model_${m}`, tick: chosen.agent === menuLevel && chosen.model === m });
       row.addEventListener("click", () => pickModel(a, m));
-      menu.appendChild(row);
+      box.appendChild(row);
     }
   }
   // A row of a vendor's models picked: that model from now on.
@@ -808,9 +860,9 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     const btns = document.createElement("div");
     btns.className = "offer-btns";
     const yes = document.createElement("button");
-    yes.type = "button"; yes.className = "btn btn-primary btn-sm"; yes.textContent = t("Download");
+    yes.type = "button"; yes.className = "btn btn-primary btn-sm"; yes.textContent = t("Download"); yes.setAttribute("data-press", "agent_offer_download");
     const no = document.createElement("button");
-    no.type = "button"; no.className = "btn btn-outline btn-sm"; no.textContent = t("Not now");
+    no.type = "button"; no.className = "btn btn-outline btn-sm"; no.textContent = t("Not now"); no.setAttribute("data-press", "agent_offer_not_now");
     yes.addEventListener("click", async () => {
       yes.disabled = no.disabled = true;
       try {
@@ -825,7 +877,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
         // Follow it to the end: set once, the line said Downloading long after
         // the model was ready (Windows, 2026-09-26). A stopped one is followed
         // too, at a slower pace: resumed in Settings and finished, it still
-        // said "Download stopped" (Windows H9/H10, 2026-10-06).
+        // said "Download stopped" (Windows, 2026-10-06).
         const follow = async () => {
           if (card.isConnected === false) return;
           let m = null;
@@ -941,10 +993,10 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
   function thinking(label) {
     const d = document.createElement("div");
     d.className = "thinking";
-    // The mascot is decoration, so its alt is empty: the span below is what a
-    // screen reader is given, and it is not drawn until the turn runs slow.
-    d.innerHTML = '<img src="/mascot.png" alt="">'
-      + '<div class="think-bubble"><i></i><i></i><i></i></div>';
+    // The mascot, tilting its head under a question mark while the turn is
+    // thought over (owner, 2026-11-16: the tilt, small, the size it would
+    // have beside an answer). In a <div>: the label is this line's only <span>.
+    d.innerHTML = '<div class="think-mascot"><img src="/mascot.png" alt=""><i>?</i></div>';
     const s = document.createElement("span");
     s.textContent = label;
     d.appendChild(s);
@@ -974,14 +1026,14 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
   // The first turn after the page opens starts a new conversation, and so
   // does the next turn after New chat: the panel used to carry an invisible
   // old conversation across launches, and a long one kept following its old
-  // habits over new instructions (Windows F36, 2026-10-08).
+  // habits over new instructions (Windows, 2026-10-08).
   let fresh = true;
   if ($("assistantNewChat")) {
     $("assistantNewChat").addEventListener("click", () => {
       if (busy) stopTurn();
       log.innerHTML = "";
       fresh = true;
-      bubble("ai", t("New conversation."));
+      bubble("ai", t("New conversation.")).className += " new-chat";   // the examples stay under it (static/css/app.css)
     });
   }
 
@@ -1005,6 +1057,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     const a = document.activeElement;
     if (a && (a.isContentEditable || a.tagName === "INPUT" || a.tagName === "TEXTAREA")) return;
     e.preventDefault();
+    pressStep("assistant_stop_esc");   // Stop by key: no click to record
     stopTurn();
   });
 
@@ -1018,10 +1071,31 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     return d;
   }
 
+  // The jobs the agent started already said, so a turn that looks again says none twice.
+  const startsSaid = new Set();
+  // Which jobs began during the turn: the list's own record of when (jobs.py
+  // "created", this computer's clock). shortcut: a dub a person starts by hand
+  // in the same seconds would count as the agent's too; the agent's tool
+  // answers would have to carry the job id to tell them apart.
+  async function sayAgentStarts(since) {
+    let jobs = [];
+    try { jobs = (await (await fetch("/api/dub/jobs")).json()).jobs || []; } catch { return; }
+    for (const job of jobs) {
+      if (startsSaid.has(job.id) || !(Date.parse(job.created) >= since)) continue;
+      startsSaid.add(job.id);
+      if (job.kind === "erase" || job.kind === "voice") record("tool_started", { tool: job.kind, from: "agent", ...(job.kind === "voice" ? voiceProps(job) : {}) });
+      else if (!job.kind || job.kind === "dub") record("dub_started", { ...startedFromJob(job), agent: true });
+    }
+  }
+
   async function ask(message) {
     // The same allow-list submit() had stood here too, so removing one without
     // the other would have moved the silent refusal rather than ended it.
+    // Every message sent, however it was sent: Enter leaves no press behind (2026-12-09). Never its words.
+    record("agent_asked", { agent: chosen.agent, model: chosen.model });
     const token = ++turnToken;
+    const askedAt = Date.now();
+    let mayHaveStarted = false;
     setBusy(true);
     paintGo();
     bubble("me", message);
@@ -1074,6 +1148,11 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
           // to it (Windows saw the first half of that, 2026-09-11). No id is
           // the honest answer: the home screen sends none either.
           job_id: getScreen() === "erase" ? null : getJobId(),
+          // A draft (the work screen with no job yet), or Home's Dubbing page,
+          // where a dubbing is set up: the language its picker is set
+          // to. The assistant quoted English while it said Korean (2026-11-23).
+          draft_language: (((getScreen() === "done" && !getJobId()) || (getScreen() === "home" && $("homePageDub")?.hidden === false))
+            && $("targetLangSelect")?.value) || undefined,
         }),
       });
       if (!res.ok) {
@@ -1137,6 +1216,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
             if (ev.tool === "retranslate_lines") touchedScript = true;
             if (ev.tool === "remake_voices") remadeVoices = true;
             if (JOB_TOOLS.has(ev.tool)) touchedJobs = true;
+            if (START_TOOLS.has(ev.tool)) mayHaveStarted = true;
             if (ev.tool === "download_model" && ev.model) offerModel = ev.model;
           }
           else if (ev.kind === "text") {
@@ -1192,6 +1272,7 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
       // place, and the turn being over is what says the new file is whole.
       if (remadeVoices) emit("persodub:voices-remade");
       if (touchedJobs) emit("persodub:jobs-changed");
+      if (mayHaveStarted) sayAgentStarts(askedAt);
       // A turn that ends having shown nothing at all is the failure that looks
       // exactly like the app being broken. Say so instead.
       if (dots) { clearDots(); bubble("ai", t("No answer came back. Try sending that again.")); }
@@ -1242,12 +1323,12 @@ export function initAgentStripUi({ $, fetch = globalThis.fetch, getScreen, getJo
     if (busy && input.value.trim()) await stopTurn();
     submit();
   });
-  input.addEventListener("input", () => {
+  const typed = () => {
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 120) + "px";
     paintGo();      // pressable only once there is something to send
-  });
-
+  };
+  input.addEventListener("input", typed);
   // Wired once, here, rather than in paintChoice -- that runs on every screen
   // change, and a listener added there would stack up a press per repaint.
   wire("send button", () => {

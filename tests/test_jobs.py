@@ -308,6 +308,26 @@ def test_a_failed_job_names_the_step_it_stopped_in(tmp_path, caplog, fixed_memor
                for r in caplog.records)
 
 
+def test_the_users_situation_is_no_error_and_no_traceback_in_the_jobs_file(tmp_path, fixed_memory):
+    # A video with no speech left 7 ERROR lines and 2 tracebacks (2026-11-29).
+    from app.jobs import shown_error
+    store = JobStore(log_dir=str(tmp_path))
+
+    def work(log):
+        with timed_step(log, "2/6", "transcribe"):
+            try:
+                raise ValueError("no speech to transcribe")
+            except ValueError as e:
+                raise shown_error("This video has no speech.", "말소리 없음", not_a_fault=True) from e
+
+    jid = store.run_async(work)
+    _wait(store, jid)
+    text = _file_text(tmp_path, jid)
+    assert " - ERROR - " not in text and "Traceback" not in text and "Caused by" not in text
+    assert "INFO - JOB FAILED at step 2/6 transcribe" in text
+    assert store.get(jid)["error"] == "This video has no speech."
+
+
 def test_a_failure_re_raised_as_a_sentence_still_names_its_step(tmp_path):
     # The cloud dub turns Perso's error into a sentence of its own
     # (app/dub_launch.py); the step is found on the error it came from.
@@ -418,6 +438,10 @@ def test_a_job_that_was_running_comes_back_as_interrupted(tmp_path):
     assert j["status"] == "error" and j["error"] == "interrupted"
     # The screen reads these on every job it draws.
     assert j["logs"] == [] and j["notices"] == []
+    # Said once in the job's file, however many times the app is opened after (each launch said it again, 2026-12-20).
+    store3 = JobStore(log_dir=str(tmp_path)); store3.restore(str(tmp_path))
+    assert store3.get(jid)["error"] == "interrupted" and store3.get(jid)["logs"] == []
+    assert (tmp_path / f"job-{jid}.log").read_text(encoding="utf-8").count("JOB INTERRUPTED") == 1
 
 
 def test_a_job_whose_helper_was_stopped_by_a_quit_ends_interrupted():
@@ -657,6 +681,28 @@ def test_separation_choice_survives_persist_and_shows_in_the_list(tmp_path):
     assert store2.all()[0]["separation"] == "perso"
 
 
+def test_which_claude_started_a_job_survives_a_restart_and_shows_in_the_list(tmp_path):
+    (tmp_path / "x").mkdir()
+    store = JobStore(log_dir=str(tmp_path))
+    jid = store.create()
+    store._update(jid, status="done", project="a", client="claude_code")
+    store.persist(jid, str(tmp_path / "x"))
+    store2 = JobStore(log_dir=str(tmp_path)); store2.restore(str(tmp_path))
+    assert store2.get(jid)["client"] == "claude_code"
+    assert store2.all()[0]["client"] == "claude_code"
+
+
+def test_a_job_started_from_the_app_has_no_client_key_in_its_file_its_list_row_or_after_a_restart(tmp_path):
+    (tmp_path / "x").mkdir()
+    store = JobStore(log_dir=str(tmp_path))
+    jid = store.create()
+    store._update(jid, status="done", project="a")
+    store.persist(jid, str(tmp_path / "x"))
+    assert "client" not in json.load((tmp_path / "x" / "job.json").open()) and "client" not in store.all()[0]
+    store2 = JobStore(log_dir=str(tmp_path)); store2.restore(str(tmp_path))
+    assert "client" not in store2.get(jid)
+
+
 def test_what_kind_of_job_it_is_survives_a_restart(tmp_path):
     # The boot re-arm has nothing but job.json to tell an erase from a dub, and
     # it starts them with different work.
@@ -747,6 +793,20 @@ def test_a_dubbing_perso_will_not_hand_over_ends_on_perso_with_what_it_spent(cap
     assert j["perso_credits"] == 7 and j["duration"] == 150.2
     assert JobStore._saved(j)["status"] == "on_perso"
     assert "job-%s: JOB DONE ON PERSO (" % jid in caplog.text
+
+
+def test_a_free_plan_dubbing_that_came_home_is_done_and_says_so_for_the_download_button():
+    # The video plays in the app; the screen dims Download for it, and a
+    # restart must still know (owner, 2026-11-09).
+    store = JobStore()
+    jid = store.run_async(lambda log: {"out_path": "/nowhere/dubbed.mp4", "free_plan": True, "duration": 10.0})
+    j = _wait(store, jid)
+    assert j["status"] == "done" and j["free_plan"] is True
+    assert JobStore._saved(j)["free_plan"] is True
+    assert store.all()[0]["free_plan"] is True
+    # Every other dubbing says nothing about it.
+    other = _wait(store, store.run_async(lambda log: {"out_path": "/nowhere/dubbed.mp4"}))
+    assert other.get("free_plan") is None
 
 
 def test_a_finished_or_failed_job_says_when_it_started_and_how_long_each_step_took():
@@ -887,3 +947,47 @@ def test_the_cancel_checkpoint_writes_its_line_and_stops_only_when_cancel_was_pr
     with pytest.raises(JobCancelled, match="^cancelled by user$"):
         raise_if_cancelled(lambda: True, logs.append)
     assert logs == ["Cancelled by user request"]
+
+
+def test_a_job_that_failed_or_was_stopped_keeps_what_it_had_spent_on_perso():
+    store = JobStore()
+
+    def paid_then_broke(log):
+        log.perso_credits = 12   # perso_client.note_credits, on the job's own log
+        raise RuntimeError("the voice engine did not come back after a restart")
+
+    j = _wait(store, store.run_async(paid_then_broke))
+    assert j["status"] == "error" and j["perso_credits"] == 12
+    assert JobStore._saved(j)["perso_credits"] == 12
+
+    def paid_then_stopped(log):
+        log.perso_credits = 3
+        raise JobCancelled("stopped")
+
+    j = _wait(store, store.run_async(paid_then_stopped))
+    assert j["status"] == "cancelled" and j["perso_credits"] == 3
+    # Nothing spent says nothing.
+    j = _wait(store, store.run_async(lambda log: 1 / 0))
+    assert "perso_credits" not in j or j["perso_credits"] is None
+
+
+def test_a_lost_engine_connection_leaves_its_cause_in_the_jobs_file_as_an_error(tmp_path, fixed_memory):
+    # The sentence is the engine notice, and what really broke stays findable in the log.
+    import httpx
+
+    from app.engines.base import VoiceEngineDown
+    store = JobStore(log_dir=str(tmp_path))
+
+    def work(log):
+        try:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        except httpx.RemoteProtocolError as e:
+            raise VoiceEngineDown() from e
+
+    jid = store.run_async(work)
+    _wait(store, jid)
+    job = store.get(jid)
+    assert job["error"] == "The voice engine stopped responding" and "Unexpected" not in job["error"]
+    text = _file_text(tmp_path, jid)
+    assert "ERROR - Traceback (most recent call last):" in text
+    assert "\nhttpx.RemoteProtocolError: Server disconnected without sending a response.\n" in text

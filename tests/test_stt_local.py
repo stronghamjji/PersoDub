@@ -120,18 +120,22 @@ def test_raises_on_nonzero_exit(monkeypatch, audio_file):
         stt_local.transcribe_local(audio_file)
 
 
-def test_a_broken_whisper_model_file_is_parts_missing(monkeypatch, audio_file):
+@pytest.mark.parametrize("words", [
+    "Cannot load the target vocabulary from the model directory",   # 4 KB of zeros
+    "Unsupported model binary version. This executable supports models with binary version v6 or below, "
+    "but the model has binary version v1936876918",                  # 4 KB of random bytes
+])
+def test_a_broken_whisper_model_file_is_parts_missing(monkeypatch, audio_file, words):
     # A 4 KB junk model.bin: the advice is to download it again, not to check the video.
     monkeypatch.setattr(stt_local, "STT_PYTHON", sys.executable)
     monkeypatch.setattr(stt_local, "SCRIPT_PATH", sys.executable)
 
     class _R:
         returncode = 1
-        stderr = ("__WHISPER_TRANSCRIBE_ERROR__ Cannot load the target vocabulary "
-                  "from the model directory")
+        stderr = "__WHISPER_TRANSCRIBE_ERROR__ " + words
 
     monkeypatch.setattr(stt_local, "_run", lambda cmd, **k: _R())
-    with pytest.raises(PartsMissing, match="target vocabulary"):
+    with pytest.raises(PartsMissing, match=words[:20]):
         stt_local.transcribe_local(audio_file)
 
 
@@ -384,7 +388,7 @@ def test_transcribe_batch_reads_what_the_runner_heard(monkeypatch, tmp_path):
     assert seen["language"] == "es"
 
 
-# --- a trimmed clip and Whisper's made-up lines (Windows B5/D14, 2026-10-06) --
+# --- a trimmed clip and Whisper's made-up lines (Windows, 2026-10-06) --
 # A 27 s TikTok cut to 10 s came back as one line, "Thank you for watching!",
 # at 0-29.98 s: Whisper's 30 s window, and words it made up over music.
 
@@ -463,7 +467,7 @@ def test_a_silent_video_with_a_made_up_line_in_any_language_has_no_speech(
         stt_local.transcribe_local(audio_file, video_duration=10.0, vocals_path=vocals)
 
 
-# --- Stop while Whisper runs (Windows test C10, 2026-10-20) ------------------
+# --- Stop while Whisper runs (Windows, 2026-10-20) ------------------
 # Stop pressed during Transcribing waited for the whole Whisper run, 47 s.
 
 def test_stop_ends_whisper_within_a_second(monkeypatch, audio_file, tmp_path):

@@ -97,7 +97,7 @@ Outside the computer:
 | npm's registry | the Codex CLI for ChatGPT sign-in, on a computer that has none | `app/codex_fetch.py` |
 | The site a pasted link points to; PyPI | reading and fetching the video with yt-dlp; a newer yt-dlp, installed with pip when a fetch fails for a reason other than the network | `app/source_fetch.py` |
 | GitHub Releases | auto-update (packaged builds) | `desktop/src/updateFlow.js` (electron-updater) |
-| Two Cloudflare Workers | usage counts and failure reports, switched off together by Share usage data in Settings | `desktop/src/usageIpc.js`, `desktop/src/reporting.js`; the report relay's code is `relay/`, the count worker's is not in this repository |
+| Two Cloudflare Workers | usage counts and failure reports, switched off together by Help improve PersoDub in Settings | `desktop/src/usageIpc.js`, `desktop/src/reporting.js`; the report relay's code is `relay/`, the count worker's is not in this repository |
 
 <a id="repository"></a>**The repository.** The app points at one
 repository, `stronghamjji/PersoDub`.

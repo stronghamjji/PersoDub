@@ -51,7 +51,7 @@ from app.dub_script import (
 )
 from app.i18n import t
 from app.jobs import JobStatus
-from app.perso_client import NIGHTINGALE, note_credits
+from app.perso_client import NIGHTINGALE, credit_amount, note_credits
 
 logger = logging.getLogger("persodub.perso_edit")
 
@@ -113,6 +113,7 @@ def nightingale_fixed() -> str:
 _lock = threading.Lock()
 _working = {}   # jid -> "line" | "proofread"
 _errors = {}    # jid -> what the last proofread ended with, when it failed
+_spent = {}     # jid -> the credits the last proofread took, when it finished (the screen's record of it)
 _known = {}     # jid -> {"nightingale", "retranslate_available"}, as last read
 
 
@@ -124,6 +125,7 @@ def working(jid: str, what: str):
             raise Refused(busy())
         _working[jid] = what
         _errors.pop(jid, None)
+        _spent.pop(jid, None)
     try:
         yield
     finally:
@@ -211,6 +213,7 @@ def live_state(pc, job: dict, work_dir: str, price: bool = False) -> dict:
     out = state(job, work_dir)
     with _lock:
         out["error"] = _errors.get(jid)
+        out["spent"] = _spent.get(jid)
     if price:
         out["proofread_price"] = proofread_price(pc, job, work_dir, model)
     return out
@@ -282,13 +285,13 @@ def _workspace(pc):
     return getattr(pc, "describe_workspace", lambda: None)()
 
 
-def _credits(ws, pc, log, what: str) -> int:
+def _credits(ws, pc, log, what: str):
     """What this piece of work cost, by the balance before and after."""
     if not ws:
         return 0
     before = getattr(pc, "credits_used", 0) or 0
     note_credits(ws, pc, log, what)
-    return (getattr(pc, "credits_used", 0) or 0) - before
+    return credit_amount((getattr(pc, "credits_used", 0) or 0) - before)
 
 
 def _line_count(job: dict, work_dir: str, line: int) -> list:
@@ -573,7 +576,10 @@ def in_background(jid: str, what: str, run, say) -> None:
 
     def _wrap():
         try:
-            run()
+            got = run()
+            if isinstance(got, dict) and got.get("credits") is not None:
+                with _lock:
+                    _spent[jid] = got["credits"]
         except Exception as e:
             with _lock:
                 _errors[jid] = say(e)

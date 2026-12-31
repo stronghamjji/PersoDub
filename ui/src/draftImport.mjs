@@ -24,6 +24,7 @@ import { errorText } from "./format.mjs";
 import { emptyTabHtml, wireImportBlock, wireImportInput } from "./importBlock.mjs";
 import { t } from "./i18n.mjs";
 import { record as recordStep } from "./events.mjs";
+import { linkFetchedProps } from "./dubTrack.mjs";
 
 const DOWNLOAD_POLL_MS = 1000;
 // The line under each tab's Import block, and the one under the Before
@@ -93,19 +94,19 @@ export function initDraftImport({ $, state = {}, getScreen = () => "done",
     // swap its video.
     if (state.jobId) return;
     const video = $("doneVideo");
+    $("vtabOriginal").classList.add("active");
+    $("vtabDubbed").classList.remove("active");
+    // Nothing is dubbed yet, so there is nothing behind that tab: off, and
+    // it says when it comes on (the page's paintVideoTabs puts it back on for
+    // a finished job). An empty new project too: a launch opens on one.
+    $("vtabDubbed").disabled = true;
+    $("vtabDubbed").title = t("After dubbing");
     // An empty new project has no video: the last one's picture and length
     // go (the player's clock follows the video being emptied).
     if (!d) {
       if (video && video.getAttribute("src")) { video.removeAttribute("src"); video.load(); }
       return;
     }
-    $("vtabOriginal").classList.add("active");
-    $("vtabDubbed").classList.remove("active");
-    // Nothing is dubbed yet, so there is nothing behind that tab: off, and
-    // it says when it comes on (the page's paintVideoTabs puts it back on for
-    // a finished job).
-    $("vtabDubbed").disabled = true;
-    $("vtabDubbed").title = t("After dubbing");
     if (video && video.getAttribute("src") !== d.videoUrl) video.setAttribute("src", d.videoUrl);
   }
 
@@ -148,7 +149,7 @@ export function initDraftImport({ $, state = {}, getScreen = () => "done",
 
   // `onReady` is told once this link's video is the draft: never when the
   // link is let go first (another video brought in, the draft let go, Home).
-  async function holdLink(url, onReady = null) {
+  async function holdLink(url, onReady = null, where = "dub") {
     // A paste starts the link by itself, and an Enter out of habit follows a
     // moment later: the same link already on its way is not fetched twice
     // (the erase screen's takeLink has the same check).
@@ -160,6 +161,7 @@ export function initDraftImport({ $, state = {}, getScreen = () => "done",
     try {
       id = await startDownload(url);
     } catch (e) {
+      record("link_fetched", linkFetchedProps(e, where));
       if (seq === importSeq) { linkOnItsWay = ""; setStatus(errorText(e), true); }
       return;
     }
@@ -171,6 +173,7 @@ export function initDraftImport({ $, state = {}, getScreen = () => "done",
       let d;
       try { d = await fetchDownload(id); } catch { return; }
       if (seq !== importSeq) { stopWatching(); return; }
+      if (d.status === "failed" || d.status === "ready") record("link_fetched", linkFetchedProps(d, where));
       if (d.status === "failed") { stopWatching(); linkOnItsWay = ""; setStatus(d.error || t("Could not fetch the video from this link. Paste it again in a moment, or drag the video file in."), true); return; }
       if (d.status === "ready") {
         stopWatching();
@@ -193,7 +196,7 @@ export function initDraftImport({ $, state = {}, getScreen = () => "done",
       return;
     }
     if (source.file) return holdFile(source.file);
-    if (source.link) return holdLink(source.link, source.onReady);
+    if (source.link) return holdLink(source.link, source.onReady, source.from);
   }
 
   // ---- the confirm dialog: importing a second video replaces the first -----
@@ -206,14 +209,12 @@ export function initDraftImport({ $, state = {}, getScreen = () => "done",
         overlay.classList.remove("open");
         $("mediaReplaceConfirmBtn").removeEventListener("click", onYes);
         $("mediaReplaceCancelBtn").removeEventListener("click", onNo);
-        $("mediaReplaceCloseX").removeEventListener("click", onNo);
         resolve(ok);
       }
       function onYes() { close(true); }
       function onNo() { close(false); }
       $("mediaReplaceConfirmBtn").addEventListener("click", onYes);
       $("mediaReplaceCancelBtn").addEventListener("click", onNo);
-      $("mediaReplaceCloseX").addEventListener("click", onNo);
     });
   }
 

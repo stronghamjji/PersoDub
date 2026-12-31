@@ -54,7 +54,7 @@ _UNDER_HOME = r"((?:[\\/]{1,2}[^\\/\s\"']+)*)"
 # is full" would swallow the sentence. What gives such a name away is that it
 # ends in an extension, so this second pass folds "~/... Q3 board review.mp4"
 # into "~/.../*.mp4" and leaves prose alone.
-_SPACED_FILENAME = re.compile(r"(~[\\/]…)((?: [^\s\\/\"']+)*\.[A-Za-z0-9]{1,8})(?=[\s\"']|$)")
+_SPACED_FILENAME = re.compile(r"(~[\\/]…)((?: [^\s\\/\"']+)*\.[A-Za-z0-9]{1,8})(?=[\s\"':,;)]|$)")
 _EXTENSION = re.compile(r"^[A-Za-z0-9]{1,8}$")
 
 # The account behind the cloud, which the job log names twice: the workspace it
@@ -89,8 +89,8 @@ def _host_only(match: "re.Match") -> str:
 def _separator_forms(path: str):
     """The same path written the four ways a log can spell it. Windows
     libraries disagree with each other about the separator inside one process,
-    and a command logged as a Python list doubles every backslash (Windows
-    full test 2026-09-25: the account name survived in a failure report)."""
+    and a command logged as a Python list doubles every backslash (Windows,
+    2026-09-25: the account name survived in a failure report)."""
     win = path.replace("/", "\\")
     return [path, path.replace("\\", "/"), win, win.replace("\\", "\\\\")]
 

@@ -7,6 +7,9 @@
 # keeps GPU acceleration while letting these packages resolve normally.
 
 # Local Demucs source separation (app/scripts/demucs_separate.py).
+# Every version, of these and of what they bring along, is in this file
+# beside this one.
+-c constraints_engines.txt
 demucs==4.1.0
 
 # Local Whisper transcription (app/scripts/whisper_transcribe.py).
@@ -18,6 +21,10 @@ openai-whisper
 
 # Local CAM++ diarization + Qwen take scoring.
 onnxruntime==1.27.0
+
+# MOSS-TTS-Nano's tokenizer (vendor/sidecar/moss_nano). The rest of what that
+# model runs on is above: onnxruntime, numpy, torch + torchaudio.
+sentencepiece==0.2.3
 scikit-learn==1.9.0
 scipy==1.17.1
 soundfile==0.14.0
@@ -38,3 +45,15 @@ gradio==6.17.3
 librosa==0.11.0
 transformers==4.57.3
 sox==1.5.0
+# What torch brings along. torch is installed ahead of this list (installSpec.js),
+# so pip reads a versions file only for what the list reaches: named here, these
+# come at the version in the file too. Without them a fresh Mac install took
+# MarkupSafe 3.0.4 where the file says 3.0.3 (2026-11-30).
+filelock
+typing-extensions
+sympy
+mpmath
+networkx
+jinja2
+MarkupSafe
+fsspec

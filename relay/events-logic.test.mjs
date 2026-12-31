@@ -184,3 +184,15 @@ test("GA4 and Amplitude chart a step under its own name with its props; GA4 writ
   assert.deepEqual(amp[0].event_properties, { method: "browser", new_account: true, has_key: false, screen: "home", edition: "production" });
   assert.deepEqual(amp[2].event_properties, { screen: "done", edition: "production" });
 });
+
+// A dubbing's end says what kind of video it was and what ran, in the app's
+// own short words: a name, a link or the job's id has no entry to come in by.
+test("a dubbing's end keeps its model words, a three-letter language and a file's type, and drops a name, a link and an id", () => {
+  assert.deepEqual(stepProps("dub_finished", {
+    outcome: "done", voice: "qwen3", translator_model: "gpt_5_6_luna", target_lang: "fil", file_ext: "mp4", client: "claude_code",
+    video_name: "wedding", project_name: "wedding", link: "https://example.com/v", job: "ab12cd34", email: "a@example.com",
+  }), { outcome: "done", client: "claude_code", voice: "qwen3", translator_model: "gpt_5_6_luna", file_ext: "mp4", target_lang: "fil" });
+  assert.deepEqual(stepProps("dub_finished", { file_ext: "My Clip.mp4", target_lang: "Korean", client: "someone" }), {});
+  assert.deepEqual(stepProps("pack_install", { pack: "omnivoice", outcome: "failed", reason: "disk-full", seconds: 4 }),
+    { pack: "omnivoice", outcome: "failed", reason: "disk-full", seconds: 4 });
+});

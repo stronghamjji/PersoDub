@@ -105,6 +105,47 @@ def test_a_runaway_line_is_skipped_with_its_numbers(tmp_path):
     assert stats[0][0] == "line 23" and stats[0][2] is False
 
 
+def test_a_runaway_given_new_seeds_is_tried_again_and_kept(tmp_path):
+    from app.qwen_pipeline import _synth_one
+
+    engine, logs, stats = _Engine([SynthesisCut(29.6, 7.2), _ok()]), [], []
+    path = _synth_one(engine, {"text": "t"}, "v", "Greek", 2000, str(tmp_path / "line.wav"), logs.append,
+                      "line 2", slot=7.2, stats=stats, cut_seeds=(2010, 2020))
+    assert path and [c.seed for c in engine.calls] == [2000, 2010]
+    assert logs == ["   line 2: ran away, cut at 29.6s (slot 7.2s), trying a new seed"]
+    assert stats == [("line 2", stats[0][1], True)]
+
+
+def test_a_line_that_runs_away_with_every_seed_is_skipped(tmp_path):
+    from app.qwen_pipeline import _synth_one
+
+    engine, logs = _Engine([SynthesisCut(8.0, 0.9)] * 3), []
+    path = _synth_one(engine, {"text": "t"}, "v", "English", 23000, str(tmp_path / "line.wav"), logs.append,
+                      "line 23", slot=0.9, cut_seeds=(23010, 23020))
+    assert path is None and [c.seed for c in engine.calls] == [23000, 23010, 23020]
+    assert logs[-1] == "   line 23: ran away, cut at 8.0s (slot 0.9s), skipped"
+    assert len(logs) == 3
+
+
+class _FreeEngine(_Engine):
+    free_retakes = True
+
+
+def test_fast_mode_tries_a_runaway_line_again_only_on_a_free_engine(tmp_path):
+    """A skipped line was gone from the dub for good (2026-11-24): 6 of 6
+    long runaways and 4 of 6 short ones measured came out within two new seeds."""
+    from app.qwen_pipeline import _LineSynth, _synth_fast_line
+
+    for engine, seeds in ((_FreeEngine([SynthesisCut(29.6, 7.2), SynthesisCut(30.1, 7.2), _ok()]), [1000, 1010, 1020]),
+                          (_Engine([SynthesisCut(29.6, 7.2)]), [1000])):
+        synth = _LineSynth(engine=engine, segments=[{"text": "a"}, {"text": "b"}], seg_speakers=["S", "S"],
+                           voice_ids={"S": "v"}, language="Greek", work_dir=str(tmp_path), slots=[3.0, 7.2],
+                           log=lambda m: None)
+        path = _synth_fast_line(synth, 1, {})
+        assert [c.seed for c in engine.calls] == seeds
+        assert bool(path) is (seeds[-1] == 1020)
+
+
 def test_a_dash_is_spoken_as_a_comma(tmp_path):
     engine = _Engine([_ok()])
     path, _, _ = _run(engine, tmp_path)
@@ -150,7 +191,7 @@ def test_engine_down_becomes_a_notice_that_stops_the_job(tmp_path):
     with pytest.raises(RuntimeError):
         pipeline.raise_notice(VoiceEngineDown("line 23"), logs.append, notices.append)
     assert notices[0]["type"] == "voice_engine_down"
-    assert "reopen PersoDub, then Resume" in notices[0]["message"]
+    assert "Press Resume" in notices[0]["message"]
 
 
 # --- the small guards ------------------------------------------------------
@@ -216,3 +257,37 @@ def test_failure_reports_hide_sign_in_tokens_and_email():
     said = "auth eyJhbGciOiJ.eyJzdWIiOiIx.c2lnbmF0dXJl for someone@example.co.kr failed"
     out = mask_text(said)
     assert "eyJ" not in out and "@example" not in out and "failed" in out
+
+
+# --- a connection to the voice engine that breaks (2026-12-20) ---
+
+def test_a_connection_lost_while_voices_are_assigned_ends_the_job_as_engine_down(tmp_path):
+    from app.qwen_pipeline import _engine_link
+
+    class Dies:
+        def assign_voices(self, *a, **k):
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+
+    logs = []
+    with pytest.raises(VoiceEngineDown) as e:
+        _engine_link(logs.append, Dies().assign_voices, {}, [], str(tmp_path), logs.append)
+    assert isinstance(e.value.__cause__, httpx.RemoteProtocolError)
+    assert logs == ["   voice engine connection lost (RemoteProtocolError)"]
+
+
+def test_a_dead_engine_while_voices_are_assigned_reaches_the_screen_as_the_engine_notice(tmp_path):
+    from app import pipeline
+    from app.jobs import shown_text_for_ui
+    from app.qwen_pipeline import _engine_link
+
+    def dies():
+        raise httpx.ConnectError("Connection refused")
+
+    notices = []
+    with pytest.raises(RuntimeError) as e:
+        try:
+            _engine_link(lambda m: None, dies)
+        except VoiceEngineDown as down:
+            pipeline.raise_notice(down, lambda m: None, notices.append)
+    assert notices[0]["type"] == "voice_engine_down"
+    assert "Unexpected error" not in shown_text_for_ui(e.value)

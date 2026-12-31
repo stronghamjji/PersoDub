@@ -27,12 +27,15 @@
   /* The heading row: it holds the line saying who answers and the fold, and it
      is on show at both sizes -- folded, it is the whole strip above the input
      row. Clear of the drag handle along the very top edge. */
-  .agent-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-    padding: 0 12px 0 11px; height: 42px; box-sizing: border-box;
+  /* Wraps instead of clipping: signed out, "Sign in with Claude Codex" does
+     not fit beside the title in the 340px strip (2026-12-28). */
+  .agent-head { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 5px 12px 5px 11px; min-height: 42px; box-sizing: border-box;
     background: var(--agent-head-bg);   /* --head-bg's dark value, by design */
     border-bottom: 1px solid var(--agent-border); }
   .agent-title { font-size: var(--font-title); font-weight: 500; color: var(--primary-ink); }
   .agent-new { margin-left: auto; }
+  .agent-title, .agent-new { white-space: nowrap; flex-shrink: 0; }
   /* Pushed to the far right of the heading row -- the base rule below says
      flex:1 (it once had a row to itself), which parks its text next to the
      title instead. */
@@ -59,6 +62,13 @@
     padding: 0; outline: none; font: inherit; font-size: var(--font-ui);
     color: var(--agent-fg); max-height: 120px; }
   .assistant-input::placeholder { color: var(--agent-muted); }
+  /* The hint on one line, with room for the longest (ko, 143px at 14px): a long model name beside it shrinks to "…"
+     instead, said in full on hover. It hid the hint's end (Windows at 150%, 2026-12-30). */
+  .assistant-input { min-width: 11em; }
+  .assistant-input:placeholder-shown { white-space: nowrap; overflow: hidden; }
+  .assistant-foot > .assistant-modelwrap { flex-shrink: 1; min-width: 0; }
+  .assistant-modelbtn { max-width: 100%; }
+  #assistantModelLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* No scrollbar in the box: with "always show scroll bars" on, macOS drew a
      white bar beside one empty line. A long message still scrolls (wheel,
      keys, drag-select); it just has no bar. */
@@ -66,9 +76,10 @@
   .assistant-input::-webkit-scrollbar { display: none; }
   /* A narrow column: the model button takes a line of its own above the box.
      Beside it at 260px it left the box 47px, "Ask" and a scroll arrow
-     (Windows at 150%, 2026-09-25). At 300px and up the box keeps 87px or
-     more on one line, so the usual 320px column looks as it always did. */
-  @container agentcol (max-width: 299px) {
+     (Windows at 150%, 2026-09-25). Under 400px since the box keeps its hint whole (its 11em above): beside it, the
+     model's name went to "…" in a 300-349px column (2026-12-31), and in a 356px one once an answer named its
+     version, "Claude · Sonnet 5.6" needing 395 (Windows 1280 wide, 2026-12-31). */
+  @container agentcol (max-width: 399px) {
     .assistant-foot { flex-wrap: wrap; row-gap: 0; }
     .assistant-modelwrap { order: -1; flex-basis: 100%; }
     .assistant-modelbtn { margin-left: -8px; }
@@ -133,6 +144,13 @@
     color: var(--agent-fg); }
   .bubble.ai code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.92em; background: var(--agent-box); border-radius: 4px; padding: 1px 5px; }
+  /* A table the assistant writes (agentStrip.mjs replyHtml): thin lines, and
+     its own sideways scroll when it is wider than the column. */
+  .bubble.ai table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse;
+    margin: 4px 0; font-size: 0.92em; white-space: normal; }
+  .bubble.ai :is(th, td) { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--agent-border);
+    text-align: left; vertical-align: top; }
+  .bubble.ai th { font-weight: 600; }
   /* A tool call is a status line, never raw JSON: the user should never see the
      wire format of whichever CLI is behind the strip. */
   .chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px;
@@ -144,44 +162,31 @@
   .chip.chip-done .chip-mark { color: var(--agent-ok); }
   /* Something has to move the moment a message is sent. A turn takes seconds,
      and a strip that sits blank that whole time reads as broken -- it did. */
-  .thinking { align-self: flex-start; display: flex; align-items: flex-end; gap: 9px;
-    padding: 4px 2px; position: relative; }
-  /* The mascot is the one thinking: it stands on the row's floor and its
-     thought, the bubble with the dots in it, floats up and to its right. */
-  .thinking img { height: 22px; width: auto; display: block; flex: none;
-    image-rendering: pixelated; animation: think-bob 1.6s ease-in-out infinite; }
-  .think-bubble { position: relative; display: flex; align-items: center; gap: 5px;
-    margin-bottom: 14px; padding: 8px 11px; border-radius: 12px;
-    background: var(--agent-box); }
-  /* The two puffs a thought trails, from the bubble's lower left down to the
-     mascot, smaller as they near it. */
-  .think-bubble::before, .think-bubble::after { content: ""; position: absolute;
-    border-radius: 50%; background: var(--agent-box); }
-  .think-bubble::before { width: 7px; height: 7px; left: -2px; bottom: -5px; }
-  .think-bubble::after { width: 4px; height: 4px; left: -6px; bottom: -8px; }
-  .thinking i { width: 6px; height: 6px; border-radius: 50%;
-    background: var(--agent-muted); display: inline-block;
-    animation: think 1.3s ease-in-out infinite; }
-  .thinking i:nth-child(2) { animation-delay: .18s; }
-  .thinking i:nth-child(3) { animation-delay: .36s; }
-  @keyframes think { 0%, 60%, 100% { opacity: .28; transform: translateY(0); }
-                     30% { opacity: 1; transform: translateY(-3px); } }
-  @keyframes think-bob { 0%, 100% { transform: translateY(0); }
-                         50% { transform: translateY(-3px); } }
-  @media (prefers-reduced-motion: reduce) {
-    .thinking i { animation: none; opacity: .6; }
-    .thinking img { animation: none; }
+  /* The mascot does the moving (owner, 2026-11-16): 36 by 27, the size it
+     would have beside an answer, tilting its head from side to side under a
+     question mark that comes and goes, then the words. It took the three
+     dots' place. Still, with the mark showing, when the computer asks for
+     less motion. */
+  .thinking { position: relative; align-self: flex-start; display: flex; align-items: center; gap: 10px;
+    padding: 10px 2px 4px; }
+  .think-mascot { position: relative; flex: none; width: 36px; height: 27px; }
+  .think-mascot img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .think-mascot i { position: absolute; right: -8px; top: -10px; font-style: normal; font-weight: 800;
+    font-size: 13px; line-height: 1; color: var(--primary-ink); }
+  @media (prefers-reduced-motion: no-preference) {
+    .think-mascot img { transform-origin: 50% 90%; animation: think-tilt 1.6s steps(1) infinite; }
+    .think-mascot i { animation: think-blink 1.6s steps(1) infinite; }
+    @keyframes think-tilt { 0% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+    @keyframes think-blink { 0% { opacity: 0; } 50% { opacity: 1; } }
   }
   /* The picture says "thinking" to the eye, so the word is kept for a screen
      reader only: clipped to nothing rather than display: none, which would
      take it from the reader as well. Once the turn runs slow the word changes
-     and is drawn: as tall as the bubble and raised with it, so it sits level
-     with the dots. */
+     and is drawn (ui/src/agentStrip.mjs adds thinking-slow). */
   .thinking span { position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip-path: inset(50%); white-space: nowrap; }
   .thinking.thinking-slow span { position: static; width: auto; height: auto;
-    overflow: visible; clip-path: none; line-height: 22px; margin-bottom: 14px;
-    font-size: var(--font-label); color: var(--agent-muted); }
+    overflow: visible; clip-path: none; font-size: var(--font-label); color: var(--agent-muted); }
   /* "You stopped this one." Under whatever the turn had already said, muted:
      it is a fact about the answer, not a failure and not part of the answer. */
   .assistant-stopped { align-self: stretch; font-size: var(--font-label);

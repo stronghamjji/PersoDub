@@ -92,6 +92,9 @@ class QwenTTSEngine(TTSEngine):
     needs_spoken_numbers = True
     adds_stray_sounds = True
     free_retakes = True
+    # Sent with every /clone and /generate: which of the sidecar's models is
+    # meant. None for Qwen, its first (app/engines/moss_nano.py names another).
+    form_fields = {}
 
     def __init__(self, base_url: Optional[str] = None):
         self._base_url = base_url
@@ -171,7 +174,7 @@ class QwenTTSEngine(TTSEngine):
     def _build_form(self, req: SynthesisRequest) -> Dict[str, str]:
         """Convert the request into /generate form fields (network-free, so it
         can be unit-tested). ref_audio is a file upload, sent in synthesize."""
-        form = {"text": req.text}  # type: Dict[str, str]
+        form = {"text": req.text, **self.form_fields}  # type: Dict[str, str]
         if req.language:
             form["language"] = req.language
         if req.voice_id:
@@ -179,6 +182,8 @@ class QwenTTSEngine(TTSEngine):
         if req.ref_text:
             form["ref_text"] = req.ref_text
         form["mode"] = req.mode or QWEN_VOICE_MODE
+        if req.instruct:
+            form["instruct"] = req.instruct
         if req.seed is not None:
             form["seed"] = str(req.seed)
         form["temperature"] = str(QWEN_TEMPERATURE)
@@ -203,7 +208,7 @@ class QwenTTSEngine(TTSEngine):
         resolved_mode = mode or (QWEN_VOICE_MODE if ref_text and ref_text.strip() else "timbre")
         if resolved_mode == "icl" and (not ref_text or not ref_text.strip()):
             raise _no_words_to_clone_with()
-        data = {"mode": resolved_mode}
+        data = {"mode": resolved_mode, **self.form_fields}
         if ref_text:
             data["ref_text"] = ref_text
         with open(ref_audio_path, "rb") as f:

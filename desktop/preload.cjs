@@ -18,14 +18,17 @@ const NAME_ARG = "--persodub-name=";
 const PLATFORM_ARG = "--persodub-platform=";
 const platform = process.argv.find((a) => a.startsWith(PLATFORM_ARG))?.slice(PLATFORM_ARG.length) || "";
 if (platform) {
-  const stamp = () => {
-    document.documentElement.dataset.platform = platform;
-  };
+  const stamp = () => { document.documentElement.dataset.platform = platform; };
   if (document.documentElement) stamp(); else document.addEventListener("DOMContentLoaded", stamp);
 }
 
 contextBridge.exposeInMainWorld("persodubShell", {
   retry: () => ipcRenderer.send("shell:retry"),
+  // Light or dark picked in the page (ui/src/theme.mjs): the shell keeps it
+  // for the next launch and repaints the window frame (main.js).
+  setTheme: (name) => ipcRenderer.send("shell:set-theme", name),
+  // How tall the bar on screen is, so the window's buttons stand centred in it.
+  setBarHeight: (height) => ipcRenderer.send("shell:set-bar-height", height),
   // Downloads land in <Downloads>/<day>/<project>/, which only the page knows.
   // Handed over when a finished job is rendered, so will-download (a synchronous
   // callback that cannot await a fetch) can read it back.
@@ -59,7 +62,7 @@ contextBridge.exposeInMainWorld("persodubShell", {
   removePack: (id) => ipcRenderer.invoke("shell:remove-pack", id),
   packStatus: () => ipcRenderer.invoke("shell:pack-status"),
   // Auto-update: the shell announces the update's state -- {version, phase:
-  // "downloading" | "ready", pct, releaseDate?, releaseNotes?, whatsNew?} -- as it
+  // "downloading" | "ready", pct, releaseDate?, releaseNotes?, notesByLanguage?} -- as it
   // changes and again whenever the page loads, so the top bar's update icon
   // lights within seconds of launch and the update window's button turns
   // into "Restart to update" when the file is on disk.
@@ -77,10 +80,17 @@ contextBridge.exposeInMainWorld("persodubShell", {
   // to say how it ended. Subtitle erasing is the new thing in 0.5.5 and so the
   // likeliest to fail on someone else's machine, and it was the one kind of
   // failure that sent nothing at all (user, 2026-09-11).
-  countErase: (status, detail, job) => ipcRenderer.send("shell:count-erase", { status, detail, job }),
+  countErase: (status, detail, job, client) => ipcRenderer.send("shell:count-erase", { status, detail, job, client }),
+  // The same for a Text to speech job that stopped with an error: answers the one word for why, which the page puts on
+  // its step (src/usageIpc.js shell:count-voice). A failure report goes with it.
+  countVoice: (detail, job, client) => ipcRenderer.invoke("shell:count-voice", { detail, job, client }),
   // The same for a burn (Burn in subtitles): a captions project's download is
   // the burn, so the Download dialog says how it ended. Counted only.
   countBurn: (status, detail) => ipcRenderer.send("shell:count-burn", { status, detail }),
+  // A finished job's system notification while the person is in another
+  // window, and which one they clicked (src/noticeIpc.js).
+  notify: (notice) => ipcRenderer.send("shell:notify", notice),
+  onNoticeClicked: (cb) => ipcRenderer.on("shell:notice-clicked", (_e, which) => cb(which)),
   // The buttons pressed and screens shown, as names the page made from its
   // own markup (ui/src/events.mjs); the shell checks them and sends them
   // (src/events.js). Resolves to {on, kept, sent, recent}; [] only asks.
@@ -96,8 +106,8 @@ contextBridge.exposeInMainWorld("persodubShell", {
   // Send feedback's inquiry (ui/src/feedbackSheet.mjs): the
   // form's {type, subject, details, replyTo, locale}, which the shell sends to
   // the support web app with the app's version and this computer (src/reporting.js).
-  // Resolves to {id} once it landed, {queued: true} when it waits for the next
-  // launch, {needReplyTo: true} when there is no Reply-to (nothing sent), and
+  // Resolves to {id} once it landed, {queued: true, failed, reason} when it waits for the next
+  // launch (failed "network" or "server"), {needReplyTo: true} when there is no Reply-to (nothing sent), and
   // null when it could not be sent at all.
   sendInquiry: (form) => ipcRenderer.invoke("shell:send-inquiry", form),
   // "owner/repo" for the page's GitHub links (src/edition.js); "" when the

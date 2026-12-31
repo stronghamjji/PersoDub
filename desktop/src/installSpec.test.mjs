@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, truncateSync } from "node:fs";
-import { join } from "node:path";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, truncateSync, symlinkSync, readlinkSync } from "node:fs";
+import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import {
   buildSteps, writeKitEnv, PYTHON_URL, PYTHON_SHA256, CAMPPLUS_SHA256,
   OLLAMA_TGZ_SHA256, bytesStillNeeded, STEP_IDS, MODEL_MARKERS,
   OPTIONAL_MODEL_MARKERS, baseSteps, packSteps, packInstalled, bootSteps, PACK_DIRS,
   ERASER_SRC_URL, ERASER_SRC_SHA256, syncEraserKitEnv, WHISPER_BASE_PT_BYTES,
+  RUNTIME_DIR, bundledRuntime, relocateVenv,
 } from "./installSpec.js";
 import { runInstall } from "./installer.js";
 import { IS_WIN, venvBin, exeName, TTS_DEVICE, TORCH_VARIANT } from "./platform.js";
@@ -36,11 +37,13 @@ function makePayload(payloadDir, { campplus = true, version = "1.0.0+abc1234" } 
   writeFileSync(join(payloadDir, "kit-src", `requirements_engines_${REQ_SUFFIX}.txt`), "torch");
   writeFileSync(join(payloadDir, "kit-src", "requirements_eraser.txt"), "paddleocr");
   writeFileSync(join(payloadDir, "kit-src", `requirements_omnivoice_${REQ_SUFFIX}.txt`), "omnivoice");
+  for (const name of ["constraints_engines.txt", "constraints_eraser.txt"]) writeFileSync(join(payloadDir, "kit-src", name), "");
   if (campplus) writeFileSync(join(payloadDir, "campplus.onnx"), "onnx");
   writeFileSync(join(payloadDir, "KIT_VERSION"), version);
 }
 
 const byId = (ctx) => Object.fromEntries(buildSteps(ctx).map((s) => [s.id, s]));
+const logInto = (lines) => (line, level = "INFO") => lines.push(`${level} ${line}`);
 
 test("returns the 13 steps in install order", () => {
   const ids = buildSteps(freshCtx()).map((s) => s.id);
@@ -294,6 +297,35 @@ test("venv-app re-runs when its requirements change", async () => {
   assert.equal(await step.isDone(), true);
 });
 
+// Every version sits in a second file the list names with "-c" (2026-11-30):
+// a release that moves one version there changes no line of the list itself.
+test("venv-app re-runs when a version in its constraints file changes", async () => {
+  const ctx = freshCtx({ run: async () => {} });
+  mkdirSync(join(ctx.kitDir, "app"), { recursive: true });
+  writeFileSync(join(ctx.kitDir, "app", "requirements.txt"), "-c constraints.txt\nfastapi\n");
+  writeFileSync(join(ctx.kitDir, "app", "constraints.txt"), "fastapi==1.0\n");
+  const step = byId(ctx)["venv-app"];
+  await step.run(() => {});
+  assert.equal(await step.isDone(), true);
+  writeFileSync(join(ctx.kitDir, "app", "constraints.txt"), "fastapi==1.1\n");
+  assert.equal(await step.isDone(), false);
+});
+
+// The lists as shipped: each names its versions file, and the file is there
+// with one exact version a line.
+test("each requirements list names a versions file that pins every line", () => {
+  const at = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
+  for (const [list, pins] of [["requirements.txt", "constraints.txt"],
+                              ["desktop/vendor/requirements_engines_mac.txt", "desktop/vendor/constraints_engines.txt"],
+                              ["desktop/vendor/requirements_engines_win.txt", "desktop/vendor/constraints_engines.txt"],
+                              ["desktop/vendor/requirements_eraser.txt", "desktop/vendor/constraints_eraser.txt"]]) {
+    assert.match(at(list), new RegExp(`^-c ${pins.split("/").pop()}$`, "m"), list);
+    const lines = at(pins).split("\n").filter((l) => l && !l.startsWith("#"));
+    assert.ok(lines.length > 50, pins);
+    for (const line of lines) assert.match(line, /^[a-z0-9-]+==[0-9][\w.]*$/, `${pins}: ${line}`);
+  }
+});
+
 test("a bare marker from before the fingerprint counts as not done", async () => {
   const ctx = freshCtx({ run: async () => {} });
   mkdirSync(join(ctx.kitDir, ".install"), { recursive: true });
@@ -543,6 +575,237 @@ test("ffmpeg step copies binaries reported by static-ffmpeg", async () => {
   assert.equal(await step.isDone(), true);
 });
 
+// The runtime parts the payload carries for this platform (collect-payload.mjs
+// bundleRuntime): a first launch takes them from the app instead of the
+// network, and goes to the network only for one it cannot use.
+function makeRuntimeBundle(payloadDir) {
+  const dir = join(payloadDir, RUNTIME_DIR);
+  mkdirSync(join(dir, "wheels"), { recursive: true });
+  writeFileSync(join(dir, "python.tar.gz"), "tgz");
+  writeFileSync(join(dir, "wheels", "fastapi-0.1-py3-none-any.whl"), "whl");
+  writeFileSync(join(dir, "ffmpeg.tar.gz"), "tgz");
+  return dir;
+}
+
+test("bundledRuntime names each part the payload has, null for the rest", () => {
+  const ctx = freshCtx();
+  assert.deepEqual(bundledRuntime(ctx.payloadDir), { python: null, wheels: null, venv: null, ffmpeg: null });
+  const dir = makeRuntimeBundle(ctx.payloadDir);
+  assert.deepEqual(bundledRuntime(ctx.payloadDir),
+    { python: join(dir, "python.tar.gz"), wheels: join(dir, "wheels"), venv: null, ffmpeg: join(dir, "ffmpeg.tar.gz") });
+  // Another platform's bundle is not this one's.
+  assert.ok(RUNTIME_DIR.includes(`${process.platform}-${process.arch}`));
+});
+
+test("python step unpacks the app's own archive and downloads nothing", async () => {
+  const calls = { download: [], extract: [] };
+  const lines = [];
+  const ctx = freshCtx({
+    download: async (url) => { calls.download.push(url); },
+    extract: async (file, destDir) => {
+      calls.extract.push(file);
+      mkdirSync(join(destDir, "python", "bin"), { recursive: true });
+      writeFileSync(join(destDir, "python", "bin", "python3.11"), "");
+    },
+    log: logInto(lines),
+  });
+  const dir = makeRuntimeBundle(ctx.payloadDir);
+  const step = byId(ctx).python;
+  assert.equal(step.title, "Setting up Python");
+  await step.run(() => {});
+  assert.deepEqual(calls, { download: [], extract: [join(dir, "python.tar.gz")] });
+  assert.ok(lines.some((l) => /^INFO BUNDLED python: 3 B unpacked from the app's own copy in \d+(\.\d+)?s$/.test(l)), lines.join("\n"));
+  assert.equal(await step.isDone(), true);
+});
+
+test("python step downloads as before when the app's own archive will not unpack", async () => {
+  const calls = [];
+  const lines = [];
+  const ctx = freshCtx({
+    download: async (url, dest) => { calls.push(url); writeFileSync(dest, "tar"); },
+    extract: async (file) => { if (file.includes(RUNTIME_DIR)) throw new Error("tar: Unrecognized archive format"); },
+    log: logInto(lines),
+  });
+  makeRuntimeBundle(ctx.payloadDir);
+  await byId(ctx).python.run(() => {});
+  assert.deepEqual(calls, [PYTHON_URL]);
+  assert.ok(lines.some((l) => l.startsWith("ERROR BUNDLED python: the app's own copy could not be unpacked (tar: Unrecognized archive format); downloading instead")), lines.join("\n"));
+});
+
+test("venv-app installs from the app's own wheels, asking no index", async () => {
+  const argvs = [];
+  const lines = [];
+  const ctx = freshCtx({ run: async (argv) => { argvs.push(argv.join(" ")); }, log: logInto(lines) });
+  const dir = makeRuntimeBundle(ctx.payloadDir);
+  const step = byId(ctx)["venv-app"];
+  await step.run(() => {});
+  const wheels = join(dir, "wheels");
+  const pips = argvs.filter((a) => a.includes("-m pip install") && !a.includes("truststore"));
+  assert.equal(pips.length, 2, argvs.join("\n"));   // the pip upgrade and the requirements, both off the wheels
+  assert.ok(pips.every((a) => a.includes(`--no-index --find-links ${wheels}`)), pips.join("\n"));
+  assert.ok(lines.some((l) => l === `INFO DOWNLOAD START pip app_venv from ${wheels} (bundled) (requirements.txt)`), lines.join("\n"));
+  assert.equal(await step.isDone(), true);
+  // The marker records the same installs as a kit without a bundle (the
+  // wheels are the index's packages): an update never reopens the step
+  // over where its packages came from.
+  const plain = freshCtx({ run: async () => {} });
+  const plainStep = byId(plain)["venv-app"];
+  await plainStep.run(() => {});
+  assert.equal(readFileSync(join(ctx.kitDir, ".install", "venv-app.ok"), "utf8"),
+    readFileSync(join(plain.kitDir, ".install", "venv-app.ok"), "utf8"));
+});
+
+test("venv-app installs from the index when the app's own wheels fail", async () => {
+  const argvs = [];
+  const lines = [];
+  const ctx = freshCtx({ run: async (argv) => {
+    const line = argv.join(" ");
+    argvs.push(line);
+    // The venv's trust hook installs off the payload with --no-index too: only the bundle's wheels fail here.
+    if (line.includes(`--find-links ${join(ctx.payloadDir, RUNTIME_DIR, "wheels")}`)) throw new Error("ERROR: No matching distribution found for psutil");
+  }, log: logInto(lines) });
+  const dir = makeRuntimeBundle(ctx.payloadDir);
+  const step = byId(ctx)["venv-app"];
+  await step.run(() => {});
+  assert.ok(argvs.some((a) => a.includes("-m pip install") && !a.includes("--no-index") && a.includes("requirements.txt")), argvs.join("\n"));
+  assert.ok(argvs.some((a) => a.includes(`--find-links ${join(dir, "wheels")}`)), "the bundle was tried first");
+  assert.ok(lines.some((l) => l.startsWith("ERROR BUNDLED app_venv: the app's own wheels could not be installed (")
+    && l.endsWith("No matching distribution found for psutil); downloading instead")), lines.join("\n"));
+  assert.equal(await step.isDone(), true);
+});
+
+// The venv the payload carries (collect-payload.mjs): unpacked in place of
+// any pip run, and pointed at this kit's Python.
+function makeVenvArchive(payloadDir) {
+  const path = join(payloadDir, RUNTIME_DIR, "app_venv.tar.gz");
+  writeFileSync(path, "tgz");
+  return path;
+}
+
+// What `python -m venv` leaves behind on the build machine, under its path.
+function fakeVenv(dir, buildPython) {
+  mkdirSync(join(dir, "bin"), { recursive: true });
+  writeFileSync(join(dir, "pyvenv.cfg"), [
+    `home = ${dirname(buildPython)}`,
+    "include-system-site-packages = false",
+    "version = 3.11.15",
+    `executable = ${buildPython}`,
+    `command = ${buildPython} -m venv ${dir}`,
+    "",
+  ].join("\n"));
+  if (!IS_WIN) symlinkSync(buildPython, join(dir, "bin", "python3.11"));
+}
+
+test("relocateVenv points an unpacked venv's config and interpreter link at this kit's Python", () => {
+  const base = mkdtempSync(join(tmpdir(), "odspec-"));
+  const buildPython = IS_WIN ? "C:\\build\\python\\python.exe" : "/build/python/bin/python3.11";
+  const kitPython = IS_WIN ? join(base, "python", "python.exe") : join(base, "python", "bin", "python3.11");
+  const venv = join(base, "app_venv");
+  fakeVenv(venv, buildPython);
+  relocateVenv(venv, kitPython);
+  assert.equal(readFileSync(join(venv, "pyvenv.cfg"), "utf8"), [
+    `home = ${dirname(kitPython)}`,
+    "include-system-site-packages = false",
+    "version = 3.11.15",
+    `executable = ${kitPython}`,
+    `command = ${kitPython} -m venv ${venv}`,
+    "",
+  ].join("\n"));
+  if (!IS_WIN) assert.equal(readlinkSync(join(venv, "bin", "python3.11")), kitPython);
+});
+
+test("venv-app unpacks the app's own venv, points it here, proves it starts and runs no pip", async () => {
+  const argvs = [];
+  const lines = [];
+  const buildPython = IS_WIN ? "C:\\build\\python\\python.exe" : "/build/python/bin/python3.11";
+  const ctx = freshCtx({
+    run: async (argv) => { argvs.push(argv.join(" ")); },
+    extract: async (_file, destDir) => fakeVenv(join(destDir, "app_venv"), buildPython),
+    log: logInto(lines),
+  });
+  makeRuntimeBundle(ctx.payloadDir);
+  makeVenvArchive(ctx.payloadDir);
+  const step = byId(ctx)["venv-app"];
+  await step.run(() => {});
+  const venvPy = venvBin(join(ctx.kitDir, "app_venv"), "python");
+  // The start check runs what the shell will launch (orchestrator.js): the
+  // interpreter with uvicorn as a module. Never the bin/uvicorn shim, whose
+  // first line names the interpreter of the computer that built the archive.
+  assert.deepEqual(argvs, [`${venvPy} -m uvicorn --version`], "only the start check runs");
+  const kitPython = IS_WIN ? join(ctx.kitDir, "python", "python.exe") : join(ctx.kitDir, "python", "bin", "python3.11");
+  assert.match(readFileSync(join(ctx.kitDir, "app_venv", "pyvenv.cfg"), "utf8"), new RegExp(`^home = ${dirname(kitPython).replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}$`, "m"));
+  assert.ok(lines.some((l) => /^INFO BUNDLED app_venv: 3 B unpacked from the app's own copy in \d+(\.\d+)?s$/.test(l)), lines.join("\n"));
+  assert.equal(await step.isDone(), true);
+  // The same marker as a venv pip made: the packages are the same.
+  const plain = freshCtx({ run: async () => {} });
+  await byId(plain)["venv-app"].run(() => {});
+  assert.equal(readFileSync(join(ctx.kitDir, ".install", "venv-app.ok"), "utf8"),
+    readFileSync(join(plain.kitDir, ".install", "venv-app.ok"), "utf8"));
+});
+
+test("venv-app makes the venv with pip when the unpacked one will not start", async () => {
+  const argvs = [];
+  const lines = [];
+  let leftBehind = null;
+  const ctx = freshCtx({
+    run: async (argv) => {
+      const line = argv.join(" ");
+      argvs.push(line);
+      if (line.includes("-m uvicorn --version")) throw new Error("No such file or directory");
+      // The venv pip makes starts on a clean folder: what the archive left
+      // (its pyvenv.cfg, its links, its packages) is gone before `-m venv`.
+      if (line.includes("-m venv")) leftBehind = existsSync(join(ctx.kitDir, "app_venv"));
+    },
+    extract: async (_file, destDir) => fakeVenv(join(destDir, "app_venv"), "/build/python/bin/python3.11"),
+    log: logInto(lines),
+  });
+  const dir = makeRuntimeBundle(ctx.payloadDir);
+  makeVenvArchive(ctx.payloadDir);
+  const step = byId(ctx)["venv-app"];
+  await step.run(() => {});
+  assert.ok(argvs.some((a) => a.includes("-m venv") && a.includes("app_venv")), "the venv is made afresh");
+  assert.equal(leftBehind, false, "the half-unpacked venv was removed before pip's was made");
+  assert.ok(argvs.some((a) => a.includes(`--find-links ${join(dir, "wheels")}`) && a.includes("requirements.txt")), "pip installs off the bundled wheels");
+  assert.ok(lines.some((l) => l === "ERROR BUNDLED app_venv: the app's own copy could not be unpacked (No such file or directory); installing with pip instead"), lines.join("\n"));
+  assert.equal(await step.isDone(), true);
+});
+
+test("ffmpeg step unpacks the app's own pair into bin/ and runs no fetch", async () => {
+  const lines = [];
+  const argvs = [];
+  const ctx = freshCtx({
+    run: async (argv, { onLine } = {}) => { argvs.push(argv); onLine?.("ffmpeg version 8.0-static"); },
+    extract: async (_file, destDir) => {
+      mkdirSync(destDir, { recursive: true });
+      writeFileSync(join(destDir, exeName("ffmpeg")), "ffmpeg-bytes");
+      writeFileSync(join(destDir, exeName("ffprobe")), "ffprobe-bytes");
+    },
+    log: logInto(lines),
+  });
+  makeRuntimeBundle(ctx.payloadDir);
+  const step = byId(ctx).ffmpeg;
+  await step.run(() => {});
+  assert.deepEqual(argvs.map((a) => a[0]), [join(ctx.kitDir, "bin", exeName("ffmpeg"))], "only the version check runs");
+  assert.equal(readFileSync(join(ctx.kitDir, "bin", exeName("ffmpeg")), "utf8"), "ffmpeg-bytes");
+  assert.ok(lines.some((l) => /^INFO BUNDLED ffmpeg: 3 B unpacked from the app's own copy in \d+(\.\d+)?s$/.test(l)), lines.join("\n"));
+  assert.ok(lines.includes("INFO DOWNLOAD FILE ffmpeg: ffmpeg version 8.0-static"), lines.join("\n"));
+  assert.equal(await step.isDone(), true);
+});
+
+test("ffmpeg step fetches as before when the app's own archive holds no pair", async () => {
+  const lines = [];
+  const ctx = freshCtx({ extract: async (_file, destDir) => { mkdirSync(destDir, { recursive: true }); }, log: logInto(lines) });
+  makeRuntimeBundle(ctx.payloadDir);
+  const f1 = join(ctx.base, "real-ffmpeg");
+  const f2 = join(ctx.base, "real-ffprobe");
+  writeFileSync(f1, "ffmpeg-bytes");
+  writeFileSync(f2, "ffprobe-bytes");
+  ctx.run = async (_argv, { onLine } = {}) => { onLine?.(JSON.stringify([f1, f2])); };
+  await byId(ctx).ffmpeg.run(() => {});
+  assert.equal(readFileSync(join(ctx.kitDir, "bin", exeName("ffmpeg")), "utf8"), "ffmpeg-bytes");
+  assert.ok(lines.some((l) => l === "ERROR BUNDLED ffmpeg: the app's own copy could not be unpacked (the archive holds no ffmpeg and ffprobe pair); downloading instead"), lines.join("\n"));
+});
+
 test("models step downloads nothing when the Demucs marker exists", async () => {
   const ctx = freshCtx();
   mkdirSync(join(ctx.kitDir, "models", "demucs", "HTDemucs"), { recursive: true });
@@ -712,7 +975,7 @@ test("kit-env step writes template with kit paths", async () => {
   assert.equal(await step.isDone(), true);
 });
 
-// I1: isDone used to sniff only PERSODUB_KIT_DIR, so any kit.env from before
+// isDone used to sniff only PERSODUB_KIT_DIR, so any kit.env from before
 // these keys existed satisfied it forever and the 4 new keys never reached
 // upgraders. The fix must merge them in without disturbing anything else --
 // app/settings_env.py writes user API keys into this same file.
@@ -1007,7 +1270,7 @@ test("an eraser that cannot be imported fails the step and leaves no stamp", asy
     },
   });
   const step = byId(ctx)["venv-eraser"];
-  await assert.rejects(step.run(() => {}), /could not be loaded/);
+  await assert.rejects(step.run(() => {}), /Installed, but it could not start/);
   assert.equal(existsSync(join(ctx.kitDir, ".install", "venv-eraser.ok")), false);
   assert.equal(await step.isDone(), false, "the step stays open, so the next attempt runs it again");
 });
@@ -1114,7 +1377,6 @@ test("cleanup keeps an abandoned kit that still holds its models", async () => {
   assert.equal(existsSync(join(old, "models", "whisper")), true, "models never deleted by cleanup");
 });
 
-
 // The installer wrote PERSODUB_LEAKAGE_GATE=measure into every kit.env from
 // 0.7.0 on ("log only until validated on Mac"). Validated by ear 2026-10-06:
 // an existing kit is moved to "on" the same way a missing key is added, with
@@ -1145,7 +1407,6 @@ test("kit-env step turns the dark-launch measure setting into on and leaves the 
 // out for INFO); bootFlow.js hands it shellLog.
 import { pipStartLine, pipDoneLines, hfDoneLines, pipRetryLine } from "./installSpec.js";
 
-const logInto = (lines) => (line, level = "INFO") => lines.push(`${level} ${line}`);
 
 // urllib3's retry warning as pip 26.2.1 prints it (captured against a closed
 // port and a server that never answers, then pointed at PyPI): the reason

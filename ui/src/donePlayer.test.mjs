@@ -9,7 +9,7 @@ import { initDonePlayer } from "./donePlayer.mjs";
 function makeEl() {
   const attrs = new Map();
   return {
-    dataset: {}, style: {}, hidden: false, disabled: false, title: "", innerHTML: "", textContent: "",
+    dataset: {}, style: { props: {}, setProperty(k, v) { this.props[k] = v; } }, hidden: false, disabled: false, title: "", innerHTML: "", textContent: "",
     classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
     addEventListener() {},
     setAttribute: (k, v) => attrs.set(k, String(v)),
@@ -21,10 +21,11 @@ function makeEl() {
 
 function harness() {
   const els = new Map();
+  const watched = [];   // [element, callback] of every ResizeObserver the player sets
   const $ = (id) => { if (!els.has(id)) els.set(id, makeEl()); return els.get(id); };
   const globals = {
     document: { body: { dataset: { screen: "done" } }, querySelectorAll: () => [] },
-    ResizeObserver: class { observe() {} },
+    ResizeObserver: class { constructor(cb) { this.cb = cb; } observe(el) { watched.push([el, this.cb]); } },
   };
   const saved = Object.keys(globals).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   Object.assign(globalThis, globals);
@@ -36,7 +37,7 @@ function harness() {
   const restore = () => {
     for (const [k, d] of saved) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
   };
-  return { player, state, video, restore };
+  return { player, state, video, restore, scriptBox: $("scriptBox"), played: $("videoPlayed"), wrap: $("videoWrap"), main: $("doneMain"), watched };
 }
 
 // renderDone asks this on every poll of a finished job; only another job may
@@ -45,6 +46,12 @@ test("a job new to the player starts on the dubbed file with no remake mark; the
   const { player, state, video, restore } = harness();
   try {
     assert.equal(player.openJob("a"), true, "the first job is new to the player");
+    // A voice's video is written again outside this screen, and the browser plays its own copy of an address it used
+    // in the last 30 s: each opening has an address of its own.
+    assert.equal(player.openJob("v", true), true);
+    assert.match(player.doneVideoSrc({ id: "v" }, "dubbed"), /\/v\?v=\d{13}$/);
+    assert.match(player.doneVideoSrc({ id: "v" }, "original"), /\/original\?v=\d{13}$/);
+    assert.equal(player.openJob("a"), true);
     assert.equal(player.doneVideoSrc(state.job, "dubbed"), "/api/dub/result/a");
     // A line was made again: the video is fetched afresh, under a new mark.
     player.reloadDoneVideo();
@@ -64,6 +71,32 @@ test("a job new to the player starts on the dubbed file with no remake mark; the
     assert.equal(player.getDoneVersion(), 0);
     assert.equal(player.getDoneSource(), "dubbed");
     assert.equal(player.doneVideoSrc(state.job, "dubbed"), "/api/dub/result/b");
+  } finally {
+    restore();
+  }
+});
+
+// A voice made again keeps the sound's address: the timeline's kept waveform has to go with the old video.
+test("a voice made again, or a project opened again, has the timeline fetch the waveform afresh; its polls and tabs keep it", () => {
+  const { player, state, restore } = harness();
+  const forgot = [];
+  const own = initDonePlayer({ $: () => makeEl(), state, doneVideo: Object.assign(makeEl(), { paused: true, currentTime: 0, pause() {}, load() {} }),
+                               timeline: { paintTimeline() {}, redraw() {}, forgetPictures: () => forgot.push(1) } });
+  try {
+    own.openJob("a");
+    assert.equal(forgot.length, 1, "a project opened may have been made again while it was away");
+    own.openJob("a");
+    own.showVideoSource("original");
+    own.showVideoSource("dubbed");
+    assert.equal(forgot.length, 1, "its polls and its own tabs keep the pictures they have");
+    own.reloadDoneVideo();
+    assert.equal(forgot.length, 2);
+    own.openJob("v", true);   // a voice laid on its video again outside this screen
+    assert.equal(forgot.length, 3);
+    own.releaseDoneVideo();   // left, then opened again
+    own.openJob("v");
+    assert.equal(forgot.length, 4);
+    player.reloadDoneVideo();   // a timeline with no such call (the stand-ins above) is fine
   } finally {
     restore();
   }
@@ -237,4 +270,102 @@ test("with a video brought in, the pane takes the picture's shape", () => {
     player.sizeVideoPane();
     assert.equal($("videoPane").classes.portrait, false);
   } finally { restore(); }
+});
+
+test("the line being spoken scrolls into the table's view as it turns current while playing", () => {
+  const h = harness();
+  try {
+    const row = (start, end) => {
+      const cls = new Set();
+      return { dataset: { start: String(start), end: String(end) }, scrolled: [],
+               classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) },
+               scrollIntoView(o) { this.scrolled.push(o); } };
+    };
+    const rows = [row(0, 2), row(2, 4)];
+    h.scriptBox.querySelectorAll = () => rows;
+    h.video.paused = false;
+    h.video.currentTime = 3;
+    h.player.paintPlayhead();
+    assert.deepEqual(rows[1].scrolled, [{ block: "nearest" }]);
+    h.player.paintPlayhead();
+    assert.equal(rows[1].scrolled.length, 1, "once, as it turns current");
+    h.video.paused = true;
+    h.video.currentTime = 1;
+    h.player.paintPlayhead();
+    assert.equal(rows[0].scrolled.length, 0, "not while it stands still");
+  } finally {
+    h.restore();
+  }
+});
+
+// Perso's line along the picture's foot: how far the video is, in its purple (owner, 2026-11-25 night).
+test("the line along the picture's foot is as long as the video is far", () => {
+  const { player, video, played, restore } = harness();
+  try {
+    Object.assign(video, { currentTime: 30, duration: 120, offsetLeft: 0, offsetTop: 0, offsetWidth: 400, offsetHeight: 225 });
+    player.paintPlayhead();
+    assert.equal(played.style.width, "100px");
+    Object.assign(video, { currentTime: 5, duration: NaN });
+    player.paintPlayhead();
+    assert.equal(played.style.width, "0px", "no length known yet, no line");
+  } finally {
+    restore();
+  }
+});
+
+// The pane widened past the picture's shape leaves black on both sides; the line and its track stay on the picture.
+test("the line and its track follow the picture, not the black beside it", () => {
+  const { player, video, played, wrap, restore } = harness();
+  try {
+    // A 16:9 picture in a 720 x 225 box: 400 wide, 160 from the left.
+    Object.assign(video, { currentTime: 60, duration: 120, offsetLeft: 0, offsetTop: 0, offsetWidth: 720, offsetHeight: 225,
+                           videoWidth: 1280, videoHeight: 720 });
+    player.paintPlayhead();
+    assert.equal(played.style.left, "160px");
+    assert.equal(played.style.width, "200px");
+    assert.equal(wrap.style.props["--pic-left"], "160px");
+    assert.equal(wrap.style.props["--pic-width"], "400px");
+  } finally {
+    restore();
+  }
+});
+
+// Past its tallest the picture keeps its size and only moves to stay in the middle of a wider pane; nothing
+// about the video's own box changes then, so the pane's box is watched as well (Mac and Windows, 2026-12-20:
+// paused, the line stayed 83 px left of the picture until the video played).
+test("a paused picture that only moves sideways takes its line along", () => {
+  const { player, video, played, wrap, watched, restore } = harness();
+  try {
+    Object.assign(video, { currentTime: 2, duration: 10, offsetLeft: 2, offsetTop: 0, offsetWidth: 549, offsetHeight: 309,
+                           videoWidth: 1280, videoHeight: 720 });
+    player.paintPlayhead();
+    assert.equal(played.style.left, "2px");
+    video.offsetLeft = 85;   // the pane is 720 wide now; the picture is still 549
+    const onWrap = watched.filter(([el]) => el === wrap);
+    assert.equal(onWrap.length, 1, "the pane's box is watched");
+    onWrap[0][1]();
+    assert.equal(played.style.left, "85px");
+    assert.equal(wrap.style.props["--pic-left"], "85px");
+  } finally {
+    restore();
+  }
+});
+
+// 820 was the floor while the panels shared the row half and half. Perso's
+// video column is narrower and its foot taller, so stacked it left the script
+// no rows in a 1280 window with the agent open (734 of room, 2026-11-25
+// night): side by side holds down to the two floors and the gap, 320 + 380 + 16.
+test("the two panels stand side by side down to 716 of room, and stack under it", () => {
+  const { player, main, restore } = harness();
+  try {
+    const seen = [];
+    main.classList.toggle = (name, on) => { if (name === "stacked") seen.push(on); };
+    main.clientWidth = 734;
+    player.sizeVideoPane();
+    main.clientWidth = 715;
+    player.sizeVideoPane();
+    assert.deepEqual(seen, [false, true]);
+  } finally {
+    restore();
+  }
 });

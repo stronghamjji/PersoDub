@@ -421,7 +421,7 @@ class FakePerso:
 @pytest.fixture
 def perso(monkeypatch):
     fake = FakePerso()
-    monkeypatch.setattr(script_api.perso_client, "PersoClient", lambda: fake)
+    monkeypatch.setattr(script_api.perso_client, "PersoClient", lambda **_kw: fake)
     monkeypatch.setattr(perso_materialize, "_ffmpeg_to_wav", shutil.copyfile)
     monkeypatch.setattr(perso_edit.time, "sleep", lambda s: None)
     fake.built = []
@@ -510,7 +510,7 @@ def test_asking_perso_fills_in_what_only_perso_knows(perso, tmp_path):
     assert known["nightingale"] is True and known["retranslate_available"] is False
 
 
-# --- NIGHTINGALE: no editing line by line (Windows C14, owner 2026-10-06) ---
+# --- NIGHTINGALE: no editing line by line (Windows, owner 2026-10-06) ---
 # Perso makes no single line's voice on a NIGHTINGALE dub, and Make it
 # editable ended in "Perso server error (HTTP 500)" on every press.
 
@@ -593,6 +593,18 @@ def test_an_audio_projects_price_is_asked_with_no_frame_and_persos_answer_is_tak
         request=httpx.Request("GET", "https://api.perso.ai/x"), response=_answer(400))
     live = client.get(f"/api/dub/jobs/{jid}/perso/edit?price=1").json()
     assert live["proofread_price"] is None and live["available"] is True
+
+
+def test_credits_of_a_fractional_remake_keep_their_two_decimals():
+    class Spender:
+        credits_used = 0
+        balance = 99.52
+
+        def describe_workspace(self):
+            return {"seq": 9, "name": "w", "credits": self.balance}
+
+    got = perso_edit._credits({"seq": 9, "name": "w", "credits": 100.0}, Spender(), lambda m: None, "the Perso voice")
+    assert got == 0.48
 
 
 def test_an_edited_line_is_voiced_by_perso_and_the_video_rebuilt(perso, tmp_path):
@@ -709,11 +721,32 @@ REFUSALS = [
     ("voice", KeyError("sha"), 500, "Perso could not make the change. Press it again in a moment."),
     # Perso gave up on it: our sentence, and Perso's own words and code under it.
     ("voice", pcm.PersoProjectFailedError("Perso voice", "Sentence is locked", "VT4001"), 502,
-     "Perso could not finish this job. Press it again in a moment.\nPerso said: Sentence is locked (VT4001)"),
+     "Perso could not finish this job. Press it again in a moment.\nSentence is locked (VT4001)"),
+    ("voice", pcm.PersoProjectFailedError("Perso voice", "Sentence is locked", ""), 502,
+     "Perso could not finish this job. Press it again in a moment.\nSentence is locked"),
+    ("voice", pcm.PersoProjectFailedError("Perso voice", "", "VT4001"), 502,
+     "Perso could not finish this job. Press it again in a moment.\nError code VT4001"),
+    ("voice", pcm.PersoProjectFailedError("Perso voice", "", ""), 502,
+     "Perso could not finish this job. Press it again in a moment."),
     ("voice", PersoUnavailableError("HTTP 503"), 503, "temporarily unavailable"),
     ("voice", pcm.PersoInvalidKeyError("HTTP 401"), 409, "rejected the API key"),
     ("download", httpx.ReadTimeout("timed out"), 504, "did not answer in time"),
 ]
+
+
+def test_a_failed_remake_notice_has_no_label_on_a_korean_computer(monkeypatch):
+    """Perso's own words under our sentence, with no "Perso said:" in front; with no words, its code alone; with neither, no second line."""
+    from app import i18n
+    monkeypatch.setattr(i18n, "_language", "ko")
+    ko = i18n._table("ko")
+    first = ko["Perso could not finish this job. Press it again in a moment."]
+
+    def said(reason, code):
+        return script_api._perso_says(pcm.PersoProjectFailedError("Perso voice", reason, code))
+    assert said("잠긴 문장이에요", "VT4001") == (502, first + "\n잠긴 문장이에요 (VT4001)")
+    assert said("잠긴 문장이에요", "") == (502, first + "\n잠긴 문장이에요")
+    assert said("", "VT4001") == (502, first + "\n오류 코드 VT4001")
+    assert said("", "") == (502, first)
 
 
 @pytest.mark.parametrize("where,error,status,words", REFUSALS,
@@ -1125,3 +1158,27 @@ def test_a_proofread_keeps_the_videos_own_words_as_the_source(perso, tmp_path):
     assert _proofread(jid).status_code == 200
     _wait_idle(jid)
     assert "안녕" in (work / "original.srt").read_text(encoding="utf-8")
+
+
+def test_a_proofread_in_the_background_leaves_what_it_spent_for_the_screen_and_a_new_one_clears_it():
+    import threading
+
+    from app import perso_edit
+
+    done = threading.Event()
+
+    def ran():
+        try:
+            return {"credits": 12.4}
+        finally:
+            done.set()
+
+    perso_edit.in_background("spent01", "proofread", ran, str)
+    assert done.wait(2)
+    for _ in range(100):
+        if "spent01" not in perso_edit._working:
+            break
+        threading.Event().wait(0.01)
+    assert perso_edit._spent["spent01"] == 12.4
+    with perso_edit.working("spent01", "proofread"):
+        assert "spent01" not in perso_edit._spent

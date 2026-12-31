@@ -5,6 +5,7 @@ upload, Try again, a redub) goes through it, so none of them can run two
 pipelines at once on a laptop that can barely afford one.
 """
 import json
+import os
 import threading
 import time
 
@@ -112,6 +113,11 @@ def test_a_queued_job_can_be_cancelled_and_is_skipped(slow_dub):
     assert _status(second["job_id"]) == "cancelled"
     # The cancelled job never reached the pipeline.
     assert len(ran) == 2
+    # ...and its file says how it ended, as a running job's does (Mac H, 2026-11-29).
+    from app import state
+    log = os.path.join(state.job_store.log_dir, "job-%s.log" % second["job_id"])
+    with open(log, encoding="utf-8") as f:
+        assert "JOB CANCELLED (queued)" in f.read()
 
 
 def test_try_again_waits_its_turn_too(slow_dub, monkeypatch):

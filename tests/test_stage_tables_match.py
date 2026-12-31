@@ -22,7 +22,7 @@ from app.pipeline import STAGES, stage_marker
 
 _JS = Path(__file__).resolve().parent.parent / "ui" / "src" / "dubApi.mjs"
 
-# One row of the JS table: { name: "separate", label: "Separating audio", ... }
+# One row of the JS table: { name: "separate", label: "Separating background", ... }
 _ROW = re.compile(r'\{\s*name:\s*"([^"]+)",\s*label:\s*"([^"]+)"')
 
 

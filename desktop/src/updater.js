@@ -1,7 +1,7 @@
 // Auto-update decision logic. Pure functions -- the Electron wiring lives in
 // updateFlow.js; everything testable without Electron lives here.
 import { updateFeed } from "./edition.js";
-import { secondsSince, sizeText, urlText } from "./logLine.js";
+import { urlText } from "./logLine.js";
 
 /**
  * Should this run check for updates at all?
@@ -60,64 +60,50 @@ export function updateFileUrl(feed, info) {
   return new URL(file, feed.url.endsWith("/") ? feed.url : `${feed.url}/`).href;
 }
 
-// The new version's own list of changes, for the update window in the app's
-// language: the GitHub release's description stays in English only (owner,
-// 2026-10-21). It is that version's app/whats_new.json, the file its What's
-// new shows, in the repository at its release tag. A test feed (generic) has
-// no repository: null.
-export function whatsNewUrl(feed, info) {
-  if (feed.provider !== "github" || !info?.version) return null;
-  return `https://raw.githubusercontent.com/${feed.owner}/${feed.repo}/${info.tag ?? `v${info.version}`}/app/whats_new.json`;
+/**
+ * Where a release's notes sit in every language they were written in: that
+ * version's app/whats_new.json, in the repository at its release tag, or a
+ * copy of it beside a test feed. The GitHub release's description is one
+ * text for everybody, in English only.
+ */
+export function releaseNotesUrl(feed, version, tag = `v${version}`) {
+  if (feed.provider === "github") return `https://raw.githubusercontent.com/${feed.owner}/${feed.repo}/${tag}/app/whats_new.json`;
+  return new URL(`release-notes-${version}.json`, feed.url.endsWith("/") ? feed.url : `${feed.url}/`).href;
 }
 
 /**
- * Read that file: its English and Korean lists as app/whats_new.json names
- * them, {notes, notes_ko}, for the page to pick from in its own language -- or
- * null when it has no line, or no answer came in `timeoutMs`; the window then
- * shows the release's own notes, as before. Each step is a line of shell.log.
+ * That file as the page may show it: {notes, notes_ko, ...}, each a list of
+ * plain lines, or null when it holds none. It came off the network, so only
+ * those keys, only strings, and no more than a window's worth.
  */
-export async function readWhatsNew(url, { fetch, log, timeoutMs = 5000 }) {
-  const from = Date.now();
-  log(`DOWNLOAD START update notes from ${urlText(url)}`);
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-    log(`CONNECTED update notes: HTTP ${r.status} from ${urlText(url)}`);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const text = await r.text();
-    const data = JSON.parse(text);
-    const lines = (list) => (Array.isArray(list) ? list.filter((l) => typeof l === "string" && l.trim()) : []);
-    const lists = { notes: lines(data?.notes), notes_ko: lines(data?.notes_ko) };
-    if (!lists.notes.length && !lists.notes_ko.length) throw new Error("the file has no lines");
-    log(`DOWNLOAD DONE update notes: ${sizeText(Buffer.byteLength(text))} in ${secondsSince(from)}s, `
-      + `${lists.notes.length} English and ${lists.notes_ko.length} Korean lines`);
-    return lists;
-  } catch (err) {
-    log(`DOWNLOAD FAILED update notes from ${urlText(url)} after ${secondsSince(from)}s: ${updateErrorText(err)}; `
-      + "the update window shows the release's own notes", "WARNING");
-    return null;
+export function notesByLanguage(data) {
+  const out = {};
+  for (const [key, list] of Object.entries(data && typeof data === "object" ? data : {})) {
+    if (!/^notes(_[A-Za-z-]{2,10})?$/.test(key) || !Array.isArray(list)) continue;
+    const lines = list.filter((l) => typeof l === "string" && l.trim()).slice(0, 20).map((l) => l.trim().slice(0, 500));
+    if (lines.length) out[key] = lines;
   }
+  return Object.keys(out).length ? out : null;
 }
 
 // What the page's update window shows beside the version: the release's
 // date and notes, as electron-updater's UpdateInfo carries them (the notes
-// may be HTML, plain text or a list; the page reduces them to text lines),
-// and the new version's own list when it was read (readWhatsNew).
+// may be HTML, plain text or a list; the page reduces them to text lines).
 // Only what is present, so a state without them stays as small as before.
 function about(info) {
   return {
     ...(info?.releaseDate ? { releaseDate: info.releaseDate } : {}),
     ...(info?.releaseNotes ? { releaseNotes: info.releaseNotes } : {}),
-    ...(info?.whatsNew ? { whatsNew: info.whatsNew } : {}),
   };
 }
 
 /**
  * The update as the page should see it, folded from electron-updater's
  * events: {version, phase: "downloading" | "ready" | "download-failed", pct,
- * releaseDate?, releaseNotes?, whatsNew?}, or {phase: "check-failed"} when the check itself found no
+ * releaseDate?, releaseNotes?, notesByLanguage?}, or {phase: "check-failed"} when the check itself found no
  * answer -- the window said "up to date" then, which nobody knew. A download
  * that broke keeps its version and says so: the button sat at its last
- * percent with nothing said (A29). Kept outside
+ * percent with nothing said. Kept outside
  * updateFlow.js so the two-step announcement ("found, downloading" first, "ready"
  * once the file is on disk) is testable. Returns `prev` unchanged for events
  * that carry nothing new -- progress before a version is known, or an event
@@ -125,8 +111,8 @@ function about(info) {
  */
 export function nextUpdateState(prev, event, info) {
   if (event === "update-available" && info?.version) {
-    // Announced once the version's list is read, which a download already on
-    // disk can beat: what that announced stands, with the list added.
+    // Announced again for a version already known (a download already on
+    // disk can beat it): what that announced stands, with what this one adds.
     if (prev?.version === info.version) return { ...prev, ...about(info) };
     return { version: info.version, phase: "downloading", pct: 0, ...about(info) };
   }
@@ -138,6 +124,10 @@ export function nextUpdateState(prev, event, info) {
   }
   if (event === "update-downloaded" && (info?.version || prev?.version)) {
     return { ...prev, version: info?.version || prev.version, phase: "ready", pct: 100, ...about(info) };
+  }
+  // The notes file, read after the update was announced: only for that version.
+  if (event === "release-notes" && prev?.version && prev.version === info?.version && info.notes) {
+    return { ...prev, notesByLanguage: info.notes };
   }
   // Only before an update is known: a download that fails after it began is
   // not a check that failed.

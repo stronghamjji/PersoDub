@@ -15,6 +15,7 @@ test("neededModelId maps each dropdown choice to its catalog model", () => {
   assert.equal(neededModelId("translate", "gemini"), null);
   assert.equal(neededModelId("voice", "qwen3"), "qwen3-tts");
   assert.equal(neededModelId("voice", "omnivoice"), "omnivoice-model");
+  assert.equal(neededModelId("voice", "moss"), "moss-nano", "the smaller voice model has a download of its own");
 });
 
 test("modelStatusLine covers the four states with the mockup's words", () => {
@@ -27,13 +28,13 @@ test("modelStatusLine covers the four states with the mockup's words", () => {
   assert.deepEqual(
     modelStatusLine({ state: "downloading", name: "Whisper", progress: null, queued: true }),
     { cls: "model-busy", text: "Waiting to download Whisper…", button: "cancel" });
-  // A pack is never queued: no figure yet is its set-up (Windows C2).
+  // A pack is never queued: no figure yet is its set-up (Windows).
   assert.deepEqual(
     modelStatusLine({ state: "downloading", role: "pack", name: "Python + PyTorch", progress: null }),
     { cls: "model-busy", text: "Getting ready…", button: "cancel" });
   assert.deepEqual(modelStatusLine({ state: "paused" }),
     { cls: "model-busy", text: "Paused", button: "resume" });
-  // The server's reason, then what to do: never the exception (Windows H9/H10, 2026-10-06).
+  // The server's reason, then what to do: never the exception (Windows, 2026-10-06).
   assert.deepEqual(modelStatusLine({ state: "paused", error: "Connection lost." }),
     { cls: "model-busy", text: "Connection lost. Press Resume to pick up where it stopped.", button: "resume" });
   // A reason that already says to press Resume is not told it twice.
@@ -48,7 +49,7 @@ test("modelStatusLine covers the four states with the mockup's words", () => {
 
 test("a download says Getting ready… until its first byte, then its percent, 0 included", () => {
   // "Downloading… 0%" from the press on, held 4 s before the first percent,
-  // read as stuck (Windows C2, 2026-10-21).
+  // read as stuck (Windows, 2026-10-21).
   const row = { state: "downloading", name: "Mel-Band RoFormer", queued: false };
   assert.deepEqual(modelStatusLine({ ...row, progress: null }),
     { cls: "model-busy", text: "Getting ready…", button: "cancel" });
@@ -173,7 +174,7 @@ test("the topbar chip has no number while the download has none, never null% or 
 test("overallProgress has no number while nothing on its way has a figure yet", () => {
   const pack = { id: "engine", role: "pack", bytes: 900, state: "downloading", progress: null };
   const whisper = { id: "whisper", bytes: 100, state: "not_downloaded" };
-  // A pack still making its venv: null, never the 0% that read as stuck (Windows C2).
+  // A pack still making its venv: null, never the 0% that read as stuck (Windows).
   assert.equal(overallProgress([pack, whisper], ["engine", "whisper"]), null);
   assert.equal(overallProgress([{ ...pack, progress: 10 }, whisper], ["engine", "whisper"]), 9);
   // A queued model beside one with a figure: the figure.

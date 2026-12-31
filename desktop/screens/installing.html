@@ -1,19 +1,28 @@
 <!doctype html><meta charset="utf-8"><title data-i18n>{app}: Installing</title>
+<script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";</script>
 <style>
+  /* Light or dark, as the page last picked (src/theme.js, ?theme=). The accent
+     and the text on it are set once, on :root, for both. */
+  :root { --s-bg: #ffffff; --s-fg: #0f131d; --s-muted: #666a72; --s-fg2: #464b56; --s-well: #f3f3f4;
+          --s-line: #ececed; --s-line2: #e2e2e4; --s-accent: #1a73e8; --s-on-accent: #ffffff; }
+  :root[data-theme="dark"] { --s-accent: #3c9ffc; --s-on-accent: #06162b; --s-bg: #16191f; --s-fg: #ededf0; --s-muted: rgba(255, 255, 255, .6);
+          --s-fg2: rgba(255, 255, 255, .82); --s-well: #2d3038; --s-line: rgba(255, 255, 255, .07);
+          --s-line2: rgba(255, 255, 255, .2); }
   /* On Windows and the Mac the shell hides the system title bar
      (src/windowFactory.js), so a strip along the top edge is what this screen
      is moved by. The Mac's lights sit in its left end, 12px in, well clear of
      the mark 60px down in the centred column (2026-10-21). */
   .drag { position: fixed; top: 0; left: 0; right: 0; height: 36px; -webkit-app-region: drag; }
   body { font-family: -apple-system, sans-serif; max-width: 560px; margin: 0 auto; word-break: keep-all;
-         padding: 60px 20px; background: #0e131b; color: #eaf0fd; }
-  li { margin: 6px 0; color: #9ea5b0; }
-  li.active { color: #eaf0fd; font-weight: 600; }
-  li.done { color: #3fbf5f; }
+         padding: 60px 20px; background: var(--s-bg); color: var(--s-fg); }
+  li { margin: 6px 0; color: var(--s-muted); }
+  li.active { color: var(--s-fg); font-weight: 600; }
+  li.done { color: #18803a; }   /* 4.5:1 on white (it was 2.38); the bright green stays on dark */
+  :root[data-theme="dark"] li.done { color: #3fbf5f; }
   li.done::after { content: " ✓"; }
-  #bar { width: 100%; height: 8px; background: #232831; border-radius: 4px; overflow: hidden; margin: 18px 0 6px; }
-  #fill { height: 100%; width: 0%; background: #166CFB; transition: width .3s; }
-  #detail { color: #9ea5b0; font-size: 13px; min-height: 1.2em; overflow: hidden;
+  #bar { width: 100%; height: 8px; background: var(--s-well); border-radius: 4px; overflow: hidden; margin: 18px 0 6px; }
+  #fill { height: 100%; width: 0%; background: var(--s-accent); transition: width .3s; }
+  #detail { color: var(--s-muted); font-size: 13px; min-height: 1.2em; overflow: hidden;
             text-overflow: ellipsis; white-space: nowrap; }
   /* The mark and the name side by side, ranged left over the column they head --
      the shape Premiere, Resolve and Docker Desktop use on a screen that has to
@@ -21,8 +30,8 @@
      to be asked which one they are running. */
   .brand { display: flex; align-items: center; gap: 10px; margin: 0 0 26px; }
   .brand img { width: 34px; height: 34px; border-radius: 9px; display: block; }
-  .brand b { font-size: 14px; font-weight: 600; letter-spacing: .01em; color: #eaf0fd; }
-  .brand .ver { color: #9ea5b0; font-size: 12px; }
+  .brand b { font-size: 14px; font-weight: 600; letter-spacing: .01em; color: var(--s-fg); }
+  .brand .ver { color: var(--s-muted); font-size: 12px; }
 </style>
 <div class="drag"></div>
 <div class="brand"><img src="logo.png" alt=""><b data-i18n>{app}</b><span class="ver" id="ver"></span></div>
@@ -55,10 +64,13 @@
   // steps -- so steps it could not know about still arrive. Grow it as they
   // do, rather than showing "2.3 GB of 0.3 GB".
   let total = Number(q.get("bytes")) || 0;
+  // Whether any of it comes over the network (bootFlow.js, download): an
+  // install off the app's own copies is not "to download".
+  const downloads = Number(q.get("download")) > 0;
   const counted = new Set();
   const setTitle = () => {
     title.textContent = say(q.get("mode") === "update" ? "updating" : "settingUp")
-      + (total ? " · " + say("toDownload").replace("{size}", gb(total)) : "");
+      + (total && downloads ? " · " + say("toDownload").replace("{size}", gb(total)) : "");
   };
   setTitle();
 

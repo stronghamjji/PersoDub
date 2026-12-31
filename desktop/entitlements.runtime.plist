@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <!-- Hardened-runtime entitlements for the runtime bundle's binaries
+       (scripts/collect-payload.mjs, src/signRuntime.js): the kit's Python,
+       the app venv's extension modules, ffmpeg. Python runs code it did not
+       ship with: packages pip installs on the user's computer later (the
+       engine packs) are not signed by us, so library validation is off, and
+       ctypes/cffi need unsigned executable memory. No sandbox, as the app. -->
+  <dict>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+    <true/>
+  </dict>
+</plist>

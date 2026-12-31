@@ -8,28 +8,33 @@
 // Notes never carry a key, an account address or a home folder's name.
 import { isClosed, isOpen, onHome, pressable, shown, sleep, textOf, Skip } from "../lib/cdp.mjs";
 import { needQuietKit } from "../lib/kit.mjs";
+import { dubFromHome, openFirstProject, closeHomeAgent, unfoldMenu } from "../lib/home.mjs";
 
 export const area = "settings";
 
-const TABS = ["keys", "models", "storage", "privacy", "about"];
-const TAB_WORDS = ["API keys", "Models", "Storage", "Privacy", "About"];
+const TABS = ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"];
+const TAB_WORDS = ["API keys", "Connections", "Models", "Storage", "Privacy", "Shortcuts", "About"];
 const GROUPS = ["Audio separation", "Speech-to-text", "Translation", "Text-to-speech", "Required programs"];
 // Names that stay English in the Korean page: products, engines, units, keys, the 12 looks.
-const ALLOW = ["PersoDub", "Perso API", "Perso", "ChatGPT", "Claude", "Codex", "Whisper", "Demucs", "Mel-Band RoFormer",
-  "Qwen3-TTS", "OmniVoice", "Hunyuan", "Gemma 3", "Gemini", "Ollama", "Python", "PyTorch", "GitHub", "API", "MP3", "WAV", "YouTube",
+const ALLOW = ["PersoDub", "Perso API", "Perso Dubbing", "Perso", "ChatGPT", "Claude Code", "Claude", "Codex", "Whisper", "Demucs", "Mel-Band RoFormer",
+  "Qwen3-TTS", "CustomVoice", "Supertonic", "OmniVoice", "MOSS-TTS-Nano", "Hunyuan", "Gemma 3", "Gemini", "Ollama", "Python", "PyTorch", "GitHub", "API", "MP3", "WAV", "YouTube",
   "TikTok", "Reels", "Fast mode", "High quality", "Linnet", "Oriole", "Wren", "Finch", "Nightingale", "GB", "MB", "OK",
-  "A-", "A+", "Esc", "Clean", "Bold Punch", "Sticker", "Neon Yellow", "Soft Card", "Rainbow", "Broadcast", "Streaming",
+  "A-", "A+", "Esc", "Space", "Enter", "Delete", "Shift", "Clean", "Bold Punch", "Sticker", "Neon Yellow", "Soft Card", "Rainbow", "Broadcast", "Streaming",
   "Lower Bar", "Neon", "Black Box", "White Box",
   // Two more names, beyond the list the sweep was asked for: the agent's and the copyright holder's.
   "Dub Agent", "ESTsoft corp.",
   // The Perso workspace picker's label (kept English in Korean too).
   "Workspace",
   // The assistants' model names, shown as their makers write them ("Claude · Opus").
-  "Opus", "Sonnet", "Haiku", "Fable", "GPT"];
+  "Opus", "Sonnet", "Haiku", "Fable", "GPT",
+  // Home's own mark: the "AI" badge on the Bangul menu item, English in every language.
+  "AI",
+  // The language button on Home shows the page language's code (ui/src/homeSidebar.mjs #homeLangCode: "KO").
+  "KO"];
 // What the person put there, not the app's words: project and file names, the
-// workspace list, the conversation.
+// workspace list, the conversation. A command to copy is no words either.
 const USER_TEXT = [".proj-name", ".proj-rename", "#topbarTitle", "#topbarForwardName", "#queueRows", "#persoSpaceSelect",
-  "#assistantLog", "#assistantState", "#draftPartCard", "#homeBannerLink"].join(",");
+  "#assistantLog", "#assistantState", "#draftPartCard", "#homeBannerLink", "code"].join(",");
 
 // An address or a home folder never goes into a note.
 const clean = (s) => String(s).replace(/[^\s@"'<>]+@[^\s@"'<>]+\.[A-Za-z]{2,}/g, "<account>").replace(/\/Users\/[^/\s]+/g, "~")
@@ -49,11 +54,11 @@ async function settle(app, what, ms, fn, ...args) {
 
 async function toHome(app) {
   if (await app.inPage(isOpen, "#settingsOverlay")) await closeSettings(app);
-  for (const id of ["#whatsNewOverlay", "#updateOverlay", "#helpOverlay", "#deleteOverlay"]) {
+  for (const id of ["#whatsNewOverlay", "#updateOverlay", "#deleteOverlay"]) {
     if (await app.inPage(isOpen, id)) { await app.key("Escape"); await app.waitFor(`${id} to close`, 5000, isClosed, id); }
   }
   if (!(await app.inPage(onHome))) {
-    await app.click("#homeBtn");
+    await app.click("#topbarBackHome");
     await app.waitFor("Home", 10000, onHome);
   }
 }
@@ -75,7 +80,7 @@ async function showTab(app, name) {
 
 // Cancel, and Discard if it asks: nothing a run changed by accident is kept.
 async function closeSettings(app) {
-  await app.click("#settingsCancelBtn");
+  await app.click("#settingsCloseBtn");
   if (await app.inPage(isOpen, "#settingsDiscardOverlay")) await app.click("#settingsDiscardYes");
   await app.waitFor("the Settings dialog to close", 5000, isClosed, "#settingsOverlay");
 }
@@ -154,7 +159,7 @@ const scan = (app, root, mode, kept = []) => app.inPage((rootSel, m, allow, skip
   return { checked: texts.length, bad: odd.filter((s) => !keep.includes(s)), kept: odd.filter((s) => keep.includes(s)) };
 }, root, mode, ALLOW, USER_TEXT, kept);
 
-// Home, the Dubbing tab's prep screen with ctx.video in it, and Settings' five tabs.
+// Home, the Dubbing tab's prep screen with ctx.video in it, and Settings' seven tabs.
 async function scanScreens(app, ctx, mode) {
   const found = {}, counts = {}, kept = new Set();
   const table = mode === "english" ? await (await fetch(`${app.origin}/i18n/ui.ko.json`)).json() : {};
@@ -162,9 +167,7 @@ async function scanScreens(app, ctx, mode) {
   const note = (where, r) => { counts[where] = r.checked; if (r.bad.length) found[where] = r.bad; r.kept.forEach((k) => kept.add(k)); };
   await toHome(app);
   note("home", await scan(app, "body", mode, same));
-  await app.click("#homeDubCard");
-  await app.waitFor("the Dubbing tab's Import block", 10000, shown, "#dubbingZone .import-head");
-  await app.feed("#dubbingZone .import-head", ctx.video);
+  await dubFromHome(app, ctx.video);
   const ready = await app.waitFor("the prep screen", 120000, () => {
     const s = document.querySelector("#dubbingImportStatus");
     if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
@@ -173,7 +176,7 @@ async function scanScreens(app, ctx, mode) {
   if (ready !== "ready") throw new Error(`the import was ${ready}`);
   await sleep(500);
   note("prep", await scan(app, "body", mode, same));
-  await app.click("#homeBtn");
+  await app.click("#topbarBackHome");
   await app.waitFor("Home", 10000, onHome);
   ctx.state.homeBtn = (ctx.state.homeBtn || 0) + 1;
   let n = 0;
@@ -193,7 +196,7 @@ async function scanScreens(app, ctx, mode) {
 const listed = (found) => Object.entries(found).map(([where, l]) => `${where}: ${l.map((s) => `"${clean(s)}"`).join(", ")}`).join("; ");
 
 export const steps = [
-  { name: "Settings opens, five tabs", looks: ["#settingsTabs"],
+  { name: "Settings opens, seven tabs", looks: ["#settingsTabs"],
     async run(app, ctx) {
       await toHome(app);
       // For the last step: the notice and what the page had last seen, as they were when the run began.
@@ -329,9 +332,9 @@ export const steps = [
         if (shownAs !== "text/text" || back !== "password/password") throw new Error(`Show turned them ${shownAs}, then ${back}`);
         const said = await app.inPage(() => ["#persoKeyHint", "#geminiKeyHint", "#chatgptHint", "#chatgptState"]
           .map((s) => document.querySelector(s).textContent.replace(/\s+/g, " ").trim()));
-        const want = ["Used when Choose a model, Voice separation or Speech-to-text is set to Perso API. Uses Perso credits.",
+        const want = ["For any step set to Perso API. Uses Perso credits.",
           "Used only when Translation is set to Gemini API. Uses your own Google API quota.",
-          "Used when Translation is ChatGPT (the default on a new install). The Dub Agent's Codex uses this sign-in too."].map((k) => app.tr(k));
+          "Used when Translation is ChatGPT, and by the Dub Agent's Codex."].map((k) => app.tr(k));
         const wrong = want.filter((w, i) => said[i] !== w);
         if (wrong.length) throw new Error(`hints read ${said.slice(0, 3).map((s) => `"${s}"`).join(", ")}`);
         const claude = await app.inPage(() => /Claude/.test(document.querySelector("#settingsPanel-keys").textContent));
@@ -356,20 +359,20 @@ export const steps = [
         + `used space on this tab: ${gb || "none, the GB in use is on the Models header"}`;
     } },
 
-  { name: "Privacy: one switch and its words", looks: ["#shareHint"],
+  { name: "Privacy: one switch and its words", looks: ["#improveHint"],
     async run(app) {
       await showTab(app, "privacy");
       const got = await app.inPage(() => {
         const panel = document.querySelector("#settingsPanel-privacy");
         return { rows: panel.querySelectorAll(".set-row").length,
                  switches: [...panel.querySelectorAll("input")].map((i) => i.id),
-                 label: document.querySelector("label[for=shareToggle]").textContent.trim(),
-                 on: document.querySelector("#shareToggle").checked,
-                 hint: document.querySelector("#shareHint").textContent.trim() };
+                 label: document.querySelector("label[for=improveToggle]").textContent.trim(),
+                 on: document.querySelector("#improveToggle").checked,
+                 hint: document.querySelector("#improveHint").textContent.trim() };
       });
       // One switch and one sentence (owner, 2026-11-12); it was three of each.
-      if (got.rows !== 1 || got.switches.join() !== "shareToggle") throw new Error(`Privacy has ${got.rows} rows and the switches ${got.switches.join(", ")}`);
-      const label = app.tr("Share usage data"), hint = app.tr("It helps improve the {app} project.");
+      if (got.rows !== 1 || got.switches.join() !== "improveToggle") throw new Error(`Privacy has ${got.rows} rows and the switches ${got.switches.join(", ")}`);
+      const label = app.tr("Help improve {app}"), hint = app.tr("Sends usage data to help improve {app}.");
       if (got.label !== label) throw new Error(`the label reads "${got.label}", not "${label}"`);
       if (got.hint !== hint) throw new Error(`the hint reads "${clean(got.hint)}", not "${hint}"`);
       const saved = (await app.api("/api/settings")).share_usage;
@@ -385,14 +388,14 @@ export const steps = [
       const was = (await app.api("/api/settings")).share_usage;
       let flipped;
       try {
-        await app.click("#shareToggle");
+        await app.click("#improveToggle");
         await saveOne(app);
         await app.waitFor("Save to close the dialog", 10000, isClosed, "#settingsOverlay");
         flipped = (await app.api("/api/settings")).share_usage;
         if (flipped !== !was) throw new Error(`after Save, GET /api/settings share_usage is ${flipped}, not ${!was}`);
         await showTab(app, "privacy");
-        if ((await app.inPage(() => document.querySelector("#shareToggle").checked)) !== flipped) throw new Error("the reopened switch does not show the saved value");
-        await app.click("#shareToggle");
+        if ((await app.inPage(() => document.querySelector("#improveToggle").checked)) !== flipped) throw new Error("the reopened switch does not show the saved value");
+        await app.click("#improveToggle");
         await saveOne(app);
         await app.waitFor("Save to close the dialog", 10000, isClosed, "#settingsOverlay");
       } finally {
@@ -426,7 +429,7 @@ export const steps = [
     async run(app) {
       await openSettings(app);
       const saveOff = await app.inPage(() => document.querySelector("#settingsSaveBtn").disabled);
-      await app.click("#settingsCancelBtn");
+      await app.click("#settingsCloseBtn");
       await app.waitFor("Cancel to close Settings", 5000, isClosed, "#settingsOverlay");
       if (await app.inPage(isOpen, "#settingsDiscardOverlay")) throw new Error("Cancel with nothing changed asked to discard");
       await app.click("#homeNavSettings");
@@ -467,39 +470,66 @@ export const steps = [
         + (ko.kept.length ? `; kept English by the Korean table: ${ko.kept.map((k) => `"${k}"`).join(", ")}` : "");
     } },
 
-  { name: "Home sidebar: Home, Help, Send feedback, What's new", looks: ["#homeWhatsNew", "#homeHelp"],
+  { name: "Home sidebar: Home, Help, Send feedback, What's new", looks: ["#homeWhatsNew", "#homeHelp", "#feedbackOverlay"],
     async run(app, ctx) {
       await toHome(app);
       const words = await app.inPage(() => ["#homeHelp", "#homeFeedback", "#homeWhatsNew"].map((s) => document.querySelector(s).textContent.trim()));
+      let fold = await unfoldMenu(app);
       for (const s of ["#homeHelp", "#homeFeedback", "#homeWhatsNew"]) {
         if (!(await app.inPage(pressable, s))) throw new Error(`${s} is not pressable`);
       }
+      await fold();
+      // Send feedback: a build with an address to send to opens its form (ui/src/app.mjs openFeedback);
+      // one without opens the issues page in the browser, whose address the home2 area reads.
+      let fb = "pressable, not pressed (this build opens the issues page in the browser)";
+      if (await app.inPage(() => !!(window.persodubShell?.inquiry && window.persodubShell?.sendInquiry))) {
+        // Pressed: the form opens, Send waits for a subject, details and
+        // the consent, and Close shuts it. Nothing is sent.
+        await app.click("#homeFeedback");
+        await app.waitFor("the feedback form", 5000, isOpen, "#feedbackOverlay");
+        const sendOff = () => document.querySelector("#feedbackSend").disabled;
+        if (!(await app.inPage(sendOff))) throw new Error("Send is pressable on an empty form");
+        await app.type("#feedbackSubjectInput", "e2e sweep");
+        await app.type("#feedbackDetails", "e2e sweep: not sent");
+        if (!(await app.inPage(sendOff))) throw new Error("Send is pressable before the consent is ticked");
+        await app.click("#feedbackConsent");
+        if (await app.inPage(sendOff)) throw new Error("Send stays off with a subject, details and the consent");
+        await app.click("#feedbackConsent");
+        // The X keeps what was typed for the next time: the form is left empty.
+        await app.inPage(() => { for (const s of ["#feedbackSubjectInput", "#feedbackDetails"]) {
+          const el = document.querySelector(s); el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); } return true; });
+        await app.click("#feedbackCloseX");
+        await app.waitFor("the X to shut the feedback form", 5000, isClosed, "#feedbackOverlay");
+        fb = "the feedback form, Send off until subject, details and consent, the X shut it (nothing sent)";
+      }
       // No Home item on the Home sidebar itself: Home is the way back from a project's screen.
-      await app.click("#homeNavDub");
-      await app.waitFor("the Dubbing tab", 10000, shown, "#homeBtn");
-      await app.click("#homeBtn");
+      await openFirstProject(app);
+      await app.click("#topbarBackHome");
       await app.waitFor("Home", 10000, onHome);
+      // Help is Bangul's Help window; its two links to the web are pressed in the home area.
       await app.click("#homeHelp");
-      await app.waitFor("Help", 5000, isOpen, "#helpOverlay");
+      await app.waitFor("Bangul's Help", 5000, isOpen, "#helpOverlay");
       let help = `"${await app.inPage(textOf, "#helpTitle")}"`;
       await app.key("Escape");
       await app.waitFor("Escape to close Help", 5000, isClosed, "#helpOverlay");
       help += ", Escape closed it";
+      fold = await unfoldMenu(app);
       await app.click("#homeWhatsNew");
       await app.waitFor("the update window", 5000, isOpen, "#updateOverlay");
       const upd = await app.inPage(() => `${document.querySelector("#updTitle").textContent.trim()} · ${document.querySelectorAll("#updNotes li").length} notes`);
       await app.key("Escape");
       await app.waitFor("Escape to close the update window", 5000, isClosed, "#updateOverlay");
-      return `${app.tr("Home")} (from the Dubbing tab, ${1 + (ctx.state.homeBtn || 0)} presses) back to Home; [${words[0]}] → ${help}; `
-        + `[${words[2]}] → "${upd}", Escape closed it; [${words[1]}] pressable, not pressed (opens GitHub in the browser)`;
+      await fold();
+      return `${app.tr("Home")} (from a project, ${1 + (ctx.state.homeBtn || 0)} presses) back to Home; [${words[0]}] → ${help}; `
+        + `[${words[2]}] → "${upd}", Escape closed it; [${words[1]}] → ${fb}`;
     } },
 
-  { name: "Dub Agent panel: who is signed in", looks: ["#homeAgentOpen"],
+  { name: "Dub Agent panel: who is signed in", looks: ["#homeAgentBtn", "#agentStrip"],
     async run(app) {
       await toHome(app);
       const wasOpen = await app.inPage(() => document.body.classList.contains("agent-open"));
-      // Home hides the top bar's pane buttons; the card's button is the way in there.
-      await app.click("#homeAgentOpen");
+      // Home hides the top bar's pane buttons; the header's Ask Bangul is the way in there.
+      await app.click("#homeAgentBtn");
       let closed = "", note = "";
       try {
         await app.waitFor("the Dub Agent panel", 5000, shown, "#agentStrip");
@@ -513,19 +543,15 @@ export const steps = [
           buttons: [...document.querySelectorAll("#assistantState .state-signin")].map((b) => b.textContent.trim()),
           model: document.querySelector("#assistantModelWrap").hidden ? "" : document.querySelector("#assistantModelLabel").textContent.trim(),
           box: document.querySelector("#assistantInput").placeholder }));
-        note = `opened with Home's ${await app.inPage(textOf, "#homeAgentOpen")}; "${clean(state)}"`
+        note = `opened with Home's ${await app.inPage(textOf, "#homeAgentBtn")}; "${clean(state)}"`
           + `${rest.buttons.length ? `, sign-in buttons ${rest.buttons.join(", ")} (not pressed)` : ""}; model "${rest.model || "none"}", box "${rest.box}"`;
       } finally {
         // Closed before the picture, since the line names the account. Home has
         // no button for it: Home hides the column again when it is come back to,
-        // and the Dubbing tab's pane button folds it as it was.
+        // and a project's pane button folds it as it was.
         if (await app.inPage(shown, "#agentStrip")) {
-          await app.click("#homeNavDub");
-          await app.waitFor("the Dubbing tab", 10000, shown, "#homeBtn");
-          if (!wasOpen && (await app.inPage(() => document.body.classList.contains("agent-open")))) await app.click("#paneAgent");
-          await app.click("#homeBtn");
-          await app.waitFor("Home", 10000, onHome);
-          closed = `no close on Home itself: closed by going to ${app.tr("Dubbing")} and back with ${app.tr("Home")}`;
+          await closeHomeAgent(app, wasOpen);
+          closed = `no close on Home itself: closed by opening a project and going back with ${app.tr("Home")}`;
         }
         await app.waitFor("the panel to close", 5000, () => !document.querySelector("#agentStrip").getClientRects().length);
       }

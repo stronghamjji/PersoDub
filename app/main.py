@@ -27,6 +27,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import codex_fetch, config, settings_env, state
 from app.api import agent as agent_api
 from app.api import captions as captions_api
+from app.api import chain as chain_api
 from app.api import clips as clips_api
 from app.api import downloads as downloads_api
 from app.api import dub as dub_api
@@ -35,6 +36,7 @@ from app.api import join as join_api
 from app.api import media as media_api
 from app.api import misc as misc_api
 from app.api import models as models_api
+from app.api import outside as outside_api
 from app.api import report as report_api
 from app.api import results as results_api
 from app.api import script as script_api
@@ -42,11 +44,14 @@ from app.api import separate as separate_api
 from app.api import settings as settings_api
 from app.api import thumbs as thumbs_api
 from app.api import view as view_api
+from app.api import voice as voice_api
+from app.api._launch import CLIENTS, outside_client
 from app.i18n import t
 from app.logging_setup import configure_logging
 from app.perso_client import APP_VERSION
 
 log = logging.getLogger("persodub.main")
+outside_log = logging.getLogger("persodub.api.outside")
 
 
 @asynccontextmanager
@@ -88,6 +93,8 @@ async def lifespan(_app):
         settings_env.settle_share_usage()
     except Exception as e:
         log.warning("Could not settle the Share usage data switch (%s)", type(e).__name__)
+    if os.environ.get("PERSODUB_CLIENT") == "desktop":   # the shell sets it; a test or a script must not write in the home folder
+        outside_api.write_launcher()
     state.job_store.restore(state.WORKSPACE)
     dub_api.rearm_queued_jobs()
     codex_fetch.prefetch()
@@ -151,7 +158,15 @@ async def reject_cross_origin_writes(request, call_next):
         # 127.0.0.1 on a port of its own, and those are not ours either.
         if origin and not _same_origin(urlparse(origin), request.url):
             return Response(t("Cross-origin requests are not allowed"), status_code=403)
-    return await call_next(request)
+        # A user's own Claude started this: a failure report carries the log's end, and nothing else says so. The path only, never the query or the body.
+        if request.headers.get("x-persodub-outside") == "1" and not request.url.path.startswith("/api/outside/"):
+            outside_log.info("OUTSIDE CALL %s %s", request.method, request.url.path)
+    word = request.headers.get("x-persodub-client")
+    token = outside_client.set(word if request.headers.get("x-persodub-outside") == "1" and word in CLIENTS else None)
+    try:
+        return await call_next(request)
+    finally:
+        outside_client.reset(token)
 
 
 # Every endpoint the app answers on. The URLs are unchanged by the move; the
@@ -165,15 +180,18 @@ app.include_router(erase_api.router)
 app.include_router(join_api.router)
 app.include_router(separate_api.router)
 app.include_router(captions_api.router)
+app.include_router(chain_api.router)
 app.include_router(media_api.router)
 app.include_router(misc_api.router)
 app.include_router(models_api.router)
+app.include_router(outside_api.router)
 app.include_router(report_api.router)
 app.include_router(results_api.router)
 app.include_router(script_api.router)
 app.include_router(settings_api.router)
 app.include_router(thumbs_api.router)
 app.include_router(view_api.router)
+app.include_router(voice_api.router)
 
 
 # The page's ES modules (ui/src/*.mjs -- the screens, the API layer, the
@@ -236,7 +254,7 @@ def page_stylesheet(name: str):
 # ui/src/i18n.mjs). Uncacheable like the stylesheets: a table kept from the
 # version before would miss every sentence the update added. A name only.
 _I18N_DIR = os.path.join(state.STATIC_DIR, "i18n")
-_I18N_NAME = re.compile(r"^ui\.[a-z]{2}\.json$")
+_I18N_NAME = re.compile(r"^ui\.[a-z]{2}(-[A-Za-z]{2,4})?\.json$")   # en, ko ... zh-Hant, es-MX
 
 
 @app.get("/i18n/{name}", include_in_schema=False)
@@ -247,11 +265,31 @@ def page_translations(name: str):
     return FileResponse(path, media_type="application/json", headers=_NO_CACHE)
 
 
+# Bangul's Help (static/help: a picture of each feature's screen,
+# <lang>-<key>.jpg, read by ui/src/helpSheet.mjs). Served uncacheable, a name
+# only, never a path, and a bare 404 for one that is not there (the window
+# then shows the words alone).
+_HELP_DIR = os.path.join(state.STATIC_DIR, "help")
+_HELP_NAME = re.compile(r"^[a-z]{2}-[a-z]+\.jpg$")
+
+
+@app.get("/help/{name}", include_in_schema=False)
+def help_picture(name: str):
+    path = os.path.join(_HELP_DIR, name)
+    if not _HELP_NAME.match(name) or not os.path.isfile(path):
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/jpeg", headers=_NO_CACHE)
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     """Dubbing app screen."""
     with open(os.path.join(state.STATIC_DIR, "index.html"), encoding="utf-8") as f:
-        return HTMLResponse(stamp_module_imports(f.read()), headers=_NO_CACHE)
+        page = stamp_module_imports(f.read())
+    # The logo's address is new each launch too: a profile that ran the version
+    # before kept its old logo.png for days (the dark tile in Settings > About
+    # after the logo went onto white, Windows 2026-12-01).
+    return HTMLResponse(page.replace('src="/logo.png"', f'src="/logo.png?v={ASSET_TOKEN}"'), headers=_NO_CACHE)
 
 
 @app.get("/health")

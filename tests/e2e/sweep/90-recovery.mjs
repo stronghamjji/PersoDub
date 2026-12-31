@@ -14,11 +14,12 @@
 // starts desktop/src's sidecarArgv, announces it in runtime.json, starts it
 // again when it exits 75 (its memory restart), and stops with the shell.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, openSync, readFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sleep, shown, onHome, textOf, Skip } from "../lib/cdp.mjs";
+import { dubFromHome } from "../lib/home.mjs";
 
 export const area = "recovery";
 
@@ -26,11 +27,12 @@ const CHOICES_KEY = "persodub.lastChoices";
 const BUSY = ["running", "queued", "cancelling"];
 const WIN = process.platform === "win32";
 // The backend's and the voice engine's command lines after the kit's folder:
-// a venv's bin/uvicorn, or on Windows its Scripts\uvicorn.exe.
-const BACKEND = WIN ? "\\app_venv\\Scripts\\uvicorn.exe app.main:app" : "/app_venv/bin/uvicorn app.main:app";
-const ENGINE = WIN ? "\\engines_venv\\Scripts\\uvicorn.exe server:app" : "/engines_venv/bin/uvicorn server:app";
-const INSTALLED = WIN ? join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "PersoDub")
-  : join(homedir(), "Library", "Application Support", "PersoDub");
+// the venv's own python -m uvicorn (desktop/src/orchestrator.js, since 2026-11-08).
+const BACKEND = WIN ? "\\app_venv\\Scripts\\python.exe -m uvicorn app.main:app" : "/app_venv/bin/python -m uvicorn app.main:app";
+const ENGINE = WIN ? "\\engines_venv\\Scripts\\python.exe -m uvicorn server:app" : "/engines_venv/bin/python -m uvicorn server:app";
+// The installed app's own kit, which this area never touches.
+const DATA = WIN ? process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local") : join(homedir(), "Library", "Application Support");
+const INSTALLED = [join(DATA, "PersoDub")];
 const secs = (t0) => Math.round((Date.now() - t0) / 1000);
 
 async function until(what, ms, test) {
@@ -60,6 +62,20 @@ function psLines() {
 // Gone at once, the way a crash ends it. On Windows the program started is a
 // launcher (uvicorn.exe) with Python under it, so its whole tree goes.
 function killNow(pid) {
+  if (WIN) {
+    const TEST_KIT = process.env.E2E_TEST_KIT_NAME || "PersoDub.blank-1755";
+    const all = psLines();
+    const me = all.find((l) => l.pid === pid);
+    const rt = (() => { try { return JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, TEST_KIT, "runtime.json"), "utf8")); } catch { return {}; } })();
+    const port = rt.tts_url ? new URL(rt.tts_url).port : "";
+    const tree = [];
+    const walk = (id) => { for (const c of all.filter((l) => l.ppid === id)) { tree.push(c); walk(c.pid); } };
+    walk(pid);
+    const isTest = (c) => c.cmd.includes(TEST_KIT) || (/^\\\?\?\\C:\\WINDOWS\\system32\\conhost\.exe(\s|$)/i.test(c.cmd) && (c.ppid === pid || tree.some((o) => o.pid === c.ppid && o.cmd.includes(TEST_KIT))));
+    const ok = !!me && me.cmd.includes(TEST_KIT) && !!port && me.cmd.includes(`--port ${port}`) && tree.every(isTest);
+    try { appendFileSync(process.env.E2E_KILL_LOG || "kill-guard.log", `${new Date().toISOString()} pid ${pid} test-kit ${!!me && me.cmd.includes(TEST_KIT)} port ${port} ${!!me && me.cmd.includes("--port " + port)} children ${tree.length} (conhost ${tree.filter((c) => /conhost\.exe/i.test(c.cmd)).length}) all-test-kit ${tree.every(isTest)} -> ${ok ? "kill" : "REFUSED"}\n`); } catch { /* the log is a record only */ }
+    if (!ok) throw new Error(`kill guard: pid ${pid} is not the test kit's engine on port ${port} (or its tree is not all the test kit's); nothing killed`);
+  }
   if (WIN) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
   else process.kill(pid, "SIGKILL");
 }
@@ -76,7 +92,7 @@ function kitOf(app) {
   const head = line.cmd.slice(0, line.cmd.indexOf(BACKEND));
   // The path that ends there: from its drive letter on Windows, from its "/" elsewhere.
   const kit = WIN ? head.replace(/^.*(?:^|\s)(?=[A-Za-z]:\\)/, "") : head.slice(head.lastIndexOf(" /") + 1);
-  if (WIN ? kit.toLowerCase() === INSTALLED.toLowerCase() : kit === INSTALLED) {
+  if (INSTALLED.some((dir) => (WIN ? kit.toLowerCase() === dir.toLowerCase() : kit === dir))) {
     throw new Skip(`the app on port ${port} runs from the installed app's kit; this area runs against a test kit only`);
   }
   return { kit, shell: line.ppid };
@@ -139,7 +155,7 @@ async function bringBack(app, k, out) {
 }
 
 async function home(app) {
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
 }
 
@@ -150,9 +166,7 @@ async function startDub(app, ctx, tag) {
   await home(app);
   const video = join(ctx.out, `e2e-recovery-${ctx.stamp}-${tag}.mp4`);
   copyFileSync(ctx.video, video);
-  await app.click("#homeDubCard");
-  await app.waitFor("the Dubbing tab's Import block", 10000, shown, "#dubbingZone .import-head");
-  await app.feed("#dubbingZone .import-head", video);
+  await dubFromHome(app, video);
   const ready = await app.waitFor("the Before dubbing card with Start lit", 120000, () => {
     const s = document.querySelector("#dubbingImportStatus");
     if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
@@ -180,6 +194,14 @@ async function pressStart(app) {
     return error && !error.endsWith("…") ? `refused: ${error}` : "";
   }, before);
   if (started.startsWith("refused: ")) return { refused: started.slice(9) };
+  // The download dialog (seen on Windows when Start came while the engine was
+  // starting again): pictured, its words kept, closed with the X. Download is never pressed.
+  if (started === "#modelsNeededOverlay opened") {
+    const said = await app.js(`[document.querySelector("#mnTitle").textContent, document.querySelector("#mnLine").textContent].join(" / ").replace(/\\s+/g, " ").trim()`);
+    const shot = await app.shot("recovery-download-dialog");
+    await app.click("#mnCloseX");
+    throw new Error(`FINDING: Start opened the download dialog ("${said}", ${shot}), closed with the X; engine up: ${(await engine(app, kitOf(app))).up}`);
+  }
   if (!started.startsWith("job:")) throw new Error(`Start was ${started}`);
   const id = started.slice(4);
   const job = await app.api(`/api/dub/jobs/${id}`);
@@ -199,26 +221,43 @@ async function open(app, id, screen) {
     && document.body.dataset.screen === sc && document.querySelector("#doneFailWhy").textContent.trim(), id, screen);
 }
 
-// Resume or Start over pressed on the failure card: the job it runs (the same
-// one, or a new one), and what happened when the engine was not up for it.
+// Resume pressed once on the failure card: the job it runs again. Since
+// 2e38783 a Resume that finds the voice engine dead starts it once itself
+// (ui/src/app.mjs resumeStopped), showing "Starting the voice engine…" in
+// #doneRetryError meanwhile; that line is progress, not a refusal. Anything
+// else there is a refusal, and the press is not repeated.
 async function press(app, k, out, sel, from) {
-  const taken = () => app.waitFor(`${sel} to start a job`, 60000, (was, same) => {
+  const starting = app.tr("Starting the voice engine…");
+  let sawStarting = false;
+  await app.click(sel);
+  const r = await app.waitFor(`${sel} to start a job`, 120000, (was, same, wait) => {
     const b = document.body;
     if (b.dataset.screen === "running" && b.dataset.jobId && (b.dataset.jobId === was) === same) return `job:${b.dataset.jobId}`;
     const e = document.querySelector("#doneRetryError").textContent.trim();
+    if (e === wait) { window.__e2eSawStarting = true; return ""; }
     return e ? `refused: ${e}` : "";
-  }, from, sel === "#doneResume");
-  await app.click(sel);
-  let r = await taken(), said = "";
-  if (r.startsWith("refused: ")) {
-    if ((await engine(app, k)).up) throw new Error(`${sel} was refused with the engine up: ${r.slice(9)}`);
+  }, from, sel === "#doneResume", starting);
+  sawStarting = await app.js("!!window.__e2eSawStarting; ");
+  await app.js("delete window.__e2eSawStarting; 1");
+  // A desktop app run from the repository has no bundled files, and its shell cannot start a dead
+  // engine (desktop/i18n "This build carries no bundled files to install from."): the page did try
+  // once, which is all this build can show. The engine is brought back the way the shell does and
+  // Resume pressed again, so the steps after this one have their dub; the caller reports a skip.
+  if (/no bundled files|설치할 파일이 들어 있지 않아요/.test(r)) {
     const { e, how } = await bringBack(app, k, out);
-    said = `FINDING: refused with "${r.slice(9)}", the engine left down; ${how}, engine ${e.pid} up; pressed again`;
     await app.click(sel);
-    r = await taken();
-    if (!r.startsWith("job:")) throw new Error(`${sel} was ${r} with the engine up`);
+    const again = await app.waitFor(`${sel} to start a job`, 60000, (was) => {
+      const b = document.body;
+      if (b.dataset.screen === "running" && b.dataset.jobId === was) return `job:${b.dataset.jobId}`;
+      const e2 = document.querySelector("#doneRetryError").textContent.trim();
+      return e2 ? `refused: ${e2}` : "";
+    }, from);
+    if (!again.startsWith("job:")) throw new Error(`${sel} pressed again with the engine up was ${again}`);
+    return { id: again.slice(4), devBuild: `the page tried once to start the engine${sawStarting ? ` ("${starting}" shown)` : ""} and this build said `
+      + `"${r.slice(9).replace(/\n/g, " / ")}"; ${how}, engine ${e.pid}; pressed again` };
   }
-  return { id: r.slice(4), said };
+  if (!r.startsWith("job:")) throw new Error(`${sel} pressed once was ${r} (engine up: ${(await engine(app, k)).up})`);
+  return { id: r.slice(4), said: sawStarting ? `"${starting}" shown while the page started the engine, refused 0 times` : "refused 0 times" };
 }
 
 // The job finished, its table drawn.
@@ -332,9 +371,20 @@ export const steps = [
       if (r.id !== s.failed) throw new Error(`Resume runs job ${r.id}, not ${s.failed}`);
       const e = await engine(app, s.k);
       const took = await waitDone(app, s.failed, 300000);
+      // "JOB ALL DONE" is in the job's own log file (<user data>/logs/job-<id>.log); a resumed job's
+      // record keeps only the screen's lines. The user data folder is the shell's --user-data-dir,
+      // else the record's lines are read.
+      const shellCmd = (psLines().find((p) => p.pid === s.k.shell) || {}).cmd || "";
+      const ud = (/--user-data-dir=(\S+)/.exec(shellCmd) || [])[1];
+      const file = ud ? join(ud, "logs", `job-${s.failed}.log`) : "";
+      let lines;
+      try { lines = readFileSync(file, "utf8").split("\n"); } catch { lines = (await app.api(`/api/dub/jobs/${s.failed}`)).logs || []; }
+      const allDone = lines.filter((l) => l.includes("JOB ALL DONE")).length;
+      if (!allDone) throw new Error(`job ${s.failed} is done but its log has no "JOB ALL DONE" line`);
       s.resumed = true;
-      return `${app.tr("Resume")}: job ${r.id} running again (engine ${e.pid}, /api/engines "${e.said}"), done ${took} s later, 3 rows and 3 script lines`
-        + (r.said ? `; ${r.said}` : "; the engine was up already");
+      if (r.devBuild) throw new Skip(`not judged on a build with no bundled files: ${r.devBuild}; done ${took} s later, ${allDone} "JOB ALL DONE" line`);
+      return `${app.tr("Resume")} pressed once: job ${r.id} running again (engine ${e.pid}, /api/engines "${e.said}"), done ${took} s later, `
+        + `${allDone} "JOB ALL DONE" line, 3 rows and 3 script lines; ${r.said}`;
     } },
 
   { name: "Start over the stopped dub", looks: ["#doneFail", "#progressCard", "#scriptBox"],
@@ -343,21 +393,32 @@ export const steps = [
       await open(app, s.stopped, "failed");
       const why = await app.inPage(textOf, "#doneFailWhy");
       if (why !== app.tr("This dubbing was stopped.")) throw new Error(`the stopped card says "${why}"`);
-      const r = await press(app, s.k, ctx.out, "#doneRetry", s.stopped);
+      // Start over opens the dub's own prep screen with its choices kept; Start there makes the new job.
+      await app.click("#doneRetry");
+      const kept = await app.waitFor("the prep screen with the dub's choices", 30000, () => {
+        const b = document.querySelector("#draftStartBtn");
+        if (document.body.dataset.screen === "failed" || !b || !b.getClientRects().length || b.disabled) return "";
+        return ["#dubModeSelect", "#sepSelect", "#sttSelect"].map((q) => document.querySelector(q).value).join(",");
+      });
+      if (kept !== "local,local,local") throw new Error(`the prep screen came back on ${kept}; not started`);
+      const r = await pressStart(app);
+      if (r.refused) throw new Error(`Start was refused: ${r.refused}`);
       s.retried = r.id;
       const took = await waitDone(app, r.id, 300000);
       const old = (await app.api(`/api/dub/jobs/${s.stopped}`)).status;
       if (old !== "cancelled") throw new Error(`the stopped job ${s.stopped} is ${old} now`);
-      return `card "${why}" → ${app.tr("Start over")}: new job ${r.id} done ${took} s later, 3 rows; job ${s.stopped} still ${old}` + (r.said ? `; ${r.said}` : "");
+      return `card "${why}" → ${app.tr("Start over")}: prep screen on ${kept}, Start: new job ${r.id} done ${took} s later, 3 rows; job ${s.stopped} still ${old}`;
     } },
 
   { name: "Home cards", looks: ["#projectsGrid"],
     async run(app, ctx) {
       const s = need(ctx, "k", "kit");
       await home(app);
-      const want = [[s.failed, "", "failed, then resumed"], [s.stopped, app.tr("Cancelled"), "stopped"], [s.retried, "", "started over"]].filter(([id]) => id);
-      if (want.length < 3) throw new Error(`only ${want.length} of the three jobs were made`);
-      const cards = await app.waitFor("the three cards", 20000, (ids) => {
+      // Started over from its own prep screen, the stopped dub and the new one are one project: one card, the new job's.
+      if (!s.stopped) throw new Error("no stopped dub from an earlier step");
+      const want = [[s.failed, "", "failed, then resumed"], [s.retried, "", "started over"]].filter(([id]) => id);
+      if (want.length < 2) throw new Error(`only ${want.length} of the two jobs with a card were made`);
+      const cards = await app.waitFor("the two cards", 20000, (ids) => {
         const got = ids.map((id) => {
           const card = document.querySelector(`#projectsGrid .proj-card[data-job="${id}"]`);
           return card && { chip: (card.querySelector(".proj-chip")?.textContent || "").trim(), meta: card.querySelector(".proj-meta").textContent.trim() };
@@ -365,8 +426,10 @@ export const steps = [
         return got.every(Boolean) && got;
       }, want.map(([id]) => id));
       const bad = want.map(([id, chip], i) => (cards[i].chip === chip ? "" : `${id} says "${cards[i].chip}", not "${chip}"`)).filter(Boolean);
+      if (await app.js(`!!document.querySelector('#projectsGrid .proj-card[data-job="${s.stopped}"]')`)) bad.push(`the stopped job ${s.stopped} has a card of its own`);
       if (bad.length) throw new Error(bad.join("; "));
       return want.map(([id, , what], i) => `${what} ${id}: ${cards[i].chip ? `chip "${cards[i].chip}"` : "no chip (done)"}, "${cards[i].meta}"`).join("; ")
+        + `; stopped ${s.stopped}: no card of its own`
         + (s.failedChip ? `; the failed one said "${s.failedChip}" before Resume` : "");
     } },
 

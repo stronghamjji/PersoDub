@@ -85,13 +85,31 @@ def _pack_bytes(entry):
     return b.get(platform_key(), 0) if isinstance(b, dict) else b
 
 
-def _hf_download_whole(base: str, markers) -> bool:
-    """Every marker has bytes in it and no piece is still being fetched."""
+def _hf_download_whole(base: str, markers, parts=()) -> bool:
+    """Every marker has bytes in it and no piece is still being fetched.
+    `parts`: the folders of a model that is several repositories (_pull_hf),
+    each with the tool's pieces of its own."""
     if any(os.path.getsize(p) == 0 for p in markers):
         return False
-    pieces = os.path.join(base, ".cache", "huggingface", "download")
     return all(not any(f.endswith(".incomplete") for f in files)
-               for _root, _dirs, files in os.walk(pieces))
+               for part in (parts or [""])
+               for _root, _dirs, files in os.walk(os.path.join(base, part, ".cache", "huggingface", "download")))
+
+
+def pack_on_disk(entry, kit: str) -> bool:
+    """Every marker of a pack is there: it is installed, even while the desktop
+    app runs its install again -- which is how it starts a voice engine that
+    died, and a dub started meanwhile was asked to download 9 GB (2026-11-29)."""
+    # Pack markers are kit-relative (they span folders: the installer's
+    # own .ok stamp plus the pack's files); the Ollama binary carries the
+    # platform's suffix, as the shell writes it.
+    markers = []
+    for m in entry["markers"]:
+        rel = m.split("/")
+        if _sys.platform.startswith("win") and rel[-1] == "ollama":
+            rel[-1] += ".exe"
+        markers.append(os.path.join(kit, *rel))
+    return bool(markers) and all(os.path.exists(p) for p in markers)
 
 
 def model_state(entry, kit: str) -> str:
@@ -103,16 +121,7 @@ def model_state(entry, kit: str) -> str:
         # folder alone read as "paused" (2026-09-08).
         if os.path.exists(os.path.join(kit, ".install", f"{entry['id']}.installing")):
             return "downloading"
-        # Pack markers are kit-relative (they span folders: the installer's
-        # own .ok stamp plus the pack's files); the Ollama binary carries the
-        # platform's suffix, as the shell writes it.
-        markers = []
-        for m in entry["markers"]:
-            rel = m.split("/")
-            if _sys.platform.startswith("win") and rel[-1] == "ollama":
-                rel[-1] += ".exe"
-            markers.append(os.path.join(kit, *rel))
-        if markers and all(os.path.exists(p) for p in markers):
+        if pack_on_disk(entry, kit):
             return "ready"
         return "paused" if os.path.isdir(base) else "not_downloaded"
     markers = [os.path.join(base, *m.split("/")) for m in entry["markers"]]
@@ -120,7 +129,8 @@ def model_state(entry, kit: str) -> str:
         # A cancelled download can leave the marker behind empty, with the
         # rest still in .incomplete pieces: that read as ready and the dub then
         # failed on it (Mac full test, 2026-09-25). Only a whole download is.
-        if entry["source"].get("kind") != "hf" or _hf_download_whole(base, markers):
+        if entry["source"].get("kind") != "hf" or _hf_download_whole(
+                base, markers, [p["dir"] for p in entry["source"].get("parts", ())]):
             return "ready"
         return "paused"
     if entry["source"].get("kind") == "ollama":
@@ -246,7 +256,7 @@ def status_rows():
         if rt.get("state") in ("queued", "downloading"):
             # Queued shows as downloading-with-no-percent, and so does one started
             # before its first byte: queued tells the screen to say "waiting", not
-            # "getting ready" (Windows C2, 2026-10-21).
+            # "getting ready" (Windows, 2026-10-21).
             row["state"] = "downloading"
             row["progress"] = rt.get("pct")
             row["queued"] = rt.get("state") == "queued"
@@ -336,7 +346,7 @@ def _drain():
                 return
             mid = _queue.pop(0)
             # No figure before the first byte: "Downloading… 0%" from the press
-            # on, held 4 s before the first percent, read as stuck (Windows C2, 2026-10-21).
+            # on, held 4 s before the first percent, read as stuck (Windows, 2026-10-21).
             _downloads[mid].update(state="downloading", pct=None)
         entry = find(mid)
         cancelled = _cancel[mid].is_set
@@ -367,7 +377,7 @@ def _drain():
 
 # The row's error is read on screen, so it says why in plain words; the
 # exception itself is in the log above. "ChunkedEncodingError: ('Connection
-# broken: IncompleteRead(...)')" was shown when Wi-Fi dropped (Windows H9/H10,
+# broken: IncompleteRead(...)')" was shown when Wi-Fi dropped (Windows,
 # 2026-10-06). The hf tool's failure arrives as its last lines of text.
 _NO_ROOM = ("no space left", "errno 28", "not enough space", "disk is full")
 _NO_NETWORK = ("connection", "incompleteread", "chunkedencoding", "timed out", "timeout",
@@ -455,13 +465,23 @@ def _hf_files(dest):
     return sorted(found)
 
 
-def _pull_hf(entry, kit, progress, cancelled):
+def _pull_hf(entry, kit, progress, cancelled, whole=None):
     """One catalog model from Hugging Face (_hf_download), between DOWNLOAD
     START and DONE, CANCELLED or FAILED lines in the app log (app/netlog.py).
     Once it is in, a FILE line for every file the folder holds, then the
     totals; the speed is of what came this time, which a resumed download has
-    less of."""
+    less of.
+
+    A model that is several repositories (source "parts": MOSS-TTS-Nano and its
+    audio codec) is each of them in turn, in its own folder under the model's,
+    with one percent for all of it (`whole`, the model's folder)."""
     src = entry["source"]
+    if src.get("parts"):
+        for part in src["parts"]:
+            if not cancelled():
+                _pull_hf(dict(entry, dir=entry["dir"] + "/" + part["dir"], source=part), kit, progress, cancelled,
+                         os.path.join(kit, *entry["dir"].split("/")))
+        return
     dest = os.path.join(kit, *entry["dir"].split("/"))
     base = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
     what = "hf %s@%s" % (src["repo"], src["rev"][:7])
@@ -469,7 +489,7 @@ def _pull_hf(entry, kit, progress, cancelled):
     began = time.monotonic()
     before = _dir_bytes(dest)
     try:
-        _hf_download(entry, kit, progress, cancelled, what, began)
+        _hf_download(entry, kit, progress, cancelled, what, began, whole)
     except BaseException as e:
         # A cancel that broke the tool on its way out is a cancel, as _drain
         # and _run_download count it.
@@ -490,7 +510,7 @@ def _pull_hf(entry, kit, progress, cancelled):
                          "size checked by hf", files=len(files), fetched=max(0, _dir_bytes(dest) - before)))
 
 
-def _hf_download(entry, kit, progress, cancelled, what, began):
+def _hf_download(entry, kit, progress, cancelled, what, began, whole=None):
     """hf CLI download -- it resumes partial files by itself (--local-dir).
 
     Percent is what is on disk against the catalog's size, not the tool's own
@@ -522,13 +542,13 @@ def _hf_download(entry, kit, progress, cancelled, what, began):
         now = time.monotonic()
         if force or now - last_report >= 1.0:
             last_report = now
-            got = _dir_bytes(dest)
+            got = _dir_bytes(whole or dest)
             # Less the tool's own .gitignore, one byte it writes before it asks
             # the server for anything: counted, the row would read 0% before a
             # byte of the model had come.
             with contextlib.suppress(OSError):
                 got -= os.path.getsize(os.path.join(dest, ".cache", "huggingface", ".gitignore"))
-            progress(min(99, int(100 * got / total_bytes)) if got > 0 else None)   # None: no byte yet (_drain)
+            progress(max(0, min(99, int(100 * got / total_bytes))) or None)   # None: under 1% (_drain); the first figure is 1%
 
     recent = []   # the tool's last words, for the error a failure carries
     for attempt in range(1, HF_ATTEMPTS + 1):
@@ -541,7 +561,7 @@ def _hf_download(entry, kit, progress, cancelled, what, began):
         # streams in, and the figure sat at 10% for a whole 2.9 GB (Windows).
         # A cancel is heard on the same clock, for the same reason: checked
         # only between the tool's lines, Cancel let a 3.1 GB download run to
-        # the end (Windows test C3, 2026-10-10). Ending the tool ends its
+        # the end (Windows, 2026-10-10). Ending the tool ends its
         # output, so the reading loop below stops by itself.
         stop_meter = _threading.Event()
 
@@ -641,7 +661,7 @@ def _pull_ollama(entry, progress, cancelled):
                     log.info(f"DOWNLOAD {what}: {d['status']}")
             if d.get("total") and d.get("completed") is not None:
                 # None: no byte yet (_drain).
-                progress(int(100 * d["completed"] / d["total"]) if d["completed"] else None)
+                progress(int(100 * d["completed"] / d["total"]) or None)
     except Exception as e:
         # A cancel that broke the stream on its way out is a cancel, as
         # _run_download counts it.

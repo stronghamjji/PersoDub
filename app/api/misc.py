@@ -161,11 +161,13 @@ def font(name: str):
 
 @router.get("/api/languages")
 def api_languages():
-    """The languages each dubbing path offers: local = the Qwen3-TTS voice
-    engine's ten, omnivoice = the OmniVoice voice engine's 646 (a local dub
-    made with it), perso = Perso's list (asked daily, kept locally). One id
-    per entry is what the New project dropdown sends as language_code."""
-    return {"local": languages.local_languages("qwen3"), "omnivoice": languages.local_languages("omnivoice"),
+    """The languages each dubbing path offers: local = the nineteen Qwen3-TTS
+    and MOSS-TTS-Nano speak between them, omnivoice = the OmniVoice voice
+    engine's 646 (a local dub made with it), each naming the voice models that
+    speak it, perso = Perso's list (asked daily, kept locally). One id per
+    entry is what the New project dropdown sends as language_code."""
+    # MOSS-TTS-Nano speaks every one of Qwen3-TTS's ten, so its list is the nineteen.
+    return {"local": languages.local_languages("moss"), "omnivoice": languages.local_languages("omnivoice"),
             "perso": languages.perso_languages()}
 
 

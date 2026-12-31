@@ -26,7 +26,8 @@ from typing import Dict, Optional, Tuple
 from app.settings_env import LANG_KEY, current_value
 
 # The languages a table can exist for; "en" needs none.
-LANGUAGES = ("en", "ko")
+# The nine (owner, 2026-11-26/27), as desktop/src/i18n.js and ui/src/i18n.mjs.
+LANGUAGES = ("en", "ko", "pt", "es", "es-MX")
 # What PERSODUB_LANG may say.
 SETTINGS = ("auto",) + LANGUAGES
 LOCALE_ENV = "PERSODUB_LOCALE"
@@ -36,19 +37,20 @@ _tables: Dict[str, Dict[str, str]] = {}
 _language: Optional[str] = None   # None: not decided yet
 
 
+def _code(value: Optional[str]) -> str:
+    """`value` spelled as LANGUAGES spells it ("zh-hant" -> "zh-Hant"), else ""."""
+    v = (value or "").strip().lower()
+    return next((c for c in LANGUAGES if c.lower() == v), "")
+
+
 def saved_setting() -> str:
-    """kit.env's PERSODUB_LANG as Settings shows it: "auto" unless it says en or ko."""
-    value = current_value(LANG_KEY).strip().lower()
-    return value if value in SETTINGS else "auto"
+    """kit.env's PERSODUB_LANG as Settings shows it: "auto" unless it names one of LANGUAGES."""
+    return _code(current_value(LANG_KEY)) or "auto"
 
 
 def resolve(setting: Optional[str]) -> str:
     """The language a setting means on this computer."""
-    setting = (setting or "").strip().lower()
-    if setting in LANGUAGES:
-        return setting
-    locale = os.environ.get(LOCALE_ENV, "").strip().lower()
-    return locale if locale in LANGUAGES else "en"
+    return _code(setting) or _code(os.environ.get(LOCALE_ENV)) or "en"
 
 
 def set_language(setting: Optional[str]) -> None:

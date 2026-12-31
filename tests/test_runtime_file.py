@@ -77,3 +77,30 @@ def test_reads_why_a_pack_failed_and_nothing_else(tmp_path, monkeypatch):
     assert runtime.failure("tts") == ""
     monkeypatch.delenv("PERSODUB_KIT_DIR")
     assert runtime.failure("tts") == ""
+
+
+def test_work_waits_while_an_updates_packages_go_in(tmp_path, monkeypatch):
+    # desktop/src/bootFlow.js: an update's pack steps run behind the open page.
+    monkeypatch.setenv("PERSODUB_KIT_DIR", str(tmp_path))
+    file = tmp_path / "runtime.json"
+    file.write_text(json.dumps({"version": 1, "parts_state": "updating"}))
+    said, naps = [], []
+
+    def nap(_seconds):
+        naps.append(1)
+        if len(naps) == 3:
+            file.write_text(json.dumps({"version": 1}))   # the shell: pip is done
+
+    monkeypatch.setattr(runtime.time, "sleep", nap)
+    runtime.wait_for_parts(said.append)
+    assert len(naps) == 3 and len(said) == 1
+    # Nothing going in: no wait and no line.
+    runtime.wait_for_parts(said.append)
+    assert len(naps) == 3 and len(said) == 1
+
+
+def test_a_stale_word_never_holds_work_for_good(tmp_path, monkeypatch):
+    monkeypatch.setenv("PERSODUB_KIT_DIR", str(tmp_path))
+    (tmp_path / "runtime.json").write_text(json.dumps({"parts_state": "updating"}))
+    monkeypatch.setattr(runtime.time, "sleep", lambda _s: None)
+    runtime.wait_for_parts(limit_s=0)

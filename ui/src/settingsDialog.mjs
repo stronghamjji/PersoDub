@@ -1,11 +1,11 @@
 // The Settings sheet: what opens behind the topbar's gear. It reads
 // GET /api/settings into its fields and saves them back when Save is pressed
 // (Mac tester, 2026-09-28: saving the moment a field was left gave nobody a
-// way to tell whether it had saved). Cancel, the X, Escape and the backdrop
+// way to tell whether it had saved). The X, Escape and the backdrop
 // leave without saving; the next open reads the saved values again. It also owns the Perso workspace picker
 // (including the preview of a key that has only been pasted), the
 // Show-in-Finder button, the share-usage switch, the language picker and the
-// Acknowledgements fold. The sheet is five tabs (Models, API keys, Storage, Privacy, About),
+// Acknowledgements fold. The sheet is six tabs (API keys, Models, Storage, Privacy, Shortcuts, About),
 // one panel showing at a time; openSettings picks the one to open on.
 //
 // What is NOT here: the Models catalog rows inside the sheet belong to
@@ -33,20 +33,25 @@
  *        without waiting on any of it.
  * @param {object} [deps.shell]  the desktop shell (window.persodubShell), which
  *        says where downloads go (downloadFolder); null in a browser
+ * @param {{refresh: () => any}} [deps.outsideConnect]  the Connect buttons for a
+ *        user's own Claude (ui/src/outsideConnect.mjs), read again on every open
+ * @param {(name: string, props?: object) => void} [deps.record]  the page's button-event
+ *        recorder (ui/src/events.mjs), for the switch that lets the Claude chat approve work
  * @returns the operations the rest of the page calls.
  */
 import { setupText, watchSetup } from "./chatgptSetup.mjs";
-import { refreshEvents } from "./events.mjs";
+import { record as recordEvent, refreshEvents } from "./events.mjs";
 import { errorText } from "./format.mjs";
 import { t, useLanguage } from "./i18n.mjs";
 import { paintMarkupWords } from "./markupWords.mjs";
 
 // The tabs, in the order they stand. Each is #settingsTab-<name> and shows
 // #settingsPanel-<name>.
-export const SETTINGS_TABS = ["keys", "models", "storage", "privacy", "about"];
+export const SETTINGS_TABS = ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"];
 
 export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = () => window.location.reload(),
-                                 shell = null }) {
+                                 shell = null, outsideConnect = null, record = recordEvent,
+                                 paintPicks = () => {} }) {
   // The tab the user last chose, for this sitting only: a new launch starts
   // on the first tab, the keys, again.
   let lastTab = "keys";
@@ -141,6 +146,10 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
       sel.value = (savedSeq && spaces.some((s) => String(s.seq) === String(savedSeq)))
         ? String(savedSeq)
         : (spaces.length === 1 ? String(spaces[0].seq) : "");
+      // With nothing saved, the one workspace the picker took by itself is not
+      // an edit: the engine uses that workspace anyway (perso_client
+      // _resolve_space_seq), so it is neither counted nor asked about on Cancel.
+      if (!savedSeq && (!typedKey || typedKey === keysInitial.per)) persoSpaceInitial = sel.value;
       sel.disabled = false;
       spacesForKey = typedKey || keysInitial.per;
     } catch {
@@ -216,6 +225,8 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
   // What was saved when the modal opened, so Save only posts actual edits.
   let keysInitial = { gem: "", per: "" };
   let shareInitial = true;
+  // Approval in the Claude chat, as it stood when the modal opened. On until the user turns it off.
+  let chatInitial = true;
   // The saved language setting ("auto", "en", "ko"); null until the saved
   // setup has been read, so a sheet that could not read it has no change to
   // count in a picker it never filled.
@@ -248,9 +259,12 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
         $("aboutVersion").textContent = `${t("{app}")} ${st.app_version}`;
       }
       shareInitial = !!st.share_usage;
-      $("shareToggle").checked = shareInitial;
+      $("improveToggle").checked = shareInitial;
+      chatInitial = st.outside_chat_approval === true;
+      $("outsideChatToggle").checked = chatInitial;
       languageInitial = st.ui_language || "auto";
       $("uiLanguageSelect").value = languageInitial;
+      paintPicks();   // a value set without a change event (ui/src/plainPick.mjs)
     } catch {
       $("persoKeyInput").placeholder = $("geminiKeyInput").placeholder = t("Unavailable");
     }
@@ -347,7 +361,7 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
   }
 
   // `tab` is for a way in that knows what it came for ("keys" from the
-  // out-of-credits popup, "models" from the download chip). The gear passes
+  // out-of-credits popup, "connections" from the ChatGPT sign-in one, "models" from the download chip). The gear passes
   // its click event, which is no tab: then a model that needs attention
   // opens Models, and otherwise the tab last chosen.
   async function openSettings(tab) {
@@ -355,7 +369,10 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
     chosenSinceOpen = false;
     showTab(asked || (modelsNeedAttention() ? "models" : lastTab));
     loadChatgpt(); // async on purpose -- the sheet opens without waiting on a child process
+    if (outsideConnect) outsideConnect.refresh(); // the same
     paintDownloadFolder(); // the same: the shell answers at once, and the sheet does not wait for it
+    // Discard only closes the sheet: an unsaved ON must not outlive it, or a load that fails keeps it and the next Save writes it.
+    $("outsideChatToggle").checked = chatInitial;
     await loadSavedSetup();
     // Not waited for either; what it learns about the models may still move
     // the sheet to Models, unless the user has chosen a tab by then.
@@ -369,8 +386,12 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
   function closeSettings() {
     $("settingsDiscardOverlay").classList.remove("open");
     $("settingsOverlay").classList.remove("open");
+    // Nor do the keys stay in the page behind the shut dialog (2026-12-31): open reads them again. What they are
+    // compared with goes too, so a reopening whose read fails sees empty fields as unchanged and posts no empty key.
+    $("persoKeyInput").value = $("geminiKeyInput").value = "";
+    keysInitial = { gem: "", per: "" };
   }
-  // Cancel, Escape and the backdrop: with something changed and not saved,
+  // The X, Escape and the backdrop: with something changed and not saved,
   // the way out asks once ("Discard changes?") before it throws it away.
   function leaveSettings() {
     if (changeCount()) $("settingsDiscardOverlay").classList.add("open");
@@ -386,7 +407,8 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
       keyChanged,
       // A new key brings its own workspace: one change, not two.
       !keyChanged && !spaceSel.disabled && spaceSel.value !== persoSpaceInitial,
-      $("shareToggle").checked !== shareInitial,
+      $("improveToggle").checked !== shareInitial,
+      $("outsideChatToggle").checked !== chatInitial,
       languageInitial !== null && $("uiLanguageSelect").value !== languageInitial,
     ].filter(Boolean).length;
   }
@@ -397,15 +419,20 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
     $("settingsSaveBtn").title = n ? "" : t("No changes to save");
   }
   for (const id of ["geminiKeyInput", "persoKeyInput"]) $(id).addEventListener("input", paintChanges);
-  for (const id of ["persoSpaceSelect", "shareToggle", "uiLanguageSelect"]) {
+  for (const id of ["persoSpaceSelect", "improveToggle", "outsideChatToggle", "uiLanguageSelect"]) {
     $(id).addEventListener("change", paintChanges);
   }
 
   async function saveSettings() {
     $("settingsSaveBtn").disabled = true;
     let ok = await saveSettingsEdits();
-    if ($("shareToggle").checked !== shareInitial) {
-      if (await setShareUsage($("shareToggle").checked)) shareInitial = $("shareToggle").checked;
+    if ($("improveToggle").checked !== shareInitial) {
+      if (await setShareUsage($("improveToggle").checked)) shareInitial = $("improveToggle").checked;
+      else ok = false;
+    }
+    if ($("outsideChatToggle").checked !== chatInitial) {
+      const on = $("outsideChatToggle").checked;
+      if (await setChatApproval(on)) { chatInitial = on; record("outside_chat_approval", { on }); }
       else ok = false;
     }
     const language = $("uiLanguageSelect").value;
@@ -419,18 +446,21 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
       // words now (ui/src/markupWords.mjs too) and the rest at its next paint.
       if (await setUiLanguage(language)) {
         languageInitial = language;
-        if (ok && !document.body.dataset.agentTurn) { startAgain(); return; }
+        if (ok && !document.body.dataset.agentTurn) { record("settings_saved", { ok: true }); startAgain(); return; }
         await useLanguage(language);
         paintMarkupWords();
       } else ok = false;
     }
+    // Whether Save saved: a failure showed a line and left no trace (2026-12-11).
+    record("settings_saved", { ok });
     if (ok) { closeSettings(); return; }
     // Beside the button that was pressed, where the eye already is.
     paintChanges();
     $("settingsChanges").textContent = t("Could not save. Is {app} running?");
   }
   $("settingsSaveBtn").addEventListener("click", saveSettings);
-  $("settingsCancelBtn").addEventListener("click", leaveSettings);
+  // The page's one answer to the X, Escape and the backdrop (ui/src/escapeKey.mjs) tells the sheet.
+  $("settingsOverlay").addEventListener("dismiss", leaveSettings);
   $("settingsDiscardKeep").addEventListener("click", () => $("settingsDiscardOverlay").classList.remove("open"));
   $("settingsDiscardYes").addEventListener("click", closeSettings);
 
@@ -542,6 +572,18 @@ export function initSettingsUi({ $, onSaved, refreshModelCatalog, startAgain = (
         body: JSON.stringify({ share_usage: on }),
       });
       if (r.ok) await refreshEvents();
+      return r.ok;
+    } catch { return false; }
+  }
+
+  // Whether a yes in the user's own Claude chat may approve work that spends credits
+  // (kit.env, read again by the ledger at every take; app/api/outside.py).
+  async function setChatApproval(on) {
+    try {
+      const r = await fetch("/api/settings", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ outside_chat_approval: on }),
+      });
       return r.ok;
     } catch { return false; }
   }

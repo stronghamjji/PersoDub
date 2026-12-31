@@ -12,7 +12,7 @@
 //
 // What the run sees is the page before the server has answered anything
 // (fetch never answers), in a plain browser (no desktop shell), on a first
-// launch (empty localStorage) -- the path through openLastScreen() to Home.
+// launch (empty localStorage) -- the path through openLastScreen() to a new dubbing.
 //
 // Run with: node --test ui/src/boot.test.mjs
 import test from "node:test";
@@ -36,6 +36,11 @@ const DRAWN_AT_LOAD = [
   "eraseZone", "eraseLinkRow", "eraseLinkInput",         // eraseScreen.mjs
   "capZone", "capLinkRow", "capLinkInput",               // captionsTab.mjs
 ];
+// Asked for at load with a null check, before the timeline (timeline.mjs
+// headHtml) and its playhead are drawn: that is the start-up's last step, when
+// the work screen opens on a new dubbing.
+const ASKED_BEFORE_DRAWN = ["timelinePlayhead", "timelineFold", "timelineTrack", "tlUndo", "tlRedo", "tlSplit",
+  "tlDelLeft", "tlDelRight", "tlDelete", "tlZoomLevel", "tlZoomOut", "tlZoomIn", "timelineClock"];
 
 // Each inline module with the line its <script> tag is on.
 function inlineModules(html) {
@@ -68,7 +73,7 @@ async function bootPage() {
   const onThrow = (err) => thrown.push(err);
   const onReject = (reason) => rejected.push(reason);
   const page = installStubDom(html);
-  let screen;
+  let screen, jobId, title, screenAfterHome;
   process.on("uncaughtException", onThrow);
   process.on("unhandledRejection", onReject);
   try {
@@ -84,13 +89,19 @@ async function bootPage() {
     await sleep(300);
     // Where the start-up left the page: its last line is openLastScreen().
     screen = globalThis.document.body.dataset.screen;
+    jobId = globalThis.document.body.dataset.jobId;
+    title = globalThis.document.getElementById("topbarTitle").textContent;
+    // Home is still there: the Home button leaves the new dubbing for it.
+    globalThis.document.getElementById("homeBtn").click();
+    await sleep(50);
+    screenAfterHome = globalThis.document.body.dataset.screen;
   } finally {
     page.restore();
     process.off("uncaughtException", onThrow);
     process.off("unhandledRejection", onReject);
     rmSync(dir, { recursive: true, force: true });
   }
-  return { blocks, page, screen, thrown: [...thrown, ...page.errors].map(tidy), rejected: rejected.map(tidy) };
+  return { blocks, page, screen, jobId, title, screenAfterHome, thrown: [...thrown, ...page.errors].map(tidy), rejected: rejected.map(tidy) };
 }
 
 const boot = await bootPage();
@@ -112,16 +123,23 @@ test("nothing the page starts at load ends in an unhandled rejection", () => {
 
 // The script is a file of its own (ui/src/app.mjs): a loader block that no
 // longer reached it, or a run that stopped half way through it, ends here.
-// Its last line is openLastScreen(), and a first launch has nothing to go
-// back to, so the page it leaves is Home.
-test("the start-up runs through ui/src/app.mjs to its last line, which opens Home",
+// Its last line is openLastScreen(), and a launch always opens the work
+// screen on a new dubbing, with no job open.
+test("the start-up runs through ui/src/app.mjs to its last line, which opens a new dubbing",
   { skip: boot.thrown.length > 0 && "the page threw while loading" }, () => {
-    assert.equal(boot.screen, "home");
+    assert.equal(boot.screen, "done");
+    assert.equal(boot.jobId, undefined, "no job is open");
+    assert.equal(boot.title, "New project");
+  });
+
+test("pressing Home after that launch shows Home",
+  { skip: boot.thrown.length > 0 && "the page threw while loading" }, () => {
+    assert.equal(boot.screenAfterHome, "home");
   });
 
 test("every id the page looks up at load is in the markup, or one the Import block draws", () => {
   const strays = unique(boot.page.lookedUp)
-    .filter((id) => !boot.page.markupIds.has(id) && !DRAWN_AT_LOAD.includes(id));
+    .filter((id) => !boot.page.markupIds.has(id) && !DRAWN_AT_LOAD.includes(id) && !ASKED_BEFORE_DRAWN.includes(id));
   if (strays.length) {
     assert.fail(`no element in static/index.html has these ids, yet the page looks them up at load: ${strays.join(", ")}`);
   }
@@ -131,7 +149,7 @@ test("every id the page looks up at load is in the markup, or one the Import blo
 // it is drawn finds nothing, and wireImportBlock returns quietly -- the block
 // is on screen and dead to clicks, drops and pastes.
 test("every element the page looks up at load is there by the time it is asked for", () => {
-  const missed = unique(boot.page.missed);
+  const missed = unique(boot.page.missed).filter((id) => !ASKED_BEFORE_DRAWN.includes(id));
   if (missed.length) {
     assert.fail(`getElementById answered null at load for: ${missed.join(", ")}`);
   }

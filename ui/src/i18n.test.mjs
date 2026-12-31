@@ -155,8 +155,23 @@ test("the language: a setting of en or ko wins, else the shell's, else the brows
   assert.equal(pickLanguage("auto", "en", "ko-KR"), "en");
   assert.equal(pickLanguage("auto", undefined, "ko-KR"), "ko", "a plain browser: navigator.language");
   assert.equal(pickLanguage("", "", "ko"), "ko");
-  assert.equal(pickLanguage(undefined, undefined, "fr-FR"), "en");
+  assert.equal(pickLanguage(undefined, undefined, "ru-RU"), "en");
   assert.equal(pickLanguage(undefined, undefined, undefined), "en");
+});
+
+// The nine (owner, 2026-11-26/27), the same rule as the shell's
+// (desktop/src/i18n.js localeLanguage), for a plain browser's run.
+// Perso's workspace has these five (owner, 2026-11-27); a computer in one taken out goes on to its next language.
+test("the five languages are each a setting, and a browser's language picks one", () => {
+  assert.deepEqual(LANGUAGES, ["en", "ko", "pt", "es", "es-MX"]);
+  for (const code of LANGUAGES) assert.equal(pickLanguage(code, "ko", "ko-KR"), code);
+  assert.equal(pickLanguage("auto", "es-MX", "ko-KR"), "es-MX", "the shell's word");
+  assert.equal(pickLanguage("auto", undefined, "pt-BR"), "pt");
+  assert.equal(pickLanguage("auto", undefined, "fr-FR"), "en");
+  assert.equal(pickLanguage("auto", undefined, "zh-TW"), "en");
+  assert.equal(pickLanguage("ja", undefined, "ko-KR"), "ko", "a saved language that was taken out follows the computer");
+  assert.equal(pickLanguage("auto", undefined, "es-419"), "es-MX");
+  assert.equal(pickLanguage("auto", undefined, "zh-CN"), "en");
 });
 
 test("a language's name: the app's English on an English page, the browser's name for its code on another", (t) => {
@@ -172,7 +187,7 @@ test("a language's name: the app's English on an English page, the browser's nam
     constructor(locales, opts) { asked.push([locales[0], opts.type, opts.languageDisplay]); }
     of(tag) {
       if (tag === "bad!") throw new RangeError("invalid");
-      return { es: "스페인어", "es-MX": "스페인어(멕시코)", "en-GB": "영어(영국)" }[tag] ?? tag;
+      return { es: "스페인어", "es-MX": "스페인어(멕시코)", "en-GB": "영어(영국)", mhr: "chm" }[tag] ?? tag;
     }
   };
   t.after(() => { Intl.DisplayNames = real; });
@@ -183,6 +198,8 @@ test("a language's name: the app's English on an English page, the browser's nam
   assert.equal(languageName("en-GB", "English (UK)"), "영어(영국)");
   // Nothing from the browser, or a code it will not take: the English stays.
   assert.equal(languageName("dgo", "Dogri"), "Dogri");
+  // Nor the newer code an old one is filed under (Chrome says "mhr" as "chm").
+  assert.equal(languageName("mhr", "Eastern Mari"), "Eastern Mari");
   assert.equal(languageName("bad!", "Odd"), "Odd");
   assert.equal(languageName("xx", ""), "xx");
 });
@@ -244,6 +261,12 @@ test("every translation fills the same {placeholders} as its English sentence", 
   }
 });
 
+test("the words of the question that used to follow Connect are in none of the nine tables", () => {
+  const gone = ["Let Claude start work that spends credits?", "Ask me here each time", "Allow",
+    "If you allow it, model downloads and work that spends credits start on your yes in the Claude chat, and this window will not ask again. There is no credit limit. You can turn this off in Settings."];
+  for (const code of LANGUAGES) assert.deepEqual(gone.filter((k) => Object.hasOwn(table(code), k)), [], `ui.${code}.json`);
+});
+
 test("the English table is the sentences themselves", () => {
   for (const [key, value] of Object.entries(table("en"))) assert.equal(value, key);
 });
@@ -261,19 +284,19 @@ test("{app} in a sentence is the app's name: PersoDub with no shell, the shell's
   assert.equal(t("{app}"), "PersoDub");
   const hadWindow = Object.hasOwn(globalThis, "window");
   const before = globalThis.window;
-  globalThis.window = { persodubShell: { name: "PersoDubbing" } };
+  globalThis.window = { persodubShell: { name: "ShellSays" } };
   try {
-    assert.equal(t("Quit and reopen {app}."), "Quit and reopen PersoDubbing.");
-    assert.equal(t("{app} answered {status}.", { status: 500 }), "PersoDubbing answered 500.");
+    assert.equal(t("Quit and reopen {app}."), "Quit and reopen ShellSays.");
+    assert.equal(t("{app} answered {status}.", { status: 500 }), "ShellSays answered 500.");
     await withTable("ko", { "Quit and reopen {app}.": "{app}을 껐다 켜 주세요." }, () => {
       setLanguage("ko");
-      assert.equal(t("Quit and reopen {app}."), "PersoDubbing을 껐다 켜 주세요.");
+      assert.equal(t("Quit and reopen {app}."), "ShellSays을 껐다 켜 주세요.");
       setLanguage("en");
     });
     setAppName("Other");
     assert.equal(t("{app}"), "Other");
     setAppName(null);
-    assert.equal(t("{app}"), "PersoDubbing");
+    assert.equal(t("{app}"), "ShellSays");
   } finally {
     if (hadWindow) globalThis.window = before; else delete globalThis.window;
   }
@@ -285,11 +308,34 @@ test("a sentence the engine sent with the app's name filled in is translated und
     assert.equal(t("Quit and reopen PersoDub."), "PersoDub을 껐다 켜 주세요.");
     const hadWindow = Object.hasOwn(globalThis, "window");
     const before = globalThis.window;
-    globalThis.window = { persodubShell: { name: "PersoDubbing" } };
+    globalThis.window = { persodubShell: { name: "ShellSays" } };
     try {
-      assert.equal(t("Quit and reopen PersoDubbing."), "PersoDubbing을 껐다 켜 주세요.");
+      assert.equal(t("Quit and reopen ShellSays."), "ShellSays을 껐다 켜 주세요.");
       assert.equal(t("Quit and reopen PersoDub."), "Quit and reopen PersoDub.", "another name is not this app's");
     } finally { if (hadWindow) globalThis.window = before; else delete globalThis.window; }
     setLanguage("en");
   });
+});
+
+test("no table holds a word about a problem report from Claude, and none holds a dash (—)", () => {
+  const gone = ["Claude sent a problem report", "Claude's problem report was not sent",
+    "Send this problem to the {app} team?", "Allow and send", "Don't send", "Let Claude send problem reports"];
+  for (const code of readdirSync(`${STATIC}i18n`).map((f) => f.match(/^ui\.(.+)\.json$/)?.[1]).filter(Boolean)) {
+    const tbl = table(code);
+    for (const k of gone) assert.ok(!Object.hasOwn(tbl, k), `${code} has no ${k}`);
+    assert.ok(Object.keys(tbl).every((k) => !k.startsWith("Claude wrote: {subject}.") && !k.startsWith("When on, Claude sends a problem")), `${code} has no card note or Settings hint`);
+    assert.ok(Object.values(tbl).every((v) => !v.includes("—")), `${code} has no dash`);
+  }
+});
+
+test("the words of the paste-this-line block under Claude Code are in all nine tables, translated, with no dash", () => {
+  const keys = ["Or paste this line into a terminal:", "Copy", "Copied", "Could not copy. Select the line and copy it yourself."];
+  for (const code of readdirSync(`${STATIC}i18n`).map((f) => f.match(/^ui\.(.+)\.json$/)?.[1]).filter(Boolean)) {
+    const tbl = table(code);
+    for (const k of keys) {
+      assert.ok(Object.hasOwn(tbl, k), `${code}: ${k}`);
+      if (code !== "en") assert.notEqual(tbl[k], k, `${code} is translated: ${k}`);
+      assert.ok(!tbl[k].includes("—"), `${code} has no dash: ${k}`);
+    }
+  }
 });

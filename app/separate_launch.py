@@ -68,7 +68,7 @@ def work_for(job, *, cancel_check, on_notice):
         # reads them exactly as it reads its own after a Resume.
         pipeline._save_json(work, pipeline.SEPARATED_NAME,
                             pipeline._separation_note(vocals, background, model))
-        # The local engine cannot be interrupted half way; a Stop pressed
+        # Through Perso it cannot be interrupted half way; a Stop pressed
         # meanwhile still ends the job as stopped.
         if cancel_check():
             raise JobCancelled("Separating was stopped.")

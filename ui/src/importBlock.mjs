@@ -8,6 +8,7 @@
 import { lucide } from "./icons.mjs";
 import { isLink, NOT_A_LINK } from "./linkField.mjs";
 import { t } from "./i18n.mjs";
+import { keyPress } from "./events.mjs";
 
 // The block's colours: "dark" is the dashed dark card, "blue" the Home
 // banner's own gradient. One word here changes all three places.
@@ -21,7 +22,7 @@ export const IMPORT_VARIANT = "dark";
     audio files too, and says so. */
 export function importBlockHtml(id, linkId, variant = IMPORT_VARIANT, linkOnly = false, videoOnly = false) {
   if (linkOnly) return `<div class="import-block link-only" id="${id}">` + linkFieldHtml(linkId) + `</div>`;
-  return `<div class="import-block${variant === "blue" ? " import-blue" : ""}" id="${id}" tabindex="0">`
+  return `<div class="import-block${variant === "blue" ? " import-blue" : ""}" id="${id}" data-press="${id}" tabindex="0">`
     + `<div class="import-head"><span class="import-plus">${lucide("plus", 12)}</span>${t("Import")}</div>`
     + `<div class="import-sub">${videoOnly ? t("Drop videos here, or click to choose") : t("Drop videos or audio here, or click to choose")}</div>`
     + linkFieldHtml(linkId)
@@ -29,8 +30,8 @@ export function importBlockHtml(id, linkId, variant = IMPORT_VARIANT, linkOnly =
 }
 
 function linkFieldHtml(linkId) {
-  return `<label class="import-link" id="${linkId}Row">${lucide("link", 14)}`
-    + `<input id="${linkId}Input" type="url" placeholder="${t("Paste a YouTube, TikTok or Reels link")}" autocomplete="off"></label>`;
+  return `<label class="import-link" id="${linkId}Row" data-press="${linkId}_field">${lucide("link", 14)}`
+    + `<input id="${linkId}Input" type="url" placeholder="${t("Paste a video link")}" autocomplete="off"></label>`;
 }
 
 // A tab with no video yet says what it is for, in the Home cards' words: a
@@ -43,7 +44,7 @@ export const EMPTY_TABS = {
   get dubbing() { return [t("Dubbing"), t("Voice a video or an audio file in another language.")]; },
   get erase() { return [t("Erase subtitles"), t("Takes burned-in subtitles out.")]; },
   get captions() { return [t("Burn in subtitles"), t("Burns subtitles into a video.")]; },
-  get save() { return [t("Save video"), t("Saves a video from a link.")]; },
+  get save() { return [t("Download video"), t("Saves a video from a link.")]; },
 };
 
 /** The empty tab's group: heading, sentence, then the block #<id>. */
@@ -73,7 +74,7 @@ export function wireImportBlock($, { id, linkId, input, onFiles, onLink, onNotLi
   if (input) {
     block.addEventListener("click", () => input.click());
     block.addEventListener("keydown", (e) => {
-      if (e.target === block && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); input.click(); }
+      if (e.target === block && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); keyPress(block); input.click(); }
     });
     for (const ev of ["dragenter", "dragover"]) {
       block.addEventListener(ev, (e) => { e.preventDefault(); block.classList.add("drag-over"); });

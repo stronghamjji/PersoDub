@@ -52,6 +52,9 @@ export const ERROR_CODES = new Set([
   // Burn in subtitles asked for a subtitle file that is not there (app/api/
   // results.py, 404). The user's files, not our code (2026-11-05).
   "no-subtitle-file",
+  // Sentences real reports carried as "unknown" (issues of 2026-11-09..29): the
+  // user's video or ChatGPT account, and the window closed during an install.
+  "no-speech", "chatgpt-signed-out", "chatgpt-limit", "chatgpt-busy", "window-closed",
   "unknown",
 ]);
 
@@ -86,6 +89,11 @@ export function shouldReport({ event, lastDay, today }) {
 
 const DUB_EVENTS = new Set(["dub_success", "dub_failure"]);
 
+// Which Claude started a job from outside the app (app/mcp_server.py): the four words the engine and the record
+// server (relay/events-logic.js) also know. Any other value, from a page or a job record, never leaves.
+export const CLIENTS = new Set(["claude_code", "claude_desktop", "claude_desktop_code", "other"]);
+const COUNT_CLIENT_EVENTS = new Set([...DUB_EVENTS, "erase_success", "erase_failure"]);
+
 // Which side a stage ran on, off the job's own engine field. "perso" is the
 // one word that means Perso; any other engine the job could name is this
 // machine, and the engine's name itself never travels.
@@ -93,6 +101,12 @@ const persoOrLocal = (v) => (v === "perso" ? "perso" : "local");
 // A count that is a count: a whole, non-negative number. Anything else is left
 // out of the message, and the table stores NULL for it.
 const isCount = (n) => Number.isInteger(n) && n >= 0;
+// What a launch may say of the computer, and the shape each must have to leave (owner, 2026-11-23).
+const specText = (v) => typeof v === "string" && v.length > 0 && v.length <= 100;
+const SPECS = {
+  cpu: specText, cores: isCount, ram_gb: isCount, disk_gb: isCount, gpu_name: specText, gpu_vram_gb: isCount,
+  arch: (v) => v === "arm64" || v === "x64", platform: (v) => ["mac", "win-gpu", "win-cpu"].includes(v),
+};
 // A language as a code (en, ko, pt-BR, zh-Hans) and nothing else: a name, a
 // path or any other text is left out, and the dashboard decides what a
 // missing one reads as.
@@ -120,7 +134,7 @@ export function timingSeconds(timing) {
 
 /** The whole message. A field not named here cannot leave. */
 export function buildPayload({ event, os, version, device, edition, errorCode, step,
-                               engines, credits, seconds, timing, languages, persoKey }) {
+                               engines, credits, seconds, timing, languages, persoKey, specs, client }) {
   const payload = { event, os, version, device };
   // Which build sent it (1.0.1), which the dashboard counts by: this build's
   // name (edition.js EDITION), or nothing.
@@ -134,6 +148,8 @@ export function buildPayload({ event, os, version, device, edition, errorCode, s
   if (event === "install_failure" && step !== undefined) {
     payload.step = INSTALL_STEPS.has(step) ? step : "unknown";
   }
+  // Which Claude started the job: it must be told apart from a job started in the app, so only these words.
+  if (COUNT_CLIENT_EVENTS.has(event) && CLIENTS.has(client)) payload.client = client;
   // Which parts of a dub went through Perso, what that one job cost, and how
   // long the video was in seconds (0.6.4; 0.6.2 and 0.6.3 sent minutes) -- read
   // off the job's record (dubFacts), so a dub the shell could not look up says
@@ -165,6 +181,9 @@ export function buildPayload({ event, os, version, device, edition, errorCode, s
   if (event === "app_launch" && typeof persoKey === "boolean") {
     payload.perso_key = persoKey ? "yes" : "no";
   }
+  if (event === "app_launch" && edition === EDITION) {
+    for (const [field, ok] of Object.entries(SPECS)) if (ok(specs?.[field])) payload[field] = specs[field];
+  }
   return payload;
 }
 
@@ -179,17 +198,25 @@ export function buildPayload({ event, os, version, device, edition, errorCode, s
  * what they sent read 0, because most of the videos people put in are under
  * thirty seconds and a rounded minute is 0 for all of them -- the length was
  * there and the rounding threw it away.
+ *
+ * Credits go out rounded to the nearest whole number: a Perso job's
+ * cost can be a fraction now (0.24 a second), the count worker, which is not
+ * in this repository, takes only whole numbers for it and stores anything else
+ * as NULL, and buildPayload drops a fraction too. The job's own record keeps
+ * the exact cost.
  */
 export function dubFacts(job) {
   if (!job || typeof job !== "object") return {};
   const { stt_engine, separation, dub_mode } = job;
   return {
     engines: { stt_engine, separation, dub_mode },
-    credits: job.perso_credits,
+    credits: Number.isFinite(job.perso_credits) && job.perso_credits >= 0
+      ? Math.round(job.perso_credits) : undefined,
     seconds: Number.isFinite(job.duration) ? Math.round(job.duration) : undefined,
     timing: { started_hour: job.started_hour, elapsed_seconds: job.elapsed_seconds,
               stage_seconds: job.stage_seconds },
     languages: { source: job.source_lang, target: job.language_code },
+    ...(CLIENTS.has(job.client) ? { client: job.client } : {}),
   };
 }
 
@@ -292,7 +319,7 @@ export function keepDevice(file) {
  */
 export async function countEvent(event, {
   mode, stateFile, url, os, version, edition, errorCode, step,
-  engines, credits, seconds, timing, languages, persoKey,
+  engines, credits, seconds, timing, languages, persoKey, specs, client,
   today = new Date().toISOString().slice(0, 10),
   timeoutMs, fetchImpl, log = console.log,
 }) {
@@ -304,7 +331,7 @@ export async function countEvent(event, {
   if (!shouldReport({ event, lastDay: state.lastDay, today })) return false;
 
   const payload = buildPayload({ event, os, version, device: state.device, edition, errorCode, step,
-                                 engines, credits, seconds, timing, languages, persoKey });
+                                 engines, credits, seconds, timing, languages, persoKey, specs, client });
 
   if (mode === "debug") {
     log(`[persodub-analytics] would send: ${JSON.stringify(payload)}`);
@@ -392,7 +419,11 @@ const ERROR_PATTERNS = [
   // the answer is the machine's security software, not its connection: two
   // Windows laptops failed pip with "self-signed certificate in certificate
   // chain" and both reports said only "step-failed" (2026-10-15).
-  [/CERTIFICATE_VERIFY_FAILED|SSLCertVerificationError|self.signed certificate|unable to get local issuer certificate/i, "certificate"],
+  // Chromium's own spelling (the update check and download, 2026-12-08): net::ERR_CERT_AUTHORITY_INVALID and kin.
+  [/CERTIFICATE_VERIFY_FAILED|SSLCertVerificationError|self.signed certificate|unable to get local issuer certificate|net::ERR_CERT_/i, "certificate"],
+  // The local voice engine's own sentences (the dubbing's "stopped responding", Text to speech's "is not running" and
+  // the job log's "connection lost"), ahead of the general network rules so they win beside one in the last lines.
+  [/voice engine (stopped responding|did not come back|is not running|connection lost)/i, "engine-crash"],
   // Both spellings of a connection that went away: node and curl print the
   // errno (ECONNREFUSED), Python prints the sentence ("[Errno 61] Connection
   // refused"). Only the errno was listed, so the commonest local failure of all
@@ -403,13 +434,18 @@ const ERROR_PATTERNS = [
   // one is tried first.
   // "fetch failed" is all the app's own download says when it cannot reach
   // the server; its reason rides in the error's cause (issue #250).
-  [/ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|connection refused|connection reset|download failed|fetch failed|sha256 mismatch/i, "network"],
+  // net::ERR_INTERNET_DISCONNECTED and kin are Chromium's (the update check, 2026-12-08); its certificate ones are above.
+  [/ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|connection refused|connection reset|download failed|fetch failed|sha256 mismatch|net::ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|CONNECTION_\w+|NETWORK_\w+|TIMED_OUT|ADDRESS_UNREACHABLE|PROXY_\w+)/i, "network"],
   // A stage the machine could not finish in the time it was given. Its own
   // word, because the answer is a faster machine or a shorter video, and
   // lumping it in with a crash hid the commonest failure of all: twenty of
   // the thirty-two reports in the four days after 0.6.0 were this, every one
   // of them counted as "unknown" (2026-09-15).
-  [/timed out after|timed out|TimeoutExpired/i,      "timeout"],
+  // Perso's own wait for its project running out (app/perso_client.py, "... timed out after 3600s (last said: ...)"):
+  // Perso did not finish, not this computer being slow (2026-12-08).
+  [/timed out after \d+s \(last said:/i,            "perso-failed"],
+  // "it took too long" is ffmpeg's own time limit here (app/media.py run_new_file).
+  [/timed out after|timed out|TimeoutExpired|it took too long/i, "timeout"],
   // "not enough memory" is torch's own wording (DefaultCPUAllocator), which
   // the /allocate/ rule below never matched -- it says "Allocator". Windows'
   // "paging file is too small" is os error 1455, in the computer's own
@@ -457,9 +493,29 @@ const ERROR_PATTERNS = [
   [/(server error '5\d\d|http 5\d\d)[\s\S]{0,120}(127\.0\.0\.1|localhost)/i, "engine-500"],
   // Perso refusing the request itself, as opposed to being out of credit or
   // overloaded -- both of which have their own words above.
+  // A 429 is Perso asking to slow down after its retries ran out: busy, not a bad request (2026-12-08).
+  [/perso[^\n]{0,80}client error '429/i, "perso-busy"],
   [/perso[^\n]{0,80}client error '4\d\d/i, "perso-bad-request"],
   // A 1.8B model asked for JSON and answering with something else.
   [/translation failed|could not find a json array|line count mismatch/i, "translate-parse"],
+  // What real reports still carried as "unknown"
+  // (2026-11), each the app's own sentence (app/pipeline.py). Below every
+  // rule above, so no message that already had a word changes.
+  [/video has no speech|heard no speech/i,           "no-speech"],
+  [/chatgpt is not signed in/i,                      "chatgpt-signed-out"],
+  [/chatgpt usage limit/i,                           "chatgpt-limit"],
+  [/chatgpt did not answer/i,                        "chatgpt-busy"],
+  // The line cut, from the side of the call that found it: the same words as a refused connection (macOS says
+  // "Connection refused", Windows "[WinError 10061] ... actively refused it", httpx "Server disconnected"), so the
+  // two systems count one failure under one word. None of them names the host. The local engine's own lines, which
+  // do, are the engine-crash rules above (2026-12-20).
+  [/RemoteProtocolError|server disconnected|WinError 10061|actively refused/i, "network"],
+  // A free-plan workspace's result Perso will not hand over (VT5003).
+  [/free-plan workspace/i,                           "perso-plan"],
+  // A Perso part failing on an error nothing named (_PERSO_FAILED).
+  [/perso (separation|stt|dubbing) failed/i,         "perso-failed"],
+  // Electron's words for sending to a window the user already closed (bootFlow.js install progress).
+  [/object has been destroyed/i,                     "window-closed"],
 ];
 
 /** One published word for a whole error message. Never the message itself.

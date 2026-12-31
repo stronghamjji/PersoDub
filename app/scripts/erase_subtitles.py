@@ -594,6 +594,14 @@ def main():
     widen_masks(SubtitleDetect)
     unhang_frame_reader(FramePrefetcher)
 
+    # Where the repainting runs (STTN takes the accelerator's device), for the
+    # job's log as a dub's says "on mps" (2026-11-29: an erase's said nothing).
+    try:
+        from backend.tools.hardware_accelerator import HardwareAccelerator
+        print("note erasing on %s" % HardwareAccelerator.instance().device.type, flush=True)
+    except Exception:
+        pass   # only a log line
+
     import cv2
 
     cap = cv2.VideoCapture(input_path)

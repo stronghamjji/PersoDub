@@ -12,13 +12,13 @@
 // Run with: node --test ui/src/runningScreen.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initRunningScreenUi, stoppedMark } from "./runningScreen.mjs";
+import { initRunningScreenUi, outOfCredits, stoppedMark } from "./runningScreen.mjs";
 import { parseProgress } from "./dubApi.mjs";
 
 function makeEl(id) {
   return {
     id, textContent: "", hidden: false, disabled: false,
-    style: {}, attrs: {}, classes: new Set(), listeners: {},
+    style: {}, attrs: {}, dataset: {}, classes: new Set(), listeners: {},
     parentElement: null,
     set innerHTML(v) { this.html = v; },
     get innerHTML() { return this.html || ""; },
@@ -55,7 +55,7 @@ function harness({ jobId = "j1", status = "running", confirmAnswer = true,
     return els.get(id);
   };
   const log = { homeNoticeAndLog: 0, cancelled: [], settings: 0, opened: [], warned: [],
-                resumed: [], choicesFor: [], steps: [] };
+                resumed: [], choicesFor: [], steps: [], back: [] };
 
   const real = { warn: console.warn };
   console.warn = (m) => log.warned.push(m);
@@ -73,11 +73,12 @@ function harness({ jobId = "j1", status = "running", confirmAnswer = true,
     getJobStatus: () => status,
     onCancel: onCancel || (async (id) => { log.cancelled.push(id); }),
     askCancel: async () => { log.asked += 1; return confirmAnswer; },
-    onOpenSettings: () => { log.settings += 1; },
+    onOpenSettings: (type) => { log.settings += 1; log.settingsFor = type; },
     openExternal: (a, url) => { log.opened.push(url); a.href = url; },
     jobNote: (job) => job.note || "",
     translatorChoices: async (job) => { log.choicesFor.push(job.id); return choices; },
     onResumeWith: (id, translator) => { log.resumed.push([id, translator]); },
+    onBack: (id) => { log.back.push(id); },
     record: (name, props) => log.steps.push([name, props]),
     // null unless a test shares one: Node has a sessionStorage of its own,
     // which would carry one test's seen popups into the next.
@@ -111,11 +112,41 @@ test("the card says which stage the job is on, how far in, and ticks the stages 
   const steps = h.$("progressSteps").innerHTML;
   // The two behind carry the tick, the third is where the job is, the last
   // has not started.
-  assert.match(steps, /<li class="step-done">[\s\S]*Separating audio/);
+  assert.match(steps, /<li class="step-done">[\s\S]*Separating background/);
   assert.match(steps, /<li class="step-done">[\s\S]*Transcribing/);
   assert.match(steps, /<li class="current">[\s\S]*Translating/);
   assert.match(steps, /<li class="todo">[\s\S]*Dubbing/);
   assert.equal(h.log.homeNoticeAndLog, 1, "the log has to be brought back under this job's steps");
+});
+
+// Assigning innerHTML replaces every <li>, and the turning mark on the current
+// step starts its spin again from the top -- every three seconds, a stutter.
+test("the progress steps are not redrawn when nothing in them changed", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  h.$("runningVideo").load = () => {};
+  let assigned = 0;
+  const steps = h.$("progressSteps");
+  Object.defineProperty(steps, "innerHTML", {
+    get() { return this.html || ""; },
+    set(v) { assigned += 1; this.html = v; },
+  });
+
+  h.api.paintRunning(TRANSLATING);
+  h.api.paintRunning({ ...TRANSLATING });
+  assert.equal(assigned, 1, "the same steps on the next poll leave the elements alone");
+
+  h.api.paintRunning({ ...TRANSLATING, logs: [...TRANSLATING.logs, "4/6 dubbing"] });
+  assert.equal(assigned, 2, "a stage change is drawn");
+  assert.match(steps.innerHTML, /<li class="current">[\s\S]*Dubbing/);
+
+  // A new dubbing starts from nothing: its first paint draws even when the
+  // steps happen to equal what was remembered.
+  h.api.starting();
+  assert.equal(assigned, 3, "starting draws the empty steps");
+  h.$("progressSteps").html = "";
+  h.api.starting();
+  assert.equal(assigned, 4, "a screen reused for another job always draws its first paint");
 });
 
 test("the card says what the dub was started with, and nothing when that is not known", (t) => {
@@ -252,6 +283,29 @@ test("a failure sent with its cause apart shows the whole sentence, and the caus
     + 'Ask Perso if it keeps happening.<span class="notice-detail">Perso said: &lt;too short&gt; (VT5001)</span>');
 });
 
+// A paid dubbing Perso failed with a sentence of its own (owner, 2026-11-19):
+// the engine writes it in the app's language under our sentence (app/pipeline.py
+// raise_notice), as these jobs carry it, and the screen shows it as text.
+test("a Perso failure shows Perso's own sentence in the page's language, and today's text without one", (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+
+  const failed = (shown, detail) => ({ id: "j1", status: "error",
+    error: "Perso could not finish this job. Try again, or check the project on Perso. Perso said: An unauthorized voice was detected. Please use a different voice and try again. Ask Perso if it keeps happening.",
+    error_shown: shown, ...(detail ? { error_detail: detail } : {}) });
+  h.api.paintNotices(failed("Perso가 이 작업을 끝내지 못했어요. 다시 시도하거나 Perso에서 프로젝트를 확인해 주세요. 계속 이러면 Perso에 문의해 주세요.",
+                            "서비스 정책상 허가되지 않은 목소리가 확인되었습니다. 다른 음성을 사용해 다시 시도해주세요."));
+  assert.equal(h.$("doneNotice").innerHTML, "Perso가 이 작업을 끝내지 못했어요. 다시 시도하거나 Perso에서 프로젝트를 확인해 주세요. 계속 이러면 Perso에 문의해 주세요."
+    + '<span class="notice-detail">서비스 정책상 허가되지 않은 목소리가 확인되었습니다. 다른 음성을 사용해 다시 시도해주세요.</span>');
+  h.api.paintNotices(failed("Perso could not finish this job. Try again, or check the project on Perso. Ask Perso if it keeps happening.",
+                            "An unauthorized voice was detected. <b>Please</b> use a different voice and try again."));
+  assert.equal(h.$("doneNotice").innerHTML, "Perso could not finish this job. Try again, or check the project on Perso. Ask Perso if it keeps happening."
+    + '<span class="notice-detail">An unauthorized voice was detected. &lt;b&gt;Please&lt;/b&gt; use a different voice and try again.</span>');
+  // No sentence from Perso: exactly what the screen said before.
+  h.api.paintNotices(failed("Perso could not finish this job. Try again, or check the project on Perso. Ask Perso if it keeps happening.", null));
+  assert.equal(h.$("doneNotice").innerHTML, "Perso could not finish this job. Try again, or check the project on Perso. Ask Perso if it keeps happening.");
+});
+
 test("no notice and no failure means no line at all", (t) => {
   const h = harness();
   t.after(h.log.restore);
@@ -292,10 +346,10 @@ test("a credit-exhausted notice draws the line AND pops the popup once, with the
 
   // The line stays either way, so the reason survives dismissing the popup.
   assert.equal(h.$("jobNotice").innerHTML,
-    'Perso credits are used up. <a href="https://perso.example/recharge" target="_blank" rel="noopener">Recharge</a>');
+    'Perso credits are used up. <a href="https://perso.example/recharge" target="_blank" rel="noopener">Recharge credits</a>');
   assert.equal(h.$("creditTitle").textContent, "Out of credits");
-  assert.equal(h.$("creditMessage").textContent, "Recharge, then try again.");
-  assert.equal(h.$("creditRechargeBtn").textContent, "Recharge");
+  assert.equal(h.$("creditMessage").textContent, "You have no credits. Recharge, or choose another model.");
+  assert.equal(h.$("creditRechargeBtn").textContent, "Recharge credits");
   assert.deepEqual(h.log.opened, ["https://perso.example/recharge"],
     "the Recharge button is armed to open the link the server sent");
   assert.ok(h.$("creditOverlay").classList.contains("open"));
@@ -348,7 +402,7 @@ test("a video too long for the Perso plan pops its own popup: the limit Perso na
                 link: "https://perso.ai/pricing?utm_content=pricing", limit_seconds: 60 }] });
   assert.equal(h.$("creditTitle").textContent, "Video too long");
   assert.equal(h.$("creditMessage").textContent,
-    "Your Perso plan dubs videos up to 1 min. Upgrade your plan, or set Choose a model to Local model.");
+    "Your Perso plan dubs videos up to 1 min. Upgrade your plan, or set Choose a model to Step models.");
   assert.equal(h.$("creditRechargeBtn").textContent, "See plans");
   assert.deepEqual(h.log.opened, ["https://perso.ai/pricing?utm_content=pricing"]);
   assert.ok(h.$("creditOverlay").classList.contains("open"));
@@ -360,10 +414,10 @@ test("a plan limit that is not whole minutes, or not named, still reads", (t) =>
 
   h.api.showCreditModal({ type: "perso_duration_limit", limit_seconds: 90, link: "https://perso.ai/pricing" });
   assert.equal(h.$("creditMessage").textContent,
-    "Your Perso plan dubs videos up to 90 s. Upgrade your plan, or set Choose a model to Local model.");
+    "Your Perso plan dubs videos up to 90 s. Upgrade your plan, or set Choose a model to Step models.");
   h.api.showCreditModal({ type: "perso_duration_limit", link: "https://perso.ai/pricing" });
   assert.equal(h.$("creditMessage").textContent,
-    "Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Local model.");
+    "Your Perso plan does not take a video this long. Upgrade your plan, or set Choose a model to Step models.");
 });
 
 test("a voice model the plan does not cover has its own popup, not the wrong-key one", (t) => {
@@ -394,15 +448,16 @@ test("the wrong-key popup keeps the user in the app: its button opens Settings",
   assert.ok(!h.$("creditOverlay").classList.contains("open"), "and the popup closes behind it");
 });
 
-test("the popup closes on the X, on Close, and on a click outside it", async (t) => {
+test("the popup closes on the X, on Escape, and on a click outside it", async (t) => {
   const h = harness();
   t.after(h.log.restore);
   const overlay = h.$("creditOverlay");
 
-  for (const id of ["creditCloseX", "creditCloseBtn"]) {
+  for (const [id, ev] of [["creditCloseX", "click"], ["creditOverlay", "dismiss"]]) {
     h.api.showCreditModal({ type: "perso_unavailable" });
-    await h.$(id).fire("click", {});
-    assert.ok(!overlay.classList.contains("open"), `${id} closes it`);
+    assert.equal(h.$("creditCloseBtn").hidden, true, "no Close beside the X");
+    await h.$(id).fire(ev, {});
+    assert.ok(!overlay.classList.contains("open"), `${id} ${ev} closes it`);
   }
 
   h.api.showCreditModal({ type: "perso_unavailable" });
@@ -438,8 +493,9 @@ test("the ChatGPT limit popup says when it resets and offers one button per tran
   assert.deepEqual(h.log.choicesFor, ["j1"]);
   assert.equal(h.$("creditChoices").hidden, false);
   assert.equal(h.$("creditChoices").innerHTML,
-    '<button class="btn btn-secondary" type="button" data-translator="hunyuan">Continue with Hunyuan</button>'
-    + '<button class="btn btn-secondary" type="button" data-translator="gemma">Continue with Gemma (7.6 GB)</button>');
+    // Each choice under a press name of its own, not the box's one name for all of them (in_credit_choices).
+    '<button class="btn btn-secondary" type="button" data-press="credit_choice_hunyuan" data-translator="hunyuan">Continue with Hunyuan</button>'
+    + '<button class="btn btn-secondary" type="button" data-press="credit_choice_gemma" data-translator="gemma">Continue with Gemma (7.6 GB)</button>');
   assert.equal(h.$("creditRechargeBtn").style.display, "none", "nowhere to send anyone: waiting is Close");
 });
 
@@ -457,14 +513,14 @@ test("a translator button resumes the job with that translator and closes the po
   assert.equal(h.log.resumed.length, 1);
 });
 
-test("with nothing to switch to the popup only says to wait, and Close is the way out", async (t) => {
+test("with nothing to switch to the popup only says to wait, and the X is the way out", async (t) => {
   const h = harness({ status: "error", choices: [] });
   t.after(h.log.restore);
   h.api.showCreditModal({ type: "chatgpt_limit", message: "ChatGPT usage limit reached for now." }, LIMITED);
   await settle();
   assert.equal(h.$("creditMessage").textContent, "Wait for it to reset, then Resume.");
   assert.equal(h.$("creditChoices").hidden, true);
-  await h.$("creditCloseBtn").fire("click", {});
+  await h.$("creditOverlay").fire("dismiss", {});
   assert.ok(!h.$("creditOverlay").classList.contains("open"));
   assert.deepEqual(h.log.resumed, []);
 });
@@ -478,10 +534,13 @@ test("signed out of ChatGPT keeps Open Settings beside the translators", async (
   assert.equal(h.$("creditMessage").textContent, "Sign in from Settings, then Resume, or pick another translator.");
   assert.equal(h.$("creditRechargeBtn").textContent, "Open Settings");
   assert.match(h.$("creditChoices").innerHTML, /data-translator="hunyuan">Continue with Hunyuan</);
+  // Settings is told which popup sent it, so it opens on the ChatGPT sign-in's tab.
+  await h.$("creditRechargeBtn").fire("click", { preventDefault() {} });
+  assert.equal(h.log.settingsFor, "chatgpt_signed_out");
 });
 
 test("Translate again's ChatGPT popup hands the pick back instead of resuming", async (t) => {
-  // The script pane's Translate again (Windows H14): same popup, same
+  // The script pane's Translate again (Windows): same popup, same
   // translators, but a pick translates those lines; there is no dubbing to resume.
   const h = harness({ status: "done", choices: HUNYUAN_AND_GEMMA });
   t.after(h.log.restore);
@@ -645,8 +704,8 @@ test("a failure with no sentence of its own says the stage it stopped on and the
     h.api.paintNotices({ id: "j1", status: "error", error: "KeyError: 'segments'", logs, ...extra });
     return h.$("doneNotice").innerHTML;
   };
-  const resume = "Press Resume to go on from where it stopped. If it stops again, you can try the Perso API.";
-  assert.equal(stopped(["1/6 separating"]), `It stopped while separating the audio. ${resume}`);
+  const resume = "Press Resume to go on from where it stopped. If it stops again, you can try the All-in-one dubbing model.";
+  assert.equal(stopped(["1/6 separating"]), `It stopped while separating the background. ${resume}`);
   assert.equal(stopped(TRANSLATING.logs.slice(0, 2)), `It stopped while transcribing. ${resume}`);
   assert.equal(stopped(TRANSLATING.logs), `It stopped while translating. ${resume}`);
   assert.equal(stopped([...TRANSLATING.logs, "4/6 voices"]), `It stopped while making the voices. ${resume}`);
@@ -654,7 +713,7 @@ test("a failure with no sentence of its own says the stage it stopped on and the
   assert.equal(stopped([...TRANSLATING.logs, "4/6 voices", "5/6 check", "6/6 build"]), `It stopped while making the video. ${resume}`);
   // A Perso API dub has no Resume: Start over.
   assert.equal(stopped(["Uploading the video to Perso"], { dub_mode: "perso" }),
-    "It stopped while dubbing with the Perso API. Press Start over.");
+    "It stopped while dubbing with the All-in-one dubbing model. Press Start over.");
 });
 
 test("a failed dub shows a plain sentence, never what the program said when it broke", (t) => {
@@ -684,4 +743,61 @@ test("a popup shown is a step by its notice, and Recharge pressed in it another;
     ["credit_popup_shown", { reason: "perso_plan_required" }],
     ["credit_popup_shown", { reason: "perso_invalid_key" }],
   ]);
+});
+
+// Owner, 2026-11-13: a Perso API dubbing that ran out of credits is left by
+// Back (the Before dubbing card again, same video) or by Recharge.
+const PERSO_EXHAUSTED = { ...EXHAUSTED, status: "error", dub_mode: "perso" };
+
+test("out of credits is a dubbing with that notice, and nothing else", () => {
+  assert.equal(outOfCredits(PERSO_EXHAUSTED), PERSO_EXHAUSTED.notices[0]);
+  // Owner, 2026-11-19: one made here with Perso API speech-to-text too.
+  assert.equal(outOfCredits(EXHAUSTED), EXHAUSTED.notices[0]);
+  assert.equal(outOfCredits({ dub_mode: "perso", notices: [{ type: "perso_duration_limit" }] }), null);
+  assert.equal(outOfCredits({ dub_mode: "perso" }), null);
+  assert.equal(outOfCredits(null), null);
+});
+
+test("a dubbing out of credits: the popup offers Choose another model and Recharge credits, and the first goes back", async (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+  const overlay = h.$("creditOverlay");
+
+  h.api.paintNotices(PERSO_EXHAUSTED);
+  assert.ok(overlay.classList.contains("open"));
+  assert.equal(h.$("creditMessage").textContent, "You have no credits. Recharge, or choose another model.");
+  assert.equal(h.$("creditCloseBtn").hidden, false, "Choose another model, beside Recharge");
+  assert.equal(h.$("creditRechargeBtn").textContent, "Recharge credits");
+  // The failure card says it and holds both buttons, so the line above it stays away.
+  assert.equal(h.$("doneNotice").hidden, true);
+  assert.equal(h.$("jobNotice").hidden, false);
+
+  await h.$("creditCloseBtn").fire("click", {});
+  assert.ok(!overlay.classList.contains("open"));
+  assert.deepEqual(h.log.back, ["j1"]);
+
+  // Closed any other way, the card behind it is where the two buttons are.
+  h.api.showCreditModal(PERSO_EXHAUSTED.notices[0], PERSO_EXHAUSTED);
+  await overlay.fire("click", { target: overlay });
+  assert.deepEqual(h.log.back, ["j1"], "a click outside goes nowhere");
+});
+
+test("any other popup has the X alone, and it goes nowhere", async (t) => {
+  const h = harness();
+  t.after(h.log.restore);
+
+  h.api.showCreditModal(PERSO_EXHAUSTED.notices[0], PERSO_EXHAUSTED);
+  assert.equal(h.$("creditCloseBtn").hidden, false);
+  // Asked at Start (owner, 2026-11-19): no dubbing behind it, so the button only closes it.
+  h.api.showCreditModal({ type: "perso_credit_exhausted", link: "https://perso.example/recharge" });
+  assert.equal(h.$("creditCloseBtn").hidden, false);
+  assert.equal(h.$("creditMessage").textContent, "You have no credits. Recharge, or choose another model.");
+  await h.$("creditCloseBtn").fire("click", {});
+  assert.ok(!h.$("creditOverlay").classList.contains("open"));
+  // The same button, the next popup: a plan limit on a Perso API dubbing.
+  h.api.showCreditModal({ type: "perso_plan_required", link: "https://perso.example/plans" }, { ...PERSO_EXHAUSTED, notices: [] });
+  assert.equal(h.$("creditCloseBtn").hidden, true);
+  await h.$("creditOverlay").fire("dismiss", {});
+  assert.deepEqual(h.log.back, []);
+  assert.equal(h.$("doneNotice").hidden, false, "and its line is on the card as before");
 });

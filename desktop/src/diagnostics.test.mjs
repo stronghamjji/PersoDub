@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { probesFor, runProbes } from "./diagnostics.js";
+import { join } from "node:path";
+import { PROBE_NAMES, probesFor, runProbes } from "./diagnostics.js";
+import { standalonePython, venvBin } from "./platform.js";
 
 // ---- which probes a failure asks for ----------------------------------
 
@@ -31,11 +33,31 @@ test("an engine that would not run asks about the runtime and the GPU, and a loc
   assert.deepEqual(probesFor("step-failed", "PermissionError: [WinError 32] in use"), ["vcRuntime", "gpu", "antivirus"]);
 });
 
-test("out of memory asks about memory, and everything else asks nothing", () => {
+test("out of memory asks about memory, and a failure with a name of its own asks nothing more", () => {
   assert.deepEqual(probesFor("out-of-memory", ""), ["memory"]);
-  for (const code of ["unknown", "disk-full", "translate-parse", undefined]) {
+  for (const code of ["disk-full", "translate-parse", undefined]) {
     assert.deepEqual(probesFor(code, "anything"), [], String(code));
   }
+});
+
+// A third of a week's failures were "unknown" (8 of 24, 2026-11-04..10), and
+// those were the ones whose reports said nothing about the machine: the
+// failure nobody has seen before is the one that needs every fact
+// (owner, 2026-11-10).
+test("a failure nobody has a name for asks everything", () => {
+  assert.deepEqual(probesFor("unknown", "anything"), PROBE_NAMES);
+  assert.deepEqual(probesFor("unknown", "spawn UNKNOWN [~\\kit\\python\\python.exe]"), PROBE_NAMES);
+});
+
+// Two Windows machines failed every install at venv-app with "spawn UNKNOWN":
+// the code was "unknown", which asks nothing, so their reports named neither
+// a security product nor Windows' own reason (2026-11-09).
+test("a program the system would not start asks who is on guard and why Windows refused, whatever the code", () => {
+  assert.deepEqual(probesFor("engine-start", "spawn UNKNOWN [~\\AppData\\Local\\PersoDub\\python\\python.exe]"),
+    ["vcRuntime", "gpu", "antivirus", "launch"]);
+  assert.deepEqual(probesFor("timeout", "spawn C:\\Program Files\\kit\\python.exe ENOENT"), ["antivirus", "launch"]);
+  assert.deepEqual(probesFor("permission", "spawn EPERM"), ["antivirus", "kitWritable", "launch"]);
+  assert.deepEqual(probesFor("step-failed", "python.exe exit 1\nrespawn of the worker failed"), ["vcRuntime", "gpu"]);
 });
 
 // ---- the network probe -------------------------------------------------
@@ -105,6 +127,32 @@ test("the security products are read one per line, and none off Windows", async 
   assert.deepEqual((await runProbes(["antivirus"], { deps: { platform: "win32", run } })).antivirus,
     { products: ["Windows Defender", "ALYac"] });
   assert.deepEqual((await runProbes(["antivirus"], { deps: { platform: "darwin", run } })).antivirus, { products: [] });
+});
+
+// What PowerShell was asked, read back out of -EncodedCommand.
+const scriptOf = (argv) => Buffer.from(argv[argv.indexOf("-EncodedCommand") + 1], "base64").toString("utf16le");
+
+test("the launch probe has Windows start the kit's two Pythons and keeps its answer", async () => {
+  const asked = [];
+  const answer = { python: { exists: true, bytes: 103424, fromInternet: false, started: false, win32: 225 },
+                   appVenv: { exists: false }, smartAppControl: 1 };
+  const run = async (argv) => { asked.push(argv); return "\uFEFF" + JSON.stringify(answer) + "\r\n"; };
+  const out = await runProbes(["launch"], { kitDir: "/k it's", deps: { platform: "win32", run } });
+  assert.deepEqual(out.launch, answer);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0][0], "powershell");
+  const script = scriptOf(asked[0]);
+  // Both programs, each inside a single-quoted literal with its quote doubled.
+  assert.ok(script.includes(`'${standalonePython(join("/k it's", "python")).replace(/'/g, "''")}'`), script);
+  assert.ok(script.includes(`'${venvBin(join("/k it's", "app_venv"), "python").replace(/'/g, "''")}'`), script);
+});
+
+test("the launch probe asks nothing off Windows, and an answer that is not JSON is an error under its name", async () => {
+  let ran = 0;
+  const run = async () => { ran += 1; return "Add-Type : not allowed"; };
+  assert.deepEqual((await runProbes(["launch"], { kitDir: "/kit", deps: { platform: "darwin", run } })).launch, {});
+  assert.equal(ran, 0);
+  assert.deepEqual((await runProbes(["launch"], { kitDir: "/kit", deps: { platform: "win32", run } })).launch, { error: "failed" });
 });
 
 test("the proxy probe says whether one is set, never where", async () => {

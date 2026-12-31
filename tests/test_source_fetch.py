@@ -42,6 +42,9 @@ def test_accepts_http_and_https():
     ("ERROR: [TikTok] abc: This video is private", "login"),
     # Neither, and nothing
     ("ERROR: Unsupported URL: https://example.com/page", "unsupported"),
+    # A page that is not there, from a working connection
+    ("ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found "
+     "(caused by <HTTPError 404: 'Not Found'>)", "unknown"),
     ("ERROR: something nobody has seen before", "unknown"),
 ])
 def test_classify_maps_stderr_to_a_reason(stderr, reason):
@@ -155,7 +158,7 @@ def test_probe_raises_when_output_is_not_json(monkeypatch):
 
 # A stale yt-dlp fails at the probe first, and every pasted link is probed
 # before it is downloaded: the download's upgrade-and-retry was never reached,
-# and a link that a new yt-dlp could read failed on the spot (Windows test B6,
+# and a link that a new yt-dlp could read failed on the spot (Windows,
 # 2026-10-10). The probe gets the same one retry.
 def test_probe_upgrades_once_then_succeeds(monkeypatch):
     upgrades = _count_upgrades(monkeypatch)
@@ -180,7 +183,7 @@ def test_probe_skips_the_upgrade_on_network_errors(monkeypatch):
 
 
 # The upgrade-and-retry left nothing in backend.log, so a log could not tell a
-# stale yt-dlp from a link no yt-dlp can read (Windows test B6, 2026-10-11).
+# stale yt-dlp from a link no yt-dlp can read (Windows, 2026-10-11).
 # Only the kind of failure: yt-dlp's own words name the video by its id, and
 # the app log goes out with a failure report (final review, 2026-10-12).
 def test_the_upgrade_and_retry_are_written_to_the_log(monkeypatch, caplog):

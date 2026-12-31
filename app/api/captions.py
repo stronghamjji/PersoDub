@@ -19,7 +19,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from app import media, state
 from app.api import _launch as launch_api
 from app.api._launch import check_space, job_dir
-from app.api._shared import require_video
+from app.api._shared import card_of, require_video
 from app.api.erase import _source
 from app.dub_script import DUB_NAME
 from app.i18n import t
@@ -32,14 +32,16 @@ router = APIRouter()
 
 @router.post("/api/captions/import")
 def captions_import(download_id: str = Form(...), srt: UploadFile = File(...),
-                    project: Optional[str] = Form(None)):
+                    project: Optional[str] = Form(None), project_id: Optional[str] = Form(None)):
     """A held video and its .srt, as a finished project to style and download.
 
     The subtitles are read before anything is copied: a file with no line
     the app can read is refused with 422, a video that is not held with 404.
     A held audio file is refused with 422: there is no picture to lay them on.
-    Lines past the end of the video are cut there (clamp_cues).
+    Lines past the end of the video are cut there (clamp_cues). project_id is
+    the Home card this joins (app/api/chain.py).
     """
+    project_id = card_of(project_id)
     try:
         cues = parse_srt((srt.file.read() or b"").decode("utf-8-sig"))
     except UnicodeDecodeError:
@@ -81,7 +83,7 @@ def captions_import(download_id: str = Form(...), srt: UploadFile = File(...),
         jid, kind=JobKind.CAPTIONS, status=JobStatus.DONE, project=project or os.path.basename(work),
         title=title or project, day=launch_api.today(), work_dir=work, from_link=False,
         duration=seconds, srt_name=os.path.basename(srt.filename or ""), download_id=download_id,
-        result={"out_path": video})
+        result={"out_path": video}, **({"project_id": project_id} if project_id else {}))
     state.job_store.persist(jid, work)
     state.job_store.append_log(jid, "%s (subtitle style)" % (project or "video"))
     return {"job_id": jid, "lines": len(cues)}

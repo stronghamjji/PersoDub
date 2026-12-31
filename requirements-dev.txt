@@ -2,3 +2,6 @@
 # developer's machine flag the same lines (an unpinned linter changes its mind
 # on its own schedule).
 ruff==0.16.6
+# The test runner. It lived in requirements.txt until 1.2.0, so every
+# installed kit's app venv carried it; the app never imports it.
+pytest

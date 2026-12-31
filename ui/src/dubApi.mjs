@@ -10,6 +10,7 @@
 // design ends up using.
 import { modelLabel } from "./persoModels.mjs";
 import { t } from "./i18n.mjs";
+import { formatBytes } from "./format.mjs";
 
 // The 10 languages the bundled Qwen3-TTS model supports -- read from the
 // model's own config.json (codec_language_id). English/Korean first (product
@@ -72,23 +73,24 @@ function qualityModeToNTakes(qualityMode) {
  */
 /**
  * The languages each dubbing path offers, from GET /api/languages:
- * {local: [{id, code, name, tag}], perso: [{..., models}]}. Perso's list is
- * the one it publishes (111 entries, 2026-10-02), each entry with the voice
- * models that language has; the local one is the model's ten. `omnivoice`
- * is what the OmniVoice voice engine speaks instead of the ten (646, the ten
- * first), for a local dubbing with that engine chosen. When
- * the app cannot answer, all fall back to LANGUAGES so the dialog still works.
+ * {local: [{id, code, name, tag, voices, no_translators}], perso: [{..., models}]}.
+ * Perso's list is the one it publishes (111 entries, 2026-10-02), each entry
+ * with the voice models that language has; the local one is what Qwen3-TTS
+ * and MOSS-TTS-Nano speak. `omnivoice` is what the OmniVoice voice engine
+ * speaks (646, the ten first): the dialog joins it to the local list
+ * (ui/src/newProject.mjs). When the app cannot answer, local and perso fall
+ * back to LANGUAGES so the dialog still works, and OmniVoice's own to none.
  */
 export async function fetchLanguages({ baseUrl = "" } = {}) {
   const fallback = LANGUAGES.map((l) => ({ id: l.code, code: l.code, name: l.name, tag: null }));
   try {
     const r = await fetch(`${baseUrl}/api/languages`);
-    if (!r.ok) return { local: fallback, perso: fallback, omnivoice: fallback };
+    if (!r.ok) return { local: fallback, perso: fallback, omnivoice: [] };
     const d = await r.json();
     const ok = (xs) => Array.isArray(xs) && xs.length ? xs : fallback;
-    return { local: ok(d.local), perso: ok(d.perso), omnivoice: ok(d.omnivoice) };
+    return { local: ok(d.local), perso: ok(d.perso), omnivoice: Array.isArray(d.omnivoice) ? d.omnivoice : [] };
   } catch {
-    return { local: fallback, perso: fallback, omnivoice: fallback };
+    return { local: fallback, perso: fallback, omnivoice: [] };
   }
 }
 
@@ -117,6 +119,15 @@ export async function fetchCreditsLeft(opts) {
   return space && typeof space.credits === "number" ? space.credits : null;
 }
 
+/**
+ * One form per file of a batch (several files started at once), on the same
+ * choices: each its own file, whole, under its own name.
+ */
+export function buildBatchForms(opts, files) {
+  return files.map((f) => buildDubFormData({ ...opts, video: f, sourceUrl: null, downloadId: null,
+                                             project: undefined, trim: null }));
+}
+
 export function buildDubFormData(opts) {
   if (!opts || (!opts.video && !opts.sourceUrl && !opts.downloadId)) {
     throw new Error(t("A video file or a link is required."));
@@ -126,7 +137,7 @@ export function buildDubFormData(opts) {
     // New source/target pair path (the Direction dropdown was split 2026-08-04).
     // sourceLang is optional -- "" means auto-detect, so only targetLang is required here.
     if (opts.sourceLang === opts.targetLang) {
-      throw new Error(t("Source and target languages must be different."));
+      throw Object.assign(new Error(t("Source and target languages must be different.")), { sameLanguage: true });
     }
     // opts.languages is the list the dialog is showing for the chosen path
     // (Perso's own, OmniVoice's, or the model's ten); an entry's id is what the server
@@ -192,6 +203,8 @@ export function buildDubFormData(opts) {
   if (opts.ranges) fd.append("ranges", JSON.stringify(opts.ranges));
   // Add language: the first dubbing of the project this one joins.
   if (opts.projectId) fd.append("project_id", opts.projectId);
+  // A next language: the first one's dubbing, whose transcript it takes over.
+  if (opts.transcriptFrom) fd.append("transcript_from", opts.transcriptFrom);
 
   return fd;
 }
@@ -242,14 +255,35 @@ export function applyEngineAvailability(av, current) {
     ? t("The translation engine could not start, so {name} cannot translate. Choose another translator, or quit and reopen {app}.", { name })
     : null;
   const slow = local && av.ram_gb && (av.ram_slow || []).includes(current.translate)
-    ? t("This computer has {n} GB of memory, so dubbing may take a while. Dubbing with the Perso API uses almost no memory.", { n: av.ram_gb })
+    ? t("This computer has {n} GB of memory, so dubbing may take a while. Dubbing with the All-in-one dubbing model uses almost no memory.", { n: av.ram_gb })
     : null;
   const warning = [voiceOff, translatorOff, slow].filter(Boolean).join("\n") || null;
   return { disable, translate: current.translate, warning };
 }
 
+// The size Perso takes a video up to. A dubbing on this computer has no limit (owner, 2026-12-20).
+const PERSO_MAX_VIDEO_MB = 2048;
+
+/**
+ * Why a Perso dubbing's video is too big to start, or null. The video is the
+ * file on the form or, when the app already holds it, the size its record says.
+ * One part of a video (trim, ranges) is smaller than the video it is cut from, so it is not judged by it.
+ */
+export async function persoSizeProblem(formData, { baseUrl = "", fetchHeld = (id) => fetchDownload(id, { baseUrl }) } = {}) {
+  if (formData.get("dub_mode") !== "perso" || formData.get("trim_start") != null || formData.get("ranges") != null) return null;
+  let bytes = (formData.get("video") || {}).size;
+  const id = formData.get("download_id");
+  // A record that cannot be read is no word on the video: the start says what is wrong with it.
+  if (id) bytes = (await fetchHeld(id).catch(() => ({}))).size;
+  if (!(bytes > PERSO_MAX_VIDEO_MB * 1024 * 1024)) return null;
+  return t("This video is {size}. The limit is {limit}. Please use a shorter or smaller file.",
+    { size: formatBytes(bytes), limit: `${PERSO_MAX_VIDEO_MB / 1024} GB` });
+}
+
 /** POST /api/dub/start and return the new job id. */
 export async function startDubJob(formData, { baseUrl = "" } = {}) {
+  const tooBig = await persoSizeProblem(formData, { baseUrl });
+  if (tooBig) throw Object.assign(new Error(tooBig), { status: 413 });
   const res = await fetch(`${baseUrl}/api/dub/start`, { method: "POST", body: formData });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -444,12 +478,13 @@ export async function suggestEraseArea(downloadId, { baseUrl = "" } = {}) {
  * the video down first and the cut IS the job, exactly as it is for a dub.
  * `ranges` is several kept parts, [[start, end], ...], joined the same way.
  */
-export async function startErase({ downloadId, area, project, trim = null, ranges = null },
+export async function startErase({ downloadId, area, project, projectId = null, trim = null, ranges = null },
                                  { baseUrl = "" } = {}) {
   const fd = new FormData();
   fd.append("download_id", downloadId);
   fd.append("area", Array.isArray(area) ? JSON.stringify(area) : String(area || "whole"));
   if (project) fd.append("project", project);
+  if (projectId) fd.append("project_id", projectId);
   // Both or neither: the route refuses one without the other.
   if (trim) {
     fd.append("trim_start", String(trim.start));
@@ -511,6 +546,18 @@ export async function eraseToDub(jid, { baseUrl = "" } = {}) {
   return res.json();
 }
 
+/**
+ * POST /api/jobs/{jid}/continue -- a finished result's video (erased, dubbed,
+ * or with its subtitles laid on) held for the next tool. Answers with
+ * {download_id, title, duration_sec, project_id}: project_id is the Home card
+ * whatever comes of it joins (app/api/chain.py).
+ */
+export async function continueFrom(jid, { baseUrl = "" } = {}) {
+  const res = await fetch(`${baseUrl}/api/jobs/${jid}/continue`, { method: "POST" });
+  if (!res.ok) throw await downloadError(res, t("Could not open the result."));
+  return res.json();
+}
+
 // ---- A separation's video, and a burn-in project (app/api/separate.py, captions.py) ----
 
 async function separateError(res, fallback) {
@@ -527,9 +574,10 @@ async function separateError(res, fallback) {
  * with its job id. A refusal is thrown with the server's sentence (a file
  * with no lines, a video that is not held).
  */
-export async function importCaptions({ downloadId, file }, { baseUrl = "" } = {}) {
+export async function importCaptions({ downloadId, file, projectId = null }, { baseUrl = "" } = {}) {
   const fd = new FormData();
   fd.append("download_id", downloadId);
+  if (projectId) fd.append("project_id", projectId);
   fd.append("srt", file);
   const res = await fetch(`${baseUrl}/api/captions/import`, { method: "POST", body: fd });
   if (!res.ok) throw await separateError(res, t("Could not import the subtitle file."));
@@ -614,7 +662,7 @@ export function joinVideoUrl(jid, stamp = "", { baseUrl = "" } = {}) {
  *          the bar up rather than ever snapping it back down.
  */
 export const STAGES = [
-  { name: "separate",   label: "Separating audio", weight: 10 },
+  { name: "separate",   label: "Separating background", weight: 10 },
   { name: "transcribe", label: "Transcribing",     weight: 25 },
   { name: "translate",  label: "Translating",      weight: 20 },
   { name: "synthesize", label: "Dubbing",          weight: 45, kind: "synthesis" },
@@ -820,6 +868,7 @@ const ENGINE_LABELS = {
   vertex: { label: "Vertex", api: true },
   qwen3: { label: "Qwen3-TTS", api: false },
   omnivoice: { label: "OmniVoice", api: false },
+  moss: { label: "MOSS-TTS-Nano", api: false },
 };
 
 /**
@@ -910,7 +959,7 @@ export function engineChips(job, { withQuality = true, withTts = true, voiceMode
 // The role words as a person reads them, in the language of the moment. The
 // chips keep the short ones, which the code compares.
 const ROLE_WORDS = {
-  get Dubbing() { return t("Dubbing"); }, get Separation() { return t("Separation"); },
+  get Dubbing() { return t("Dubbing"); }, get Separation() { return t("Background separation"); },
   get STT() { return t("Transcription"); }, get Translation() { return t("Translation"); },
   get TTS() { return t("Voice"); },
 };

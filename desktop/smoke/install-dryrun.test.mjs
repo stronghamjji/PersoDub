@@ -24,6 +24,7 @@ function makePayload(payloadDir) {
   writeFileSync(join(payloadDir, "kit-src", `requirements_engines_${REQ_SUFFIX}.txt`), "torch");
   writeFileSync(join(payloadDir, "kit-src", "requirements_eraser.txt"), "paddleocr");
   writeFileSync(join(payloadDir, "kit-src", `requirements_omnivoice_${REQ_SUFFIX}.txt`), "omnivoice");
+  for (const name of ["constraints_engines.txt", "constraints_eraser.txt"]) writeFileSync(join(payloadDir, "kit-src", name), "");
   mkdirSync(join(payloadDir, "kit-src", "truststore"), { recursive: true });
   writeFileSync(join(payloadDir, "kit-src", "truststore", "persodub_truststore.py"), "# hook");
   writeFileSync(join(payloadDir, "campplus.onnx"), "onnx");

@@ -152,7 +152,7 @@ const noWait = { sleep: async () => {}, retryDelaysMs: [5, 20] };
 test("a blocked folder is tried again, and told apart from a connection problem", async () => {
   const { classifyError } = await import("./analytics.js");
   const blocked = (detail, stepId) => classifyError(detail, { install: true, step: stepId }) === "permission";
-  const refused = "EIO, Acesso negado. 'C:\\Users\\x\\AppData\\Local\\PersoDubbing\\app'";
+  const refused = "EIO, Acesso negado. 'C:\\Users\\x\\AppData\\Local\\PersoDub\\app'";
   let log = [], events = [];
   await runInstall([flaky([refused], log)], { ...noWait, blocked, onProgress: (e) => events.push(e) });
   assert.deepEqual(log, [1, 2]);
@@ -323,6 +323,7 @@ test("a failed pack shows the line that names the error, not the tool's whole tr
   assert.equal(lastReason("unpacking into /Users/x/error_logs/kit\nexit 1"), "exit 1");
   // Nothing a person can act on: a plain sentence instead.
   assert.equal(lastReason(""), "The install could not finish.");
+  assert.equal(lastReason('step "venv-eraser" ran but did not complete its artifacts'), "The install could not finish.");
   assert.equal(lastReason(undefined), "The install could not finish.");
   assert.equal(lastReason('Traceback (most recent call last):\n  File "x.py", line 1'), "The install could not finish.");
   assert.equal(lastReason("x".repeat(500)).length, 200);

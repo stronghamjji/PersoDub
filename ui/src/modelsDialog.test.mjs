@@ -72,6 +72,7 @@ function harness({ rows = [], shell = null, ramOk = true } = {}) {
     ramOk: () => ramOk,
     // The Delete dialog: records the question, answers Delete unless a test says No.
     askToDelete: async (q) => { (state.askedToDelete ||= []).push(q); return state.deleteAnswer ?? true; },
+    record: (name, props) => { (state.steps ||= []).push([name, props]); },
   });
   return { $, api, state };
 }
@@ -150,7 +151,7 @@ test("showModelsDialog paints the 409's title and line and opens the overlay", a
   assert.equal(h.$("mnError").textContent, "");
   assert.equal(h.$("mnProgress").hidden, true);
   assert.equal(h.$("mnDownload").hidden, false);
-  assert.equal(h.$("mnHide").hidden, true);
+  assert.equal(h.$("mnCancel").hidden, true);
   assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), true);
 });
 
@@ -201,7 +202,7 @@ test("a computer short of memory gets the red line instead, and no download", (t
   h.api.showModelsDialog({ ...DETAIL_TWO, free_bytes: 112.4e9 });
   assert.equal(h.$("mnLine").textContent, "A one-time download, separate from the app install.\n112.4 GB free");
   assert.equal(h.$("mnError").textContent,
-    "This computer does not have enough memory to dub on this computer. Try the Perso API.");
+    "This computer does not have enough memory to dub on this computer. Try the All-in-one dubbing model.");
   assert.equal(h.$("mnDownload").disabled, true);
   assert.equal(h.$("mnSettings").hidden, false);   // Use Perso API is the way round
 });
@@ -229,7 +230,7 @@ test("Download and Start fetches only what is missing and swaps the buttons", as
   assert.deepEqual(h.state.calls.slice(0, 1), ["POST /api/models/qwen3-tts/download"]);
   assert.equal(h.$("mnDownload").hidden, true);
   assert.equal(h.$("mnSettings").hidden, true);
-  assert.equal(h.$("mnHide").hidden, false);
+  assert.equal(h.$("mnCancel").hidden, false);
   assert.equal(h.$("mnProgress").hidden, false);
 });
 
@@ -258,6 +259,10 @@ test("the dialog polls every 2s while the download runs, then stops", async (t) 
 
   assert.equal(h.state.started, 1);
   assert.deepEqual(h.state.timers, []);
+  // Each download is a step when it starts and when the poll finds it on disk (2026-12-09).
+  assert.deepEqual(h.state.steps.map(([n, p]) => `${n} ${p.model} ${p.outcome}`).sort(), [
+    "model_download qwen3-tts done", "model_download qwen3-tts started",
+    "model_download whisper done", "model_download whisper started"]);
 });
 
 test("the dub restarts exactly once when every pending model is ready", async (t) => {
@@ -327,13 +332,36 @@ test("Cancel before any download started asks the engine for nothing", async (t)
   assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
 });
 
-test("Hide leaves the dub pending, and the topbar chip brings the dialog back", async (t) => {
-  const h = harness();
+// No Cancel beside the X until something downloads (owner, 2026-12-30): the X, Escape and a press outside
+// are Cancel before it and hide it while it runs, and Cancel then stands in sight to stop the downloads.
+test("the X is Cancel before a download and Hide while one runs, and Cancel is in sight only then", async (t) => {
+  const h = harness({ rows: [downloading("whisper", "Whisper", 1.5e9, 20)] });
+  t.after(h.state.restore);
+  const dismiss = () => { for (const fn of h.$("modelsNeededOverlay").listeners.dismiss || []) fn(); };
+  h.api.showModelsDialog(DETAIL_TWO);
+  assert.equal(h.$("mnCancel").hidden, true);
+  dismiss();
+  assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
+  assert.deepEqual(h.state.calls, []);
+  h.api.showModelsDialog(DETAIL_TWO);
+  h.$("mnDownload").click();
+  await settle();
+  assert.equal(h.$("mnCancel").hidden, false);
+  h.state.calls.length = 0;
+  dismiss();
+  assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
+  assert.deepEqual(h.state.calls.filter((c) => c.includes("/cancel")), [], "hidden, the downloads go on");
+});
+
+test("hidden by the X while it downloads, the dub stays pending, and the topbar chip brings the dialog back", async (t) => {
+  const h = harness({ rows: [downloading("whisper", "Whisper", 1.5e9, 20)] });
   t.after(h.state.restore);
   h.api.showModelsDialog(DETAIL_TWO);
+  h.$("mnDownload").click();
+  await settle();
 
   const paintsBefore = h.state.painted.length;
-  h.$("mnHide").click();
+  for (const fn of h.$("modelsNeededOverlay").listeners.dismiss || []) fn();
   assert.equal(h.$("modelsNeededOverlay").classList.contains("open"), false);
   assert.equal(h.state.painted.length, paintsBefore + 1, "the page repaints, so its chip can show in the dialog's place");
 
@@ -469,7 +497,7 @@ test("downloadModel and cancelModel hit their endpoints and start the poll", asy
 
 // A refresh that rebuilt the list between pointerdown and click took the
 // pressed button away, so the click reached no button: the second Cancel on
-// Gemma sent nothing and the download went on (Windows C18, 2026-10-20).
+// Gemma sent nothing and the download went on (Windows, 2026-10-20).
 test("a refresh during a press keeps the pressed Cancel, and its click still stops the download", async (t) => {
   const h = harness({ rows: [downloading("gemma", "Gemma 3", 8e9, 7)] });
   t.after(h.state.restore);
@@ -566,7 +594,7 @@ test("while a pack installs the dialog shows its progress line, and Cancel stops
   h.$("mnDownload").click();
   await settle();
   // Before a byte counts the shell sends no percent: no number, where 0% held
-  // for seconds read as stuck (Windows C2). The Settings row says the same.
+  // for seconds read as stuck (Windows). The Settings row says the same.
   shell.progress({ pack: "engine", stepId: "venv-engines", title: "Installing Python + PyTorchs", state: "start", pct: null });
   assert.equal(h.$("mnTitle").textContent, "Getting ready…");
   assert.equal(h.$("mnBar").style.width, "0%");
@@ -592,7 +620,7 @@ test("a retry notice is shown on its own, so the Settings row does not cut it of
   await settle();
   shell.progress({ pack: "engine", stepId: "models", title: "Downloading sound-separation model (~80 MB)", state: "progress", pct: 63, detail: "Connection problem, retrying (2/3)" });
   // The Settings row keeps 34 characters: the step title in front of the
-  // notice hid the word "retrying" behind an ellipsis (W22, 2026-09-22).
+  // notice hid the word "retrying" behind an ellipsis (2026-09-22).
   const row = listRows(h)[0];
   assert.equal(row.children[2].textContent, "Connection problem, retrying (2/3)");
   assert.equal(row.children[3].textContent, "Cancel");
@@ -654,6 +682,8 @@ test("the Settings catalog's pack rows ask the desktop app to install or remove,
   const [engineRow, runtimeRow] = listRows(h);
   const btn = (row) => row.children[3];
   assert.equal(btn(engineRow).textContent, "Download");
+  // Which row and what the press does, by name (every row's was model_btn).
+  assert.deepEqual([btn(engineRow).dataset.press, btn(runtimeRow).dataset.press], ["model_download_engine", "model_remove_ollama-runtime"]);
   btn(engineRow).onclick();
   await settle(); await settle();
   assert.equal(btn(runtimeRow).textContent, "Remove");
@@ -694,7 +724,7 @@ test("removing Python + PyTorch or Ollama asks in the Delete dialog what stops w
   await settle(); await settle(); await settle();
   assert.deepEqual(h.state.askedToDelete, [{
     title: "Delete Python + PyTorch?",
-    line: "Without it, local models cannot separate audio, transcribe or make voices.",
+    line: "Without it, this computer cannot separate the background, transcribe or make voices.",
   }]);
   assert.equal(btn("Python + PyTorch").textContent, "Remove", "no second-press question on the button");
   assert.ok(!h.state.calls.some((c) => c.startsWith("DELETE")), "kept: the engine is not even asked");
@@ -708,7 +738,7 @@ test("removing Python + PyTorch or Ollama asks in the Delete dialog what stops w
   btn("Ollama").onclick();
   await settle();
   assert.deepEqual(h.state.askedToDelete.at(-1),
-                   { title: "Delete Ollama?", line: "Without it, local models cannot translate." });
+                   { title: "Delete Ollama?", line: "Without it, the translation models on this computer cannot run." });
 
   // Anything else keeps its two presses and asks nothing in a dialog.
   const asked = h.state.askedToDelete.length;

@@ -13,6 +13,7 @@ attribute of the one module object reaches every router that asks it.
 """
 import os
 import uuid
+from contextvars import ContextVar
 from datetime import date
 from typing import Optional
 
@@ -20,6 +21,7 @@ from fastapi import HTTPException
 
 from app import models as model_store
 from app import room, state
+from app.engines import VOICE_MODEL_IDS
 from app.i18n import t
 from app.jobs import JobKind, kind_of
 from app.perso_client import list_dubbing_spaces
@@ -146,13 +148,15 @@ def missing_models(need_whisper: bool, translate_missing_id, need_tts: bool = Tr
     if need_whisper:
         wanted.append("whisper")
     if need_tts:
-        wanted.append("omnivoice-model" if omnivoice else "qwen3-tts")
+        # The dub's Text-to-speech choice (app/setup.py "voice"); Qwen3-TTS
+        # when none was said.
+        wanted.append(VOICE_MODEL_IDS.get(voice or "", "qwen3-tts"))
     if need_roformer:
         wanted.append("vocal-separator")
     packs, models = [], []
     for m in model_store.load_catalog():
         if m["role"] == "pack":
-            if m["id"] in wanted_packs and model_store.model_state(m, kit) != "ready":
+            if m["id"] in wanted_packs and not model_store.pack_on_disk(m, kit):
                 hint = (engine_hint(separation_local, need_whisper) if m["id"] == "engine"
                         else model_store.shown_words(m.get("hint", "")))
                 packs.append({"id": m["id"], "kind": "pack", "name": model_store.shown_words(m["name"]),
@@ -204,6 +208,12 @@ def require_perso_workspace() -> None:
 # The tail of every start
 # ---------------------------------------------------------------------------
 
+# Which Claude outside the app asked for the request being answered (its four words), or None:
+# app/main.py sets it per request, so launch_job can mark the jobs without every route passing it along.
+CLIENTS = ("claude_code", "claude_desktop", "claude_desktop_code", "other")
+outside_client: ContextVar = ContextVar("outside_client", default=None)
+
+
 def launch_job(work, fields, log_line, target, parallel=False):
     """Register a new job and set it running. Returns the new job's id.
 
@@ -219,7 +229,7 @@ def launch_job(work, fields, log_line, target, parallel=False):
     is made here, and the work needs it for its cancel_check and on_notice.
     """
     jid = state.job_store.create()
-    state.job_store.update(jid, **fields)
+    state.job_store.update(jid, **fields, **({"client": outside_client.get()} if outside_client.get() else {}))
     state.job_store.persist(jid, work)
     state.job_store.append_log(jid, log_line)
     state.job_store.start(jid, lambda log: target(jid, log), parallel=parallel)

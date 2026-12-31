@@ -73,7 +73,7 @@ export function initWhatsNew({ $, record = recordStep }) {
   }
   $("updatedWhatsNew").addEventListener("click", () => { hideUpdatedNotice(); showWhatsNew(); });
   $("updatedClose").addEventListener("click", hideUpdatedNotice);
-  $("wnOk").addEventListener("click", () => {
+  $("whatsNewOverlay").addEventListener("dismiss", () => {
     try { localStorage.setItem(WHATS_NEW_SEEN, whatsNew.version); } catch { /* fine */ }
     $("whatsNewOverlay").classList.remove("open");
   });

@@ -40,11 +40,24 @@ def test_the_flag_font_is_shipped_and_sits_first_for_flags_only():
     face = css[css.index('font-family: "Twemoji Country Flags"'):].split("}")[0]
     assert "url(/fonts/twemoji-country-flags.woff2)" in face
     assert "unicode-range: U+1F1E6-1F1FF" in face
-    assert 'font-family: "Twemoji Country Flags", Onest, "Noto Sans KR"' in css
+    assert 'font-family: "Twemoji Country Flags", "Pretendard Variable", Onest, "Noto Sans KR"' in css
     r = client.get("/fonts/twemoji-country-flags.woff2")
     assert r.status_code == 200
     assert r.headers["content-type"] == "font/woff2"
     assert len(r.content) == (FONTS / "twemoji-country-flags.woff2").stat().st_size
+
+
+def test_the_apps_type_is_shipped_and_leads_its_stack():
+    # The app's type is Pretendard, Perso's own (static/css/app.css), after the
+    # flags only; one stack, with no rule keyed on an edition.
+    css = client.get("/css/app.css").text
+    assert "url(/fonts/pretendard-variable.woff2)" in css
+    assert css.count('font-family: "Twemoji Country Flags", ') == 1
+    assert "data-edition" not in css
+    r = client.get("/fonts/pretendard-variable.woff2")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "font/woff2"
+    assert len(r.content) == (FONTS / "pretendard-variable.woff2").stat().st_size
 
 
 def test_only_font_names_are_served():

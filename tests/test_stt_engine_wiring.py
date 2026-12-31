@@ -143,7 +143,7 @@ def test_stt_engine_local_failure_raises(monkeypatch, tmp_path):
 
 def test_stop_while_whisper_runs_is_a_cancel_not_a_failure(monkeypatch, tmp_path):
     # The job's cancel_check reaches Whisper itself, so Stop does not wait for
-    # the whole run (Windows test C10, 2026-10-20).
+    # the whole run (Windows, 2026-10-20).
     from app.jobs import JobCancelled
     _stub_common(monkeypatch)
     pressed = []
@@ -221,7 +221,7 @@ def test_stt_engine_perso_success_skips_local_whisper_and_campplus(monkeypatch, 
     video, out, srt = _write_inputs(tmp_path)
     logs = []
     fake = _FakePerso()
-    fake.describe_workspace = lambda: {"seq": 114, "name": "EST", "credits": 191175}
+    fake.describe_workspace = lambda: {"seq": 123, "name": "Acme", "credits": 190075}
     result = pipeline.run_dub(
         video_path=video, out_path=out, srt_path=srt,
         language="Korean", language_code="ko", stt_engine="perso",
@@ -232,7 +232,8 @@ def test_stt_engine_perso_success_skips_local_whisper_and_campplus(monkeypatch, 
     assert result["out_path"] == out
     # Which workspace paid, stated in the job log: a saved-but-not-restarted
     # workspace pick means the active one can differ from what Settings shows.
-    assert any("EST" in m and "#114" in m for m in logs)
+    # Its number only: a workspace's name is the user's (2026-11-29).
+    assert any("Perso workspace 123" in m for m in logs) and not any("Acme" in m for m in logs)
 
 
 def test_stt_engine_perso_logs_credits_used(monkeypatch, tmp_path):
@@ -246,8 +247,8 @@ def test_stt_engine_perso_logs_credits_used(monkeypatch, tmp_path):
     video, out, srt = _write_inputs(tmp_path)
     logs = []
     fake = _FakePerso()
-    balances = iter([191175, 191100])
-    fake.describe_workspace = lambda: {"seq": 114, "name": "EST", "credits": next(balances)}
+    balances = iter([190075, 190000])
+    fake.describe_workspace = lambda: {"seq": 123, "name": "Acme", "credits": next(balances)}
     pipeline.run_dub(
         video_path=video, out_path=out, srt_path=srt,
         language="Korean", language_code="ko", stt_engine="perso",
@@ -492,7 +493,7 @@ def _saved_transcript(out):
 
 def test_local_stt_hears_the_vocals_and_the_video_length(monkeypatch, tmp_path):
     # Whisper's made-up lines are told apart on the vocals track, and a
-    # trimmed clip's lines end where the clip does (Windows B5/D14, 2026-10-06).
+    # trimmed clip's lines end where the clip does (Windows, 2026-10-06).
     _stub_common(monkeypatch)
     seen = {}
 

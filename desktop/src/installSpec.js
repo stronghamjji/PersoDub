@@ -2,9 +2,9 @@
 // ctx.kitDir so Phase-1 checkKit/startEngines work unchanged.
 // All external effects (download/extract/run) come from ctx so tests and
 // PERSODUB_FAKE mode can substitute them.
-import { existsSync, mkdirSync, cpSync, writeFileSync, rmSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, cpSync, writeFileSync, rmSync, readFileSync, statSync, readlinkSync, unlinkSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, basename } from "node:path";
+import { join, basename, dirname } from "node:path";
 import { homedir } from "node:os";
 import { KIT_ENV } from "./kitEnv.js";
 import { IS_WIN, venvBin, standalonePython, exeName, TTS_DEVICE, TORCH_VARIANT } from "./platform.js";
@@ -12,6 +12,7 @@ import { errorText } from "./errorText.js";
 import { t } from "./i18n.js";
 import { lastReason } from "./installer.js";
 import { secondsSince, sizeText, urlText } from "./logLine.js";
+import { stopToolServers } from "./toolServers.js";
 
 // Standalone CPython, per platform. macOS uses the Apple Silicon build; Windows
 // the x86_64 MSVC build (root layout python\python.exe, no bin/). Same upstream
@@ -34,6 +35,61 @@ export const CAMPPLUS_SHA256 =
   "dd1740aa1e1ffa3895f96aef2166b8af2bb2ad09c00769dd275ee36aef6a2a7f";
 
 export const PYTHON_SHA256 = IS_WIN ? PYTHON_SHA256_WIN : PYTHON_SHA256_MAC;
+
+// The ffmpeg build static-ffmpeg (requirements.txt) fetches at install time,
+// by its own address: the payload builder (scripts/collect-payload.mjs) puts
+// the same two programs into the app so a first launch copies them instead.
+// Pinned like the Python archive (both measured 2026-11-07).
+const FFMPEG_ZIP_URL_MAC = "https://github.com/zackees/ffmpeg_bins/raw/main/v8.0/darwin_arm64.zip";
+const FFMPEG_ZIP_SHA256_MAC = "b2da44a8169c4d09a97db996250690c3346f72e4795521d23d3dbb1e72421207";
+const FFMPEG_ZIP_URL_WIN = "https://github.com/zackees/ffmpeg_bins/raw/main/v8.0/win32.zip";
+const FFMPEG_ZIP_SHA256_WIN = "92662c2241e93fe71b3f3a01e94a0b0dc8cfad726019f96b83bc109ce44c5d0b";
+export const FFMPEG_ZIP_URL = IS_WIN ? FFMPEG_ZIP_URL_WIN : FFMPEG_ZIP_URL_MAC;
+export const FFMPEG_ZIP_SHA256 = IS_WIN ? FFMPEG_ZIP_SHA256_WIN : FFMPEG_ZIP_SHA256_MAC;
+
+// Where the payload keeps the runtime parts built for one platform: the
+// Python archive, the app venv's wheels and the ffmpeg pair. Named by the
+// platform they were made on, so an installer built on another machine (the
+// Windows one cross-built on a Mac) carries no folder of this name, and the
+// steps download as they always did.
+export const RUNTIME_DIR = join("runtime", `${process.platform}-${process.arch}`);
+
+/** The runtime parts the payload bundles for this platform -- each one's
+ *  path when it is there, else null. Every step that has one copies it
+ *  instead of downloading, and downloads only when that copy fails. */
+export function bundledRuntime(payloadDir) {
+  const at = (...p) => {
+    const path = join(payloadDir, RUNTIME_DIR, ...p);
+    return existsSync(path) ? path : null;
+  };
+  return { python: at("python.tar.gz"), wheels: at("wheels"), venv: at("app_venv.tar.gz"), ffmpeg: at("ffmpeg.tar.gz") };
+}
+
+/** Points a venv unpacked from the payload at this kit's Python: a venv
+ *  records where its Python lives in pyvenv.cfg (home, and the executable
+ *  and command lines beside it), and on POSIX bin/<python> is a symlink to
+ *  that same file. Both still name the build machine's path; the interpreter
+ *  will not start from the wrong one. pythonExe is standalonePython(). */
+export function relocateVenv(venvDir, pythonExe) {
+  const cfgPath = join(venvDir, "pyvenv.cfg");
+  const home = dirname(pythonExe);
+  const cfg = readFileSync(cfgPath, "utf8").split("\n").map((line) => {
+    const m = /^(home|executable|command)\s*=/.exec(line);
+    if (!m) return line;
+    if (m[1] === "home") return `home = ${home}`;
+    if (m[1] === "executable") return `executable = ${pythonExe}`;
+    return `command = ${pythonExe} -m venv ${venvDir}`;
+  });
+  writeFileSync(cfgPath, cfg.join("\n"));
+  if (IS_WIN) return;
+  const link = join(venvDir, "bin", basename(pythonExe));
+  let target = null;
+  try { target = readlinkSync(link); } catch { /* not a link, or absent: left alone */ }
+  if (target && target !== pythonExe) {
+    unlinkSync(link);
+    symlinkSync(pythonExe, link);
+  }
+}
 
 // Standalone Ollama runtime (CLI + server in one binary, no .app install)
 // used to serve the local Gemma translation model. Pinned like PYTHON_URL.
@@ -324,18 +380,21 @@ export function pipProgress(budget) {
 // What one pip install fetches from and asks for, as its START line: the
 // index its arguments name, else pip's default with PIP_INDEX_URL beside it
 // when that is set (pip then reads that one instead), and the requirement
-// files by name or the packages as written.
+// files by name or the packages as written. An install off the app's own
+// wheels (--no-index --find-links) names that folder and no index.
 export function pipStartLine(what, args, env = process.env) {
-  let index = null;
+  let index = null, noIndex = false;
   const extra = [], wants = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--index-url") index = urlText(args[++i]);
     else if (args[i] === "--extra-index-url") extra.push(urlText(args[++i]));
+    else if (args[i] === "--find-links") extra.push(`${args[++i]} (bundled)`);
+    else if (args[i] === "--no-index") noIndex = true;
     else if (args[i] === "-r") wants.push(basename(args[++i]));
     else wants.push(args[i]);
   }
   index ??= `https://pypi.org/simple${env.PIP_INDEX_URL ? ` (PIP_INDEX_URL=${urlText(env.PIP_INDEX_URL)})` : ""}`;
-  return `DOWNLOAD START ${what} from ${[index, ...extra].join(" + ")} (${wants.join(" ")})`;
+  return `DOWNLOAD START ${what} from ${[...(noIndex ? [] : [index]), ...extra].join(" + ")} (${wants.join(" ")})`;
 }
 
 // pip's "Downloading fastapi-0.115.0-py3-none-any.whl (94 kB)": the file it
@@ -489,6 +548,7 @@ export function withMissingKitEnvKeys(text, kitDir) {
 }
 
 const GB = 1024 ** 3;
+const MB = 1024 ** 2;
 
 // What the one engines venv leaves on disk. macOS measured 2026-09-03 on the
 // merged list (MPS torch 0.4 GB + the rest); Windows measured 2026-09-02 on
@@ -536,7 +596,7 @@ export async function bytesStillNeeded(steps) {
 const LEFTOVERS = (k, ctx = {}) => [
   ...(ctx.abandonedKitDir && !existsSync(join(ctx.abandonedKitDir, "models"))
     ? [{ path: ctx.abandonedKitDir, recursive: true }] : []),
-  { path: k("qwen_venv"), recursive: true },                       // the retired voice venv
+  { path: k("qwen_venv"), recursive: true },                      // the retired voice venv
   { path: k("downloads", "python.tar.gz") },                         // archives, already extracted
   { path: k("downloads", "ollama.tgz") },
   { path: k("downloads", "ollama.zip") },
@@ -553,6 +613,9 @@ export function buildSteps(ctx) {
   const log = ctx.log ?? (() => {});
   const modelDone = (m) => m.markers.every((rel) => existsSync(k(...rel)));
   const py = standalonePython(k("python"));
+  // The runtime parts the app carries for this platform, each null when
+  // absent: a first launch copies these instead of downloading them.
+  const bundled = bundledRuntime(ctx.payloadDir);
   // Per-platform pinned dependency list (bundled by collect-payload.mjs).
   const reqSuffix = IS_WIN ? "win" : "mac";
   const reqEngines = `requirements_engines_${reqSuffix}.txt`;
@@ -620,7 +683,14 @@ export function buildSteps(ctx) {
         if (args[i] === "-r") {
           // The missing-file marker never matches a recorded hash, so a kit
           // whose requirements file vanished re-runs rather than skips.
-          words.push(existsSync(args[i + 1]) ? readFileSync(args[i + 1], "utf8") : "(missing)");
+          const list = existsSync(args[i + 1]) ? readFileSync(args[i + 1], "utf8") : "(missing)";
+          words.push(list);
+          // And the versions file the list names ("-c name", beside it): a
+          // version moved there re-opens the step the same way.
+          for (const [, name] of list.matchAll(/^-c\s+(\S+)/gm)) {
+            const pins = join(dirname(args[i + 1]), name);
+            words.push(existsSync(pins) ? readFileSync(pins, "utf8") : "(missing)");
+          }
           i++;
         }
       }
@@ -656,10 +726,13 @@ export function buildSteps(ctx) {
   // Not pip's own cache: that one kept a 3 GB torch wheel outside the kit
   // for good (Windows, %LOCALAPPDATA%\pip).
   const pipCache = (venvName) => k("downloads", `pip-${venvName}`);
-  const pipInstall = async (venvPy, venvName, args, report, progress = null) => {
+  // wheels: a folder of the app's own wheels (bundledRuntime) -- pip then
+  // installs from it and asks no index.
+  const pipInstall = async (venvPy, venvName, wants, report, progress = null, wheels = null) => {
     const what = `pip ${venvName}`;
     const reportFile = k("downloads", `pip-report-${venvName}.json`);
     const fetched = [];   // pip's lines naming a file and its size (PIP_FETCHED), for pipDoneLines
+    const args = wheels ? ["--no-index", "--find-links", wheels, ...wants] : wants;
     let bar = progress ? "raw" : null;
     let listed = true;
     mkdirSync(k("downloads"), { recursive: true });
@@ -706,9 +779,19 @@ export function buildSteps(ctx) {
   // pip can finish and still leave an environment the tool cannot be loaded
   // from. It runs with the fresh venv's python and may throw, in which case
   // no stamp is written and the step is open again next time.
-  const venvStep = (id, title, bytes, venvName, pipInstalls, proveItWorks = null) => ({
+  // wheels: the folder of the app's own wheels for this venv when the payload
+  // bundles one (bundledRuntime). The install then reads no index and needs
+  // no network; if that install fails, the same one runs again from the
+  // index, the way every venv without a bundle installs.
+  // archive: the venv itself, made at build time (collect-payload.mjs) and
+  // unpacked here in place of any pip run -- pip's unpacking and compiling
+  // of eighty wheels took 28 s on Windows (2026-11-07). The unpacked venv is
+  // pointed at this kit's Python (relocateVenv) and must start; if it does
+  // not, the venv is made with pip as above.
+  const venvStep = (id, title, bytes, venvName, pipInstalls, proveItWorks = null, wheels = null, archive = null) => ({
     id,
     title,
+    bundled: !!(wheels || archive),
     // A venv that already exists is being updated: pip adds what the new list
     // brings (hundreds of MB), not the full budget that includes torch. The
     // budget is what the free-space preflight and the install title show.
@@ -718,9 +801,42 @@ export function buildSteps(ctx) {
     run: async (report) => {
       const venvDir = k(venvName);
       const budget = existsSync(venvDir) ? Math.min(bytes, 0.5 * GB) : bytes;
+      const venvPy = venvBin(venvDir, "python");
+      // Before the venv is replaced: a tool server Claude keeps open holds its files (toolServers.js).
+      if (existsSync(venvDir)) {
+        const stopped = await stopToolServers(venvDir, { log });
+        if (stopped) log(`TOOL SERVERS ${venvName}: stopped ${stopped} that an outside app kept running on it`);
+      }
+      if (archive) {
+        report(null, t("Unpacking {name}", { name: venvName }));
+        const from = Date.now();
+        try {
+          // Whatever is there (an older venv on update, a half-unpacked one
+          // from a cut install): the archive is the whole venv.
+          rmSync(venvDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+          await ctx.extract(archive, ctx.kitDir);
+          relocateVenv(venvDir, py);
+          // What the shell will run (orchestrator.js backendArgv): the
+          // interpreter, finding its Python through pyvenv.cfg, with uvicorn
+          // as a module. Not the bin/uvicorn shim, which names the build
+          // machine's interpreter and starts nowhere else.
+          await ctx.run([venvPy, "-m", "uvicorn", "--version"]);
+          log(`BUNDLED ${venvName}: ${sizeText(statSync(archive).size)} unpacked from the app's own copy in ${secondsSince(from)}s`);
+          if (proveItWorks) await proveItWorks(venvPy, report);
+          markOk(id, pipFingerprint(pipInstalls));
+          return;
+        } catch (err) {
+          log(`BUNDLED ${venvName}: the app's own copy could not be unpacked (${lastReason(errorText(err))}); installing with pip instead`, "ERROR");
+          // Whatever the archive left (a pyvenv.cfg, links, packages) goes
+          // first: `python -m venv` over a populated folder keeps what is
+          // there, and pip's venv must start clean. A folder still held
+          // (the rmSync above failed on it) throws here too, and the step
+          // is tried again after a wait (installer.js, blocked).
+          rmSync(venvDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        }
+      }
       report(null, t("Creating {name}", { name: venvName }));
       await ctx.run([py, "-m", "venv", venvDir]);
-      const venvPy = venvBin(venvDir, "python");
       // The OS trust hook goes in before the first download (trustDir above).
       await ctx.run([venvPy, "-m", "pip", "install", "--no-cache-dir", "--no-index", "--find-links", trustDir, "truststore"],
                     { onLine: (l) => report(null, l.slice(0, 120)) });
@@ -732,9 +848,21 @@ export function buildSteps(ctx) {
       // locked while running and cannot rewrite itself ("To modify pip, please
       // run: python -m pip install --upgrade pip"). `python -m pip` is safe on
       // both platforms.
-      await pipInstall(venvPy, venvName, ["--upgrade", "pip"], report);
-      const progress = pipProgress(budget);
-      for (const args of pipInstalls) await pipInstall(venvPy, venvName, args, report, progress);
+      const installAll = async (from) => {
+        await pipInstall(venvPy, venvName, ["--upgrade", "pip"], report, null, from);
+        const progress = pipProgress(budget);
+        for (const args of pipInstalls) await pipInstall(venvPy, venvName, args, report, progress, from);
+      };
+      if (wheels) {
+        try {
+          await installAll(wheels);
+        } catch (err) {
+          log(`BUNDLED ${venvName}: the app's own wheels could not be installed (${lastReason(errorText(err))}); downloading instead`, "ERROR");
+          await installAll(null);
+        }
+      } else {
+        await installAll(null);
+      }
       if (proveItWorks) await proveItWorks(venvPy, report);
       markOk(id, pipFingerprint(pipInstalls));
       // Installed: the kept wheels are a second copy now. Best-effort, as the
@@ -793,7 +921,7 @@ export function buildSteps(ctx) {
       // The tool's own last line, not the whole traceback: that is the
       // sentence naming the file and the reason.
       const why = recent[recent.length - 1] || errorText(err);
-      throw new Error(`The subtitle eraser installed but could not be loaded: ${why.slice(0, 200)}`);
+      throw new Error(t("Installed, but it could not start: {why}", { why: why.slice(0, 200) }));
     }
   };
 
@@ -813,7 +941,14 @@ export function buildSteps(ctx) {
     {
       id: "payload",
       title: t("Copying bundled files"),
-      bytes: 0.3 * GB,
+      // bundled: this step reads the app's own files and downloads nothing --
+      // the install screen's "to download" leaves these steps out.
+      bundled: true,
+      // The four base sizes are what a fresh kit measured on 2026-11-07 (Mac /
+      // Windows): this copy 40 MB, Python 27 / 48 MB, the app venv's wheels
+      // 29 / 32 MB, ffmpeg 98 / 198 MB. They weight the progress bar and add
+      // up to the "GB to download" the install screen shows.
+      bytes: 40 * MB,
       // Done only when the kit's KIT_VERSION matches the app's own bundled
       // payload -- so an app update always re-copies app code + KIT_VERSION,
       // instead of a stale .ok marker skipping this step forever (venv/model
@@ -833,6 +968,8 @@ export function buildSteps(ctx) {
         cpSync(join(ctx.payloadDir, "kit-src", reqEngines), k(reqEngines));
         cpSync(join(ctx.payloadDir, "kit-src", reqEraser), k(reqEraser));
         cpSync(join(ctx.payloadDir, "kit-src", reqOmnivoice), k(reqOmnivoice));
+        // The versions those two lists install (their "-c" lines), beside them.
+        for (const name of ["constraints_engines.txt", "constraints_eraser.txt"]) cpSync(join(ctx.payloadDir, "kit-src", name), k(name));
         mkdirSync(k("models", "campplus"), { recursive: true });
         const cam = join(ctx.payloadDir, "campplus.onnx");
         if (existsSync(cam)) {
@@ -847,10 +984,26 @@ export function buildSteps(ctx) {
     },
     {
       id: "python",
-      title: t("Downloading Python runtime (~50 MB)"),
-      bytes: 0.2 * GB,
+      title: bundled.python ? t("Setting up Python") : t("Downloading Python runtime (~50 MB)"),
+      bytes: IS_WIN ? 50 * MB : 30 * MB,
+      bundled: !!bundled.python,
       isDone: () => existsSync(okPath("python")),
       run: async (report) => {
+        // The app's own copy of the archive first: unpacked in place, no
+        // download. One that will not unpack is said in the log, and the
+        // download below runs as it always did.
+        if (bundled.python) {
+          report(null, t("Extracting Python"));
+          const from = Date.now();
+          try {
+            await ctx.extract(bundled.python, ctx.kitDir);
+            log(`BUNDLED python: ${sizeText(statSync(bundled.python).size)} unpacked from the app's own copy in ${secondsSince(from)}s`);
+            markOk("python");
+            return;
+          } catch (err) {
+            log(`BUNDLED python: the app's own copy could not be unpacked (${lastReason(errorText(err))}); downloading instead`, "ERROR");
+          }
+        }
         mkdirSync(k("downloads"), { recursive: true });
         const tarball = k("downloads", "python.tar.gz");
         await ctx.download(PYTHON_URL, tarball, {
@@ -874,13 +1027,44 @@ export function buildSteps(ctx) {
         markOk("python");
       },
     },
-    venvStep("venv-app", t("Installing app environment"), 0.2 * GB, "app_venv", [["-r", k("app", "requirements.txt")]]),
+    venvStep("venv-app", t("Installing app environment"), 30 * MB, "app_venv", [["-r", k("app", "requirements.txt")]], null, bundled.wheels, bundled.venv),
     {
       id: "ffmpeg",
       title: t("Setting up ffmpeg"),
-      bytes: 0.2 * GB,
+      bytes: IS_WIN ? 200 * MB : 100 * MB,
+      bundled: !!bundled.ffmpeg,
       isDone: () => existsSync(k("bin", exeName("ffmpeg"))) && existsSync(k("bin", exeName("ffprobe"))),
       run: async (report) => {
+        // The copied binary's own first line: which ffmpeg build this kit
+        // runs. One that cannot even say that is an ERROR line, not a failed
+        // step: the step's work, the copy, is done.
+        const sayVersion = async () => {
+          const said = [];
+          try {
+            await ctx.run([k("bin", exeName("ffmpeg")), "-version"], { onLine: (l) => said.push(l) });
+            log(`DOWNLOAD FILE ffmpeg: ${said[0] ?? "(no output)"}`);
+          } catch (err) {
+            log(`DOWNLOAD FILE ffmpeg: -version failed: ${lastReason(errorText(err))}`, "ERROR");
+          }
+        };
+        // The app's own pair first (the archive holds ffmpeg and ffprobe at
+        // its root, as collect-payload.mjs packs them): unpacked straight
+        // into bin/. Failing that, static-ffmpeg fetches them as it always did.
+        if (bundled.ffmpeg) {
+          report(null, t("Setting up ffmpeg"));
+          const from = Date.now();
+          try {
+            await ctx.extract(bundled.ffmpeg, k("bin"));
+            if (!existsSync(k("bin", exeName("ffmpeg"))) || !existsSync(k("bin", exeName("ffprobe")))) {
+              throw new Error("the archive holds no ffmpeg and ffprobe pair");
+            }
+            log(`BUNDLED ffmpeg: ${sizeText(statSync(bundled.ffmpeg).size)} unpacked from the app's own copy in ${secondsSince(from)}s`);
+            await sayVersion();
+            return;
+          } catch (err) {
+            log(`BUNDLED ffmpeg: the app's own copy could not be unpacked (${lastReason(errorText(err))}); downloading instead`, "ERROR");
+          }
+        }
         report(null, t("Downloading the video-processing program"));
         const lines = [];
         // static-ffmpeg lives in app_venv (requirements.txt): the one venv a
@@ -924,16 +1108,7 @@ export function buildSteps(ctx) {
           cpSync(src, dest);
         }
         log(`DOWNLOAD DONE ffmpeg: 2 files, ${sizeText(statSync(ffmpeg).size + statSync(ffprobe).size)} in ${secondsSince(from)}s${fetch?.cached ? " (already on disk)" : ""}, not checked`);
-        // The copied binary's own first line: which ffmpeg build this kit
-        // runs. One that cannot even say that is an ERROR line, not a failed
-        // step: the step's work, the copy, is done.
-        const said = [];
-        try {
-          await ctx.run([k("bin", exeName("ffmpeg")), "-version"], { onLine: (l) => said.push(l) });
-          log(`DOWNLOAD FILE ffmpeg: ${said[0] ?? "(no output)"}`);
-        } catch (err) {
-          log(`DOWNLOAD FILE ffmpeg: -version failed: ${lastReason(errorText(err))}`, "ERROR");
-        }
+        await sayVersion();
       },
     },
     // One venv for every engine: separation, transcription, diarization, the

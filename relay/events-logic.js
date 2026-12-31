@@ -25,13 +25,17 @@ export const PRESS_EVENT = "button_press";
 // and keys, support, updates and the quit. Each arrives with `props` and goes
 // to GA4 and Amplitude under its own name, with exactly the properties listed
 // here: true or false (B), a whole number (N), a screen's name (S), a version
-// (V), a two-letter language (L), or one word of a list. Anything else in
-// `props` is dropped, so a title, a file name, a link or an address has no
+// (V), a two- or three-letter language (L), one word of the app's own making
+// (WORD: a model, a file's type, a pack), or one word of a list. Anything else
+// in `props` is dropped, so a title, a file name, a link or an address has no
 // way through.
-const B = "bool", N = "count", S = "screen", V = "version", L = "lang";
+const B = "bool", N = "count", S = "screen", V = "version", L = "lang", WORD = "word";
 const METHODS = ["window", "browser"];
 const MODES = ["local", "perso"];
 const OUTCOMES = ["done", "failed", "cancelled"];
+// Why an inquiry did not go (desktop/src/reporting.js inquiryFailure).
+const INQUIRY_REASONS = ["need_reply_to", "failed", "offline", "dns", "proxy", "cert", "connection", "timeout", "blocked_page",
+  "http", "bad_answer", "refused"];
 // A dubbing's stages by the engine's own names (app/stages.py), and a Perso
 // API dubbing's three (app/perso_client.py).
 const STAGES = ["separate", "transcribe", "translate", "synthesize", "check", "build",
@@ -42,15 +46,37 @@ export const REASONS = ["path-too-long", "disk-full", "network", "permission", "
   "out-of-memory", "timeout", "unsupported-format", "engine-crash", "step-failed", "cloud-refused",
   "perso-busy", "perso-credits", "perso-key", "perso-failed", "perso-length", "perso-plan",
   "gemini-busy", "gemini-quota", "model-download", "engine-500", "perso-bad-request",
-  "translate-parse", "interrupted", "certificate", "no-subtitle-file", "unknown"];
+  "translate-parse", "interrupted", "certificate", "no-subtitle-file",
+  "no-speech", "chatgpt-signed-out", "chatgpt-limit", "chatgpt-busy", "window-closed", "unknown"];
 // The popups ui/src/runningScreen.mjs opens, by the notice that opened them.
 const NOTICES = ["perso_credit_exhausted", "perso_duration_limit", "perso_plan_required",
   "perso_invalid_key", "perso_unavailable", "gemini_quota_exhausted", "chatgpt_signed_out",
   "chatgpt_limit", "gemini_unavailable"];
-const TOOLS = ["erase", "burn", "export"];
+// proofread: Perso's "All at once" on a finished Perso dubbing (ui/src/scriptTable.mjs).
+const TOOLS = ["erase", "burn", "export", "voice", "proofread"];
+// The tools a person's own Claude can ask the window about (app/api/outside.py TOOLS).
+const OUTSIDE_TOOLS = ["queue_dub", "proofread_dub", "change_speaker", "extract_subtitles", "set_default", "download_model"];
+// Why a link could not be fetched: app/source_fetch.py FetchError reasons.
+const LINK_REASONS = ["network", "login", "geo", "gone", "unsupported", "unknown"];
+// Which models a dubbing ran on, each one short word the app makes of the
+// name (ui/src/dubTrack.mjs modelWord): the shape is checked, not a list, so
+// a new model needs no relay deploy.
+const W = S;
+const MODELS = { stt: W, translator: W, voice: W, separation: W, quality: N };
+// What ran, and how whole the dubbing is (desktop/src/usageIpc.js).
+const MADE = { translator_model: W, separation_model: W, lines: N, lines_silent: N, lines_untranslated: N, lines_clipped: N };
+// Which Claude called the app from outside (app/mcp_server.py); outside_connect below takes only the two it can connect.
+const CLIENTS = ["claude_code", "claude_desktop", "claude_desktop_code", "other"];
 export const STEPS = {
   app_screen: { previous_screen: S, seconds_on_previous: N },
-  app_launch: { first_run: B },
+  // after_unclean_exit: the run before this one ended without a normal quit (desktop/main.js).
+  app_launch: { first_run: B, after_unclean_exit: B },
+  // A part of the app that died or hung (desktop/src/crashWatch.js): main, page, gpu, utility, window, boot; and why,
+  // in Electron's own word (oom, crashed, killed, exception, unresponsive).
+  app_crashed: { where: W, reason: WORD },
+  // An engine (the backend, a pack) that died under the app, not stopped by it (desktop/src/orchestrator.js diedWord):
+  // "sigkill", "exit_1", "could_not_run".
+  engine_died: { engine: WORD, how: WORD },
   app_quit: { last_screen: S, signed_in: B, session_seconds: N },
   kit_install_started: { mode: ["install", "update"], gigabytes: N },
   kit_install_finished: { outcome: OUTCOMES, reason: REASONS, seconds: N },
@@ -66,23 +92,82 @@ export const STEPS = {
   key_page_opened: {},
   key_saved: { ok: B, kind: ["perso", "gemini"] },
   media_added: { source: ["file", "link", "drop"], kind: ["video", "audio"] },
+  // A link fetched or not, and on which screen (ui/src/dubTrack.mjs linkFetchedProps).
+  link_fetched: { outcome: OUTCOMES, reason: LINK_REASONS, video_seconds: N, where: ["dub", "erase", "captions", "save"] },
   draft_opened: {},
-  dub_started: { mode: MODES, target_lang: L, minutes: N, video_seconds: N, speakers: N, again: B },
-  dub_stage: { stage: STAGES, state: ["start", "done", "failed"], seconds: N, mode: MODES },
+  // tts: the voice model of a dubbing made on the computer, in the app's own word for it ("qwen3", "moss").
+  // agent: the Dub Agent started it, not a press of Start (ui/src/agentStrip.mjs).
+  dub_started: { mode: MODES, target_lang: L, minutes: N, video_seconds: N, speakers: N, again: B, resumed: B, tts: S,
+    agent: B, client: CLIENTS, ...MODELS, source_lang: L },
+  // A pressed Start the app's engine refused, before any dubbing existed (ui/src/dubTrack.mjs refusedProps).
+  dub_not_started: { reason: ["models", "chatgpt_sign_in", "perso_workspace", "voice_engine", "disk", "other", "no_answer", "same_language", "already_dubbed"],
+    status: N, resumed: B },
+  // What came in front of someone without a press (ui/src/tour.mjs, keyWindow.mjs).
+  tour_shown: { auto: B },
+  key_window_shown: { kind: ["perso", "gemini"], space_only: B },
+  // A message to the Dub Agent however it was sent (never its words), a file turned away at the door, how a ChatGPT
+  // sign-in ended, a model's download from the app's own list, and a tool whose Start did not start.
+  agent_asked: { agent: WORD, model: WORD },
+  media_refused: { reason: ["type", "size"], file_ext: WORD, file_mb: N },
+  chatgpt_sign_in: { outcome: ["done", "failed"], from: ["dub", "agent", "settings"] },
+  model_download: { model: WORD, outcome: ["started", "done", "failed", "cancelled", "not_started"] },
+  // reason: the tool's pack was missing, or the words of dub_not_started that fit a tool's Start.
+  tool_not_started: { tool: TOOLS, reason: ["pack", "other", "models", "perso_workspace", "voice_engine", "disk", "no_answer"], from: ["erase", "voice"] },
+  // Whether Settings' Save saved.
+  settings_saved: { ok: B },
+  dub_stage: { stage: STAGES, state: ["start", "done", "failed"], seconds: N, mode: MODES, client: CLIENTS },
   dub_cancelled: { stage: STAGES, mode: MODES },
   // on_perso: a free-plan workspace's Perso dubbing, made and seen on Perso's
-  // site (desktop/src/usageIpc.js dubFinishedProps).
+  // site (desktop/src/usageIpc.js dubFinishedProps). What kind of video it
+  // was, never its name, the project's or a link.
   dub_finished: { outcome: [...OUTCOMES, "on_perso"], stage: STAGES, reason: REASONS, mode: MODES, minutes: N,
-    video_seconds: N, seconds: N },
-  tool_started: { tool: TOOLS, from: ["draft", "dub", "erase", "captions"], files: N },
-  tool_finished: { tool: TOOLS, outcome: OUTCOMES, files: N },
+    video_seconds: N, seconds: N, credits: N, resumed: B, client: CLIENTS, ...MODELS, ...MADE, file_ext: WORD, source_lang: L,
+    target_lang: L, video_width: N, video_height: N, video_mb: N, speakers_found: N },
+  // A finished dubbing's lines made again: their voices, or their words
+  // translated again (ui/src/scriptTable.mjs).
+  lines_remade: { what: ["voice", "translate"], mode: MODES, lines: N, outcome: OUTCOMES, reason: REASONS, credits: N,
+    voice: W, translator: W },
+  // from outside: a person's own Claude started it, and client says which.
+  // Text to speech (tool voice) also says what it ran: mode, voice (the model's word), target_lang, and lines in
+  // the script; its end the one word for why (reason) and, for Perso's, the credits (ui/src/jobWatch.mjs voiceProps).
+  tool_started: { tool: TOOLS, from: ["draft", "dub", "erase", "captions", "voice", "agent", "outside"], files: N, client: CLIENTS,
+    mode: MODES, voice: W, target_lang: L, lines: N },
+  tool_finished: { tool: TOOLS, outcome: OUTCOMES, files: N, client: CLIENTS, credits: N, mode: MODES, voice: W, target_lang: L, lines: N,
+    reason: REASONS },
+  // A job's end said beyond its own screen, and pressed (ui/src/notice.mjs): a banner in the app, or the system's
+  // notification. outside_ask / asked: a person's own Claude is waiting for an answer in the window
+  // (ui/src/outsideAsks.mjs); chat: work approved by a yes in the Claude chat instead.
+  notice_shown: { what: ["dub", "erase", "burn", "download", "outside_ask"], outcome: [...OUTCOMES, "asked", "chat"], where: ["app", "system"] },
+  notice_opened: { what: ["dub", "erase", "burn", "download", "outside_ask"], where: ["app", "system"] },
+  // The card for that ask, shown once, and answered by a press (approve or not), by tool only: never the
+  // video's name, the plan or the price. `by`: a press in the window, or a yes taken from the Claude chat.
+  outside_ask_shown: { tool: OUTSIDE_TOOLS, client: CLIENTS },
+  outside_ask_answered: { tool: OUTSIDE_TOOLS, approve: B, by: ["window", "chat"], client: CLIENTS },
+  // The Settings switch for that, turned on or off (ui/src/settingsDialog.mjs).
+  outside_chat_approval: { on: B },
+  // Each tool call a person's own Claude made (ui/src/outsideAsks.mjs): which tool, which Claude, whether it
+  // worked, and which fixed choice it named, if any. The tool and the choice are checked by shape.
+  outside_tool: { tool: W, client: CLIENTS, ok: B, what: WORD },
+  // A press on a Connect button in Settings, and how it ended: which Claude, never a path or the CLI's words.
+  outside_connect: { client: ["claude_code", "claude_desktop"], outcome: ["ok", "failed", "not_installed"] },
+  // A start pressed while the engines were still coming up, waited for and
+  // carried on (ui/src/engineWait.mjs): how long, and whether they came up.
+  engine_waited: { outcome: OUTCOMES, seconds: N },
   credit_popup_shown: { reason: NOTICES },
   recharge_opened: { from: ["draft", "settings", "popup"] },
   signup_link_opened: { from: ["settings", "key_window"] },
   inquiry_sent: { kind: ["problem", "bug", "payment", "other"], queued: B },
-  inquiry_failed: { reason: ["need_reply_to", "failed"] },
+  inquiry_failed: { reason: INQUIRY_REASONS },
   update_available: { version: V },
   update_installed: { version: V },
+  // An optional pack's install, as each press ended (desktop/src/packIpc.js): which pack, how, the word for why
+  // (an install failure's code, or the refusal's: disk-full, out-of-memory, vc_runtime, busy), and how long.
+  pack_install: { pack: WORD, outcome: OUTCOMES, reason: WORD, seconds: N },
+  // How far an update got after update_available (desktop/src/updateFlow.js): downloaded, failed (which part, and
+  // the one word for why), and Restart to update pressed.
+  update_ready: { version: V },
+  update_failed: { phase: ["check", "download", "other"], reason: REASONS },
+  update_restart: { version: V },
 };
 // A whole number this large is a clock or a bug, not a count of anything.
 const MAX_COUNT = 10_000_000;
@@ -101,7 +186,9 @@ const VERSION = /^\d+\.\d+\.\d+[\w.-]{0,16}$/;
 const OS_VERSION = /^[\w. -]{0,32}$/;
 // An account's id. The app has no account and sends it empty.
 const USER = /^[\w.-]{0,64}$/;
-const LANG = /^[a-z]{2}$/;
+const LANG = /^[a-z]{2,3}$/;
+// The app's own word shape (desktop/src/events.js PROP_WORD): dots and dashes allowed.
+const WORD_SHAPE = /^[a-z0-9][a-z0-9_.-]{0,31}$/;
 
 /** One value against its kind in STEPS: the value, or undefined. */
 function propValue(kind, v) {
@@ -109,6 +196,7 @@ function propValue(kind, v) {
   if (kind === B) return typeof v === "boolean" ? v : undefined;
   if (kind === N) return Number.isInteger(v) && v >= 0 && v <= MAX_COUNT ? v : undefined;
   if (kind === S) return typeof v === "string" && SCREEN.test(v) ? v : undefined;
+  if (kind === WORD) return typeof v === "string" && WORD_SHAPE.test(v) ? v : undefined;
   if (kind === V) return typeof v === "string" && VERSION.test(v) ? v : undefined;
   return typeof v === "string" && LANG.test(v) ? v : undefined;
 }

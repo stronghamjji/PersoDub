@@ -320,7 +320,7 @@ def test_load_lines_judges_fit_by_the_voice_once_there_is_one(tmp_path):
     # Short words, long voice: the estimate from the characters says the line
     # fits, the wav on disk runs 0.9s past its slot. The screen shows +0.9s
     # from the wav; the agent read fits=true from the estimate and named the
-    # wrong lines (0.6.2 full test, F9, 2026-09-16). Same rule, same answer.
+    # wrong lines (0.6.2, 2026-09-16). Same rule, same answer.
     write(tmp_path / DUB_NAME, [(0.0, 2.0, "네"), (3.0, 5.0, "네"), (6.0, 8.0, "네")])
     write_wav(tmp_path / "qwen_line_0.wav", seconds=2.9)
     write_wav(tmp_path / "qwen_line_1.wav", seconds=2.02)
@@ -332,6 +332,21 @@ def test_load_lines_judges_fit_by_the_voice_once_there_is_one(tmp_path):
     assert lines[1]["fits"] is True and lines[1]["over"] == 0
     # No voice yet: the estimate's verdict stands, and there is nothing to measure.
     assert lines[2]["audio_sec"] is None and lines[2]["over"] == 0
+
+
+def test_load_lines_says_how_far_short_of_its_slot_a_line_falls(tmp_path):
+    # The screen marks a line half a second or more short as it does one too long (owner, 2026-12-03); the agent,
+    # given only `over`, named 2 lines where the screen showed 7 in red (2026-12-19).
+    write(tmp_path / DUB_NAME, [(0.0, 4.0, "네"), (5.0, 7.0, "네"), (8.0, 10.0, "네")])
+    write_wav(tmp_path / "qwen_line_0.wav", seconds=2.1)
+    write_wav(tmp_path / "qwen_line_1.wav", seconds=1.6)
+    write_wav(tmp_path / "qwen_line_2.wav", seconds=2.9)
+
+    lines = load_lines(str(tmp_path), "ko")
+
+    assert abs(lines[0]["short"] - 1.9) < 0.02 and lines[0]["fits"] is True
+    assert lines[1]["short"] == 0      # under half a second short is not short
+    assert lines[2]["short"] == 0 and lines[2]["over"] > 0
 
 
 def test_a_line_put_back_after_its_voice_was_remade_is_stale(tmp_path):

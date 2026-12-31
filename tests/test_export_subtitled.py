@@ -244,7 +244,7 @@ def test_subtitle_settings_refuse_nonsense(monkeypatch, tmp_path):
     assert put({"layout": {"1": {"text": "a", "lines": "a", "w": 1, "h": 1}}}) == 422
     assert put({"layout": {"1": {"text": "a", "lines": ["a"], "w": "wide", "h": 1}}}) == 422
     assert put({"layout": {"1": {"text": "a", "lines": ["a"], "w": 0, "h": 1}}}) == 422
-    # A line with no words ("Not translated") is 0 wide and still saved (Windows D12, 2026-10-07).
+    # A line with no words ("Not translated") is 0 wide and still saved (Windows, 2026-10-07).
     assert put({"layout": {"1": {"text": "", "lines": [""], "w": 0, "h": 1}}}) == 200
     assert put({"layout": {"1": {"text": "a", "lines": ["a"], "w": 4, "h": 1.6}}}) == 200
     assert put({"layout": {"1": {"text": "a", "lines": ["a"], "w": 4, "h": 1.6, "weight": 600}}}) == 200

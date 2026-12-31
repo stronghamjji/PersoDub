@@ -100,17 +100,25 @@ test("the reference is the web app's id as it came, neither cut nor capitalised"
   assert.equal(h.$("feedbackStatus").textContent, "Received. Reference ab12cd34ef");
 });
 
-test("one the shell keeps for later says it goes next launch; one it could not keep stays in the form", async () => {
-  const later = harness({ answer: { queued: true } });
+test("one the shell keeps for later says it goes next launch; one it could not keep stays in the form, and Send becomes Send again", async () => {
+  const later = harness({ answer: { queued: true }, language: "en" });
   await fillAndSend(later);
   assert.equal(later.$("feedbackStatus").textContent, "Could not send it now. It is saved and goes the next time the app opens.");
   assert.equal(later.$("feedbackSubjectInput").value, "");
+  assert.equal(later.$("feedbackStatus").classList.contains("feedback-failed"), false);
 
-  const lost = harness({ answer: null });
+  const lost = harness({ answer: null, language: "en" });
   await fillAndSend(lost);
-  assert.equal(lost.$("feedbackStatus").textContent, "Could not send it. Try again in a moment.");
+  assert.equal(lost.$("feedbackStatus").textContent, "Could not send it. Try again in a moment. What you wrote is still here.");
+  assert.equal(lost.$("feedbackStatus").classList.contains("feedback-failed"), true);
   assert.equal(lost.$("feedbackSubjectInput").value, " Export stops ", "kept to send again");
+  assert.equal(lost.$("feedbackSend").textContent, "Send again");
   assert.equal(lost.$("feedbackSend").disabled, false);
+
+  // Opened again, the warning and Send again are gone.
+  lost.open();
+  assert.deepEqual([lost.$("feedbackStatus").textContent, lost.$("feedbackStatus").classList.contains("feedback-failed"),
+    lost.$("feedbackSend").textContent], ["", false, "Send"]);
 });
 
 test("asked for an address (no Reply-to), it says so in the page's language and keeps the form", async () => {
@@ -135,11 +143,11 @@ test("asked for an address (no Reply-to), it says so in the page's language and 
   }
 });
 
-test("Close keeps the draft and sends nothing", () => {
+test("the X or Escape keeps the draft and sends nothing", () => {
   const h = harness();
   h.open();
   h.type("feedbackSubjectInput", "Export stops");
-  h.$("feedbackClose").click();
+  h.$("feedbackOverlay").fire("dismiss");
   assert.equal(h.$("feedbackOverlay").classList.contains("open"), false);
   assert.deepEqual(h.sent, []);
   h.open();

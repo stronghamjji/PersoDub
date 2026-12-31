@@ -19,7 +19,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app import engines_status, media, separate_launch, state
+from app import engines_status, media, pipeline, separate_launch, state
 from app.api import _launch as launch_api
 from app.api import downloads as downloads_api
 from app.api import dub as dub_api
@@ -244,12 +244,12 @@ def test_a_second_separation_waits_in_the_line_a_dubbing_waits_in(monkeypatch):
 
 def test_a_failure_is_the_pipelines_own_sentence(monkeypatch):
     def broken(video_path, work, engine, *, cancel_check, on_notice, log, seconds=None):
-        raise RuntimeError("Voice separation failed on this computer. Check the video file.")
+        raise RuntimeError("Background separation failed on this computer. Check the video file.")
 
     monkeypatch.setattr(separate_launch, "separate", broken)
     job = _wait(_start().json()["job_id"], "error")
     assert job["status"] == "error" and job["done"] is False
-    assert job["error"] == "Voice separation failed on this computer. Check the video file."
+    assert job["error"] == "Background separation failed on this computer. Check the video file."
 
 
 def test_try_again_runs_the_same_cut_the_same_way_in_a_folder_of_its_own(separated, monkeypatch):
@@ -521,3 +521,19 @@ def test_a_finished_audio_separation_reopens_as_an_audio_draft(split):
     # Opened once more, that same copy comes back, still audio.
     again = client.post("/api/separate/%s/open" % job["id"]).json()
     assert again["download_id"] == r["download_id"] and again["media"] == "audio"
+
+
+def test_a_next_language_started_with_transcript_from_takes_over_the_first_ones_files(monkeypatch, tmp_path):
+    # The first language, finished and free, of the same held video, whole.
+    held = _held()
+    src = tmp_path / "first"
+    src.mkdir()
+    for name in ("vocals.wav", "background.wav"):
+        (src / name).write_bytes(b"\0" * 100)
+    pipeline._save_json(str(src), pipeline.SEPARATED_NAME, {"vocals": "vocals.wav", "background": "background.wav"})
+    pipeline._save_json(str(src), pipeline.TRANSCRIPT_NAME, {"cues": [{"start": 0, "end": 1, "text": "hi"}]})
+    first = state.job_store.create()
+    state.job_store.update(first, kind="dub", status="done", dub_mode="local", download_id=held.id, work_dir=str(src))
+    seen = _dub(monkeypatch, download_id=held.id, transcript_from=first)
+    assert seen["resume"] is True
+    assert {"vocals.wav", "background.wav", "separated.json", "transcript.json"} <= set(seen["files"])

@@ -1,0 +1,95 @@
+# The exact version of every package in the app venv (requirements.txt), the ones it names and the
+# ones those bring along: the Windows install of 2026-11-25 (a package
+# only macOS installs, the version the Mac had).
+# Before this file, a package named without a version came at the newest
+# version of the day the installer was built or the engine was installed:
+# the Mac kit of 2026-11-09 and that Windows install differed in 18 of 82.
+# A line applies only when pip installs that package, so one file serves
+# both platforms. To move a version: change it here and install and dub
+# on both.
+# yt-dlp is left out on purpose: the sites it reads change, the newest one
+# is the one that works, and the app upgrades it itself (source_fetch.py).
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+backports-tarfile==1.2.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+colorama==0.4.6
+cryptography==50.0.2
+docopt==0.6.2
+docutils==0.23
+fastapi==0.165.0
+filelock==4.3.1
+fsspec==2026.9.0
+google-auth==2.63.1
+h11==0.16.0
+hf-xet==1.8.0
+httpcore==1.0.9
+httpcore2==2.16.2
+httptools==0.9.0
+httpx==0.28.1
+httpx2==2.16.2
+huggingface-hub==0.36.2
+id==1.6.1
+idna==3.20
+importlib-metadata==10.2.0
+inquirerpy==0.3.4
+jaraco-classes==3.4.0
+jaraco-context==6.1.2
+jaraco-functools==4.6.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+keyring==25.7.0
+lazy-importer==0.1.0
+markdown-it-py==4.3.0
+mcp==2.2.0
+mcp-types==2.2.0
+mdurl==0.1.2
+more-itertools==11.2.1
+nh3==0.3.8
+num2words==0.5.14
+opentelemetry-api==1.45.2
+packaging==26.4
+pfzy==0.3.4
+progress==1.6.1
+prompt-toolkit==3.0.53
+psutil==7.2.2
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+pycparser==3.12
+pydantic==2.14.4
+pydantic-core==2.50.5
+pygments==2.21.0
+pyjwt==2.15.1
+python-dotenv==1.2.4
+python-multipart==0.0.34
+pywin32==312
+pywin32-ctypes==0.2.3
+pyyaml==6.0.4
+readme-renderer==46.0
+referencing==0.37.0
+requests==2.34.2
+requests-toolbelt==1.0.0
+rfc3986==2.0.0
+rich==15.0.0
+rpds-py==2026.9.1
+setuptools==79.0.1
+sse-starlette==3.7.1
+starlette==1.10.0
+static-ffmpeg==3.0
+tqdm==4.70.1
+truststore==0.10.5
+twine==7.0.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+urllib3==2.8.0
+uvicorn==0.54.0
+uvloop==0.23.0
+watchfiles==1.3.0
+wcwidth==0.9.5
+websockets==17.4
+zipp==4.1.2

@@ -291,7 +291,7 @@ def test_an_audio_dubbing_from_the_upload_to_the_file(perso, sound, folder):
                        ' "fileName": "input.flac"}',
         "POST " + VT + '/projects/spaces/999/translate {"mediaSeq": 555, "isVideoProject": false,'
                        ' "sourceLanguageCode": "ko", "targetLanguages": [{"languageCode": "en",'
-                       ' "ttsModel": "LINNET_4"}], "numberOfSpeakers": 2, "preferredSpeedType": "GREEN",'
+                       ' "ttsModel": "LINNET_4_LITE"}], "numberOfSpeakers": 2, "preferredSpeedType": "GREEN",'
                        ' "title": "Talk"}',
         "GET " + VT + "/projects/888/space/999/progress",
         "GET " + VT + "/projects/888/spaces/999/download-info",
@@ -354,7 +354,7 @@ def test_a_video_dubbing_sends_what_it_always_sent(perso, folder, monkeypatch):
     assert _wire(perso.sent) == VIDEO_UPLOAD + [
         "POST " + VT + '/projects/spaces/999/translate {"mediaSeq": 555, "isVideoProject": true,'
                        ' "sourceLanguageCode": "ko", "targetLanguages": [{"languageCode": "en",'
-                       ' "ttsModel": "LINNET_4", "languageTag": "en-GB"}], "numberOfSpeakers": 2,'
+                       ' "ttsModel": "LINNET_4_LITE", "languageTag": "en-GB"}], "numberOfSpeakers": 2,'
                        ' "preferredSpeedType": "GREEN", "title": "Paris"}',
         "GET " + VT + "/projects/888/space/999/progress",
         "GET " + VT + "/projects/888/spaces/999/download-info",
@@ -384,7 +384,8 @@ def test_a_video_separation_sends_what_it_always_sent(perso, folder):
 def test_a_video_transcription_sends_what_it_always_sent(perso, folder):
     client = _client()
     assert client.transcribe(str(folder / "input.mp4")) == SCRIPT
-    assert _wire(perso.sent) == VIDEO_UPLOAD + [
+    # Registered for a transcription (sttMode): Perso then takes a paid plan's video up to two hours.
+    assert _wire(perso.sent) == VIDEO_UPLOAD[:2] + [VIDEO_UPLOAD[2][:-1] + ', "sttMode": true}'] + [
         "POST " + VT + '/projects/spaces/999/stt {"mediaSeq": 555, "isVideoProject": true}',
         "GET " + VT + "/projects/888/space/999/progress",
         "GET " + VT + '/projects/888/spaces/999/download ?{"target": "scriptTimestamps"}',

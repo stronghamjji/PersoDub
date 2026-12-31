@@ -37,6 +37,7 @@ import { getDraft, onDraftChange } from "./draft.mjs";
 import { errorText, videoCardHtml } from "./format.mjs";
 import { emptyTabHtml, wireImportBlock, wireImportInput } from "./importBlock.mjs";
 import { t } from "./i18n.mjs";
+import { keyPress } from "./events.mjs";
 
 // The English sentences, compared by the tests; each is drawn through t()
 // where it lands on screen (its key is added to the tables by hand).
@@ -74,7 +75,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
  */
 export function styleCardsHtml(styles, sample) {
   return styles.map(([id, label]) => `<button class="cap-card" type="button" data-preset="${escapeHtml(id)}"`
-    + ` aria-pressed="false"><span class="cap-pv"><span class="cap-sample sub-ov-${escapeHtml(id)}">`
+    + ` aria-pressed="false" data-press="cap_preset_${escapeHtml(id)}"><span class="cap-pv"><span class="cap-sample sub-ov-${escapeHtml(id)}">`
     + `${escapeHtml(sample)}</span></span><span class="cap-nm">${escapeHtml(label)}</span></button>`).join("");
 }
 
@@ -109,7 +110,7 @@ export function styleCardsHtml(styles, sample) {
  * @param {(downloadId: string, file: File) => Promise<string>} deps.alone.upload
  *   make the two a project (ui/src/dubApi.mjs importCaptions); its job id
  * @param {(jobId: string) => Promise<void>} deps.alone.openJob  open it
- * @returns {{ paint: () => void, takeSrt: (file: File) => Promise<void> }}
+ * @returns {{ paint: () => void, takeSrt: (file: File, withVideo?: boolean) => Promise<void> }}
  *   takeSrt is what a subtitle file dropped on the tab's drop area does
  */
 export function initCaptionsTab({ $, styles, getView, onPick, onShow,
@@ -127,12 +128,14 @@ export function initCaptionsTab({ $, styles, getView, onPick, onShow,
     styleBtn.setAttribute("aria-expanded", "false");
   }
   // Above the chip, 8px clear of it, centred on it and kept inside the panel.
-  // No taller than the room above the chip, so in a small window it scrolls
-  // inside itself rather than covering the chip (Windows 1280x800, 2026-10-24).
+  // Where the room above the chip is too little for the twelve, it starts at
+  // the panel's top and comes down over the chip rather than hiding its second
+  // row behind a scroll (owner, 2026-11-30; it scrolled since 2026-10-24); only
+  // a panel shorter than the looks themselves scrolls. A pick shuts it.
   function place() {
     const chip = styleBtn.getBoundingClientRect();
     const pane = pop.offsetParent.getBoundingClientRect();
-    pop.style.maxHeight = Math.max(80, chip.top - pane.top - 16) + "px";
+    pop.style.maxHeight = Math.max(80, pane.height - 16) + "px";
     const left = chip.left + chip.width / 2 - pane.left - pop.offsetWidth / 2;
     pop.style.left = Math.max(8, Math.min(left, pane.width - pop.offsetWidth - 8)) + "px";
     pop.style.top = Math.max(8, chip.top - pane.top - pop.offsetHeight - 8) + "px";
@@ -173,7 +176,7 @@ export function initCaptionsTab({ $, styles, getView, onPick, onShow,
     const srtInput = $("capSrtInput");
     zone.addEventListener("click", () => srtInput.click());
     zone.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); srtInput.click(); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); keyPress(zone); srtInput.click(); }
     });
     for (const ev of ["dragenter", "dragover"]) {
       zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add("drag-over"); });
@@ -187,13 +190,23 @@ export function initCaptionsTab({ $, styles, getView, onPick, onShow,
     });
     wireImportInput(srtInput, (files) => takeSrt(files[0]));
     // The video coming in after its subtitle file sends the two.
-    onDraftChange(() => { send(); paint(); });
+    // A draft gone before its video came (a link that failed) takes the
+    // waiting subtitle file with it: it is never put on the next video.
+    onDraftChange((d) => { if (!d) srtFile = null; send(); paint(); });
   }
 
-  /** A subtitle file brought in: kept until there is a video, then the two sent. */
-  async function takeSrt(file) {
+  // The way on from a burn-in project: its video with the subtitles laid on,
+  // to Dubbing, on this card (app/api/chain.py; owner, 2026-11-27).
+  $("capDubBtn").addEventListener("click", () => alone && alone.goOn("dubbing", $("capDubBtn")));
+
+  /** A subtitle file brought in: kept until there is a video, then the two sent. `withVideo`: it came in with
+      its video from Home's page, so a refusal leaves that video no Draft card (alone.refused:
+      each Next with a file that could not be read left one more). */
+  let cameWithVideo = false;
+  async function takeSrt(file, withVideo = false) {
     if (!/\.srt$/i.test(file.name || "")) { alone.say(t(NOT_SRT), true); return; }
     srtFile = file;
+    cameWithVideo = withVideo;
     alone.say("");
     paint();
     await send();
@@ -214,8 +227,10 @@ export function initCaptionsTab({ $, styles, getView, onPick, onShow,
       await alone.openJob(jid);
     } catch (e) {
       srtFile = null;
+      if (cameWithVideo && alone.refused) alone.refused(id);
       alone.say(errorText(e), true);
     } finally {
+      cameWithVideo = false;
       sending = false;
       paint();
     }
@@ -241,7 +256,7 @@ export function initCaptionsTab({ $, styles, getView, onPick, onShow,
     $("capMain").inert = on;
     $("capMain").classList.toggle("cap-off", on);
     const files = !on && v.files;
-    $("capFiles").hidden = !files;
+    $("capFiles").hidden = $("capNext").hidden = !files;
     if (files) {
       $("capFileVideo").innerHTML = videoCardHtml({ name: files.name, kept: files.duration, total: files.duration });
       $("capFileSrtName").textContent = files.srt;

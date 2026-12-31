@@ -29,7 +29,8 @@ router = APIRouter()
 def setup_get():
     """One picture of the dub setup for the screen and the Dub Agent: the
     choice in force for every stage, every optional model's download state,
-    and which cloud keys are saved. Defaults come from kit.env at call time.
+    and which cloud keys are saved. Defaults come from kit.env at call time;
+    `saved` names the stages somebody actually chose (app/setup.py saved_stages).
 
     The keys are read with current_value (kit.env first, process env second) --
     the very same source the stage defaults use. read_key_status sees kit.env
@@ -38,6 +39,7 @@ def setup_get():
     when a saved key alone picked Perso speech-to-text, before 2026-10-20)."""
     return {
         "defaults": dub_setup.defaults(),
+        "saved": dub_setup.saved_stages(),
         "choices": {stage: list(spec[1]) for stage, spec in dub_setup.STAGES.items()},
         "models": model_store.status_rows(),
         "keys": {"perso": bool(current_value("PERSO_API_KEY")),

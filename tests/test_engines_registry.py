@@ -50,7 +50,7 @@ def test_the_voice_engine_is_registered_without_the_api_module():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True,
                          encoding="utf-8", check=True).stdout
-    assert out.strip() == "['qwen3_tts', 'omnivoice'] False"
+    assert out.strip() == "['qwen3_tts', 'omnivoice', 'moss_nano'] False"
 
 
 def test_the_voice_choice_names_its_engine():
@@ -60,6 +60,7 @@ def test_the_voice_choice_names_its_engine():
     assert engine_for("qwen3").id == "qwen3_tts"
     assert engine_for("omnivoice").id == "omnivoice"
     assert engine_for("OmniVoice").id == "omnivoice"
+    assert engine_for("moss").id == "moss_nano"
     assert engine_for(None).id == "qwen3_tts" and engine_for("nonsense").id == "qwen3_tts"
 
 

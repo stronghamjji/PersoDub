@@ -27,10 +27,10 @@ const ENGINE_SENTENCES = [
   // app/engines_status.py, app/api/dub.py, app/api/separate.py, app/api/script.py).
   "Select a Perso workspace in Settings.",
   "ChatGPT translation needs a ChatGPT sign-in. Open Settings and press Sign in with ChatGPT first.",
-  "The voice engine is not running because it could not start, so this computer cannot dub. Quit and reopen {app}, or use the Perso API.",
-  "The voice engine is not running: this computer ran out of memory. Close other programs, then press Start dubbing and it will start again. Dubbing with the Perso API uses almost no memory.",
+  "The voice engine is not running because it could not start, so this computer cannot dub. Quit and reopen {app}, or use the All-in-one dubbing model.",
+  "The voice engine is not running: this computer ran out of memory. Close other programs, then press Start dubbing and it will start again. Dubbing with the All-in-one dubbing model uses almost no memory.",
   "The voice engine is not running. Quit and reopen {app}.",
-  "Perso separation needs an API key. Open Settings and save your Perso API key, or choose Local model.",
+  "Perso separation needs an API key. Open Settings and save your Perso API key, or choose a model on this computer.",
   "Sign in to ChatGPT first.",
   "ChatGPT usage limit reached for now. Try again after it resets.",
   // The models dialog's refusal for a pack, which the desktop app installs (app/models.py).
@@ -39,10 +39,10 @@ const ENGINE_SENTENCES = [
   "Reading the script", "Rewriting a line", "Checking the timing", "Exporting the script",
   "Checking progress", "Remaking the changed voices", "Remaking this line", "Translating again",
   "Redoing every line with Perso", "Changing the speaker", "Extracting subtitles", "Cutting a clip",
-  "Looking through a folder", "Queueing dubbing", "Cancelling dubbing", "Subtitling a video",
+  "Looking through a folder", "Queueing dubbing", "Cancelling…", "Checking…", "Subtitling a video",
   "Checking what is running", "Reading the setup", "Changing a default", "Offering a download",
-  "Downloading a video", "Erasing subtitles", "Saving the erased video", "Running a command",
-  "Reconnecting…",
+  "Downloading a video", "Erasing subtitles", "Saving the erased video", "Making a voice", "Putting the voice on the video", "Saving the voice", "Running a command",
+  "Reconnecting…", "Checking the estimate",
   // Its error lines (app/agents/base.py, claude.py, codex.py).
   "The assistant stopped partway. Please try again.",
   "The assistant stopped before finishing.",

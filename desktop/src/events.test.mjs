@@ -137,10 +137,18 @@ test("a step's props keep their shape: true or false, a whole number, one short 
   assert.deepEqual(cleanProps({ ok: true, minutes: 2.6, stage: "perso-dubbing", version: "0.9.2" }),
     { ok: true, minutes: 3, stage: "perso-dubbing", version: "0.9.2" });
   assert.deepEqual(cleanProps({ title: "My wedding video", file: "a b.mp4", link: "https://x.y", Bad: 1, n: Infinity, o: {} }), {});
-  assert.equal(Object.keys(cleanProps(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, i])))).length, 8);
+  assert.equal(Object.keys(cleanProps(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, i])))).length, 28);
   assert.equal(cleanProps(undefined), null, "a press has none");
   assert.deepEqual(cleanEvents([{ name: "dub_stage", screen: "running", t: 1, props: { stage: "separate", note: "Hello there" } }]),
     [{ name: "dub_stage", screen: "running", t: 1, props: { stage: "separate" } }]);
+});
+
+test("the widest dub stage and answered question that name their Claude pass the shell's cleaning whole", () => {
+  const stage = { stage: "perso-dubbing", state: "failed", seconds: 120, mode: "perso", client: "claude_desktop" };
+  const answered = { tool: "extract_subtitles", approve: true, by: "window", client: "claude_code" };
+  assert.deepEqual(cleanEvents([{ name: "dub_stage", screen: "running", t: 1, props: stage },
+    { name: "outside_ask_answered", screen: "home", t: 2, props: answered }]),
+  [{ name: "dub_stage", screen: "running", t: 1, props: stage }, { name: "outside_ask_answered", screen: "home", t: 2, props: answered }]);
 });
 
 test("the shell's own step waits for the page's next batch, on the page's last screen, and goes with it", async () => {
@@ -222,4 +230,11 @@ test("the relay's reasons are the usage counts' error codes, word for word", asy
   const { ERROR_CODES } = await import("./analytics.js");
   const { REASONS } = await import("../../relay/events-logic.js");
   assert.deepEqual([...REASONS].sort(), [...ERROR_CODES].sort());
+});
+
+test("a Text to speech step's properties pass the shell's filter whole (relay/events-logic.js STEPS tool_started, tool_finished, tool_not_started)", () => {
+  const props = { tool: "voice", from: "voice", mode: "perso", voice: "perso", target_lang: "fil", lines: 3, reason: "perso-credits", credits: 2, client: "claude_code" };
+  assert.deepEqual(cleanProps(props), props);
+  const [kept] = cleanEvents([{ name: "tool_not_started", screen: "home", t: 1793000000000, props: { tool: "voice", from: "voice", reason: "perso_workspace" } }]);
+  assert.deepEqual(kept.props, { tool: "voice", from: "voice", reason: "perso_workspace" });
 });

@@ -30,7 +30,7 @@ from typing import List, Optional
 # The chat panel's own vocabulary, shared with the other backends: which CLI is
 # behind the strip must not change what a step is called on screen.
 from app.agents import base
-from app.agents.claude import SYSTEM_PROMPT, TOOL_LABELS, line_arg, model_arg
+from app.agents.claude import SYSTEM_PROMPT, label_of, line_arg, model_arg
 
 # The sentence a signed-out Codex gets instead of its own 401s. Kept as a
 # name here because this file is where the translating happens.
@@ -145,7 +145,7 @@ def _transport_error(message) -> dict:
         return {"kind": "progress", "tool": "transport", "label": SIGNED_OUT}
     # A usage limit is not a connection to retry: the CLI still tries five
     # times over minutes, and the panel sat on "Reconnecting…" for 90 s after
-    # the limit was already known (Windows H18, 2026-10-07). Said at once, and
+    # the limit was already known (Windows, 2026-10-07). Said at once, and
     # the turn is ended (app/api/agent.py reads `stop`).
     if isinstance(message, str) and base._says(base._RATE_LIMITED, message):
         return {"kind": "error", "detail": message, "stop": True,
@@ -163,7 +163,7 @@ def _item(kind: str, item: dict) -> List[dict]:
         if kind == "item.started":
             name = item.get("tool") or ""
             step = {"kind": "progress", "tool": name,
-                    "label": TOOL_LABELS.get(name, "Running %s" % name)}
+                    "label": label_of(name, item.get("arguments"))}
             line = line_arg(item.get("arguments"))
             if line is not None:
                 step["line"] = line

@@ -151,6 +151,7 @@ const GROUPS = {
  *        names of those two files
  * @param {boolean} [ctx.fromLink]  only a link job has an original to hand back
  *        -- unless the dialog was opened for it (Save video, ctx.only)
+ * @param {boolean} [ctx.voice]  a voice made from text on its video, opened as a dubbing is
  * @param {string[]} [ctx.only]  the rows asked for, the rest left out
  * @param {string} [ctx.ratio]     the shape the player shows the project in:
  *        "original" (or nothing) or "9:16", "16:9", "1:1", "4:5"
@@ -189,11 +190,13 @@ function allRows(ctx, fmt) {
   }
   const base = `/api/dub/result/${ctx.jobId}`;
   const mark = ctx.mark || "";
+  // A voice made from text, on its video (ctx.voice): nothing here was dubbed, in the rows' names or the files'.
+  const stem = `${ctx.voice ? "voice" : "dub"}_${ctx.target}`;
   const videos = () => [
-    { id: "video", group: "video", icon: "film", label: t("Dubbed video"),
-      href: withRatio(ctx.videoHref, ctx.ratio), name: `dub_${ctx.target}.mp4` },
+    { id: "video", group: "video", icon: "film", label: ctx.voice ? t("Video") : t("Dubbed video"),
+      href: withRatio(ctx.videoHref, ctx.ratio), name: `${stem}.mp4` },
     // There whenever the project has subtitles (owner, 2026-09-30).
-    ctx.hasSrt && ctx.subtitled && { id: "subtitled", group: "video", icon: "film", label: t("Dubbed video with subtitles"),
+    ctx.hasSrt && ctx.subtitled && { id: "subtitled", group: "video", icon: "film", label: ctx.voice ? t("Video with subtitles") : t("Dubbed video with subtitles"),
                                      href: withRatio(ctx.subtitled.href, ctx.ratio),
                                      name: ctx.subtitled.name },
     // A local file is already on the machine it would be saved to.
@@ -202,7 +205,7 @@ function allRows(ctx, fmt) {
   ];
   const subtitles = [
     ctx.hasSrt && { id: "srt", group: "subtitles", icon: "subs", label: t("Subtitles (.srt)"),
-                    href: `${base}/srt?download=1`, name: `dub_${ctx.target}.srt` },
+                    href: `${base}/srt?download=1`, name: `${stem}.srt` },
     // Perso's own name for the file. The route sends the same name, with what
     // a file name cannot hold swapped (app/api/script.py), and that names the
     // saved file.
@@ -212,8 +215,8 @@ function allRows(ctx, fmt) {
                          + "_OriginalTranslatedScript.xlsx" },
   ];
   const sounds = [
-    { ...audio, group: "audio", label: t("Dubbed audio"),
-      href: `${base}/audio?format=${fmt}&download=1${mark}`, name: `dub_${ctx.target}.${fmt}` },
+    { ...audio, group: "audio", label: ctx.voice ? t("Audio only") : t("Dubbed audio"),
+      href: `${base}/audio?format=${fmt}&download=1${mark}`, name: `${stem}.${fmt}` },
     ...[["voice", t("Original voice")], ["background", t("Background")]].map(([which, label]) =>
       (ctx.stems || {})[which] && { id: which, group: "audio", icon: "audio", label, audio: true, tip: STEM_TIPS[which],
                                     href: `${base}/stem/${which}?format=${fmt}`,
@@ -249,13 +252,13 @@ function allRows(ctx, fmt) {
  */
 export function rowsHtml(rows, fmt, ticked = [], saved = []) {
   const seg = `<span class="export-seg" role="radiogroup" aria-label="${t("Audio format")}">`
-    + FORMATS.map((f) => `<span role="radio" tabindex="0" data-fmt="${f}" aria-checked="${f === fmt}"`
+    + FORMATS.map((f) => `<span role="radio" tabindex="0" data-fmt="${f}" data-press="export_fmt_${f}" aria-checked="${f === fmt}"`
       + `${f === fmt ? ' class="on"' : ""}>${f.toUpperCase()}</span>`).join("") + "</span>";
   return rows.map((r, i) => {
     const done = saved.includes(r.id);
     const head = r.group && r.group !== rows[i - 1]?.group
       ? `<div class="export-group">${escapeHtml(GROUPS[r.group])}</div>` : "";
-    return `${head}<a href="#" role="checkbox" aria-checked="${ticked.includes(r.id)}" data-row="${r.id}"`
+    return `${head}<a href="#" data-press="export_row_${r.id}" role="checkbox" aria-checked="${ticked.includes(r.id)}" data-row="${r.id}"`
       + `${r.name ? ` data-name="${escapeHtml(r.name)}"` : ""}${done ? ' class="saved"' : ""}>`
       + `<span class="export-check">${svg(CHECK, "icon")}</span>`
       + `${ICONS[r.icon]}${escapeHtml(r.label)}`
@@ -325,7 +328,8 @@ function followLink(href, name) {
  * @returns {{ open: (tick?: string[], only?: string[]) => Promise<void>, close: () => void }}
  */
 export function initExportDialog({ $, getContext, storage = null, shell = null,
-                                   fetchFn = (...a) => fetch(...a), follow = followLink, record = recordStep }) {
+                                   fetchFn = (...a) => fetch(...a), follow = followLink, record = recordStep,
+                                   notify = () => {} }) {
   const list = $("exportList");
   const where = $("exportWhere");
   const go = $("exportGoBtn");
@@ -344,10 +348,16 @@ export function initExportDialog({ $, getContext, storage = null, shell = null,
 
   const rows = () => exportRows(ctx, fmt);
   const whereText = () => (folder ? whereLine(ctx, folder) : ctx.where || "");
+  // What Tab stops on in the list: the rows, and MP3 | WAV.
+  const stops = () => [...list.querySelectorAll("a, [tabindex]")];
   function paint() {
+    // The rows are made again, and the one the keyboard was on went with them: a row ticked with Space, or
+    // MP3 | WAV moved along by an arrow, left the next key with nothing under it (2026-12-20).
+    const at = stops().indexOf(globalThis.document?.activeElement);
     list.innerHTML = rowsHtml(rows(), fmt, ticked, saved);
+    if (at >= 0) stops()[at]?.focus();
     go.disabled = saving || !ticked.length;
-    $("exportCloseBtn").disabled = saving;
+    $("exportCloseX").disabled = saving;   // it would not close now, so it does not look as if it would
     // Change, and Use default once a folder is picked; not while files go out.
     $("exportFolder").hidden = saving || !folder;
     $("exportFolderResetWrap").hidden = !(folder && folder.chosen);
@@ -432,12 +442,19 @@ export function initExportDialog({ $, getContext, storage = null, shell = null,
       where.textContent = last && folder && folder.missing
         ? `${t("Cannot find {folder}.", { folder: folderName(folder.chosen) })} ${said}` : said;
       record("tool_finished", { tool, outcome: "done", files: todo.length });
+      // Beyond the check on its row: a banner, or the system's notification
+      // in another window (owner, 2026-11-27). Pressing it opens the folder.
+      notify({ what: tool === "burn" ? "burn" : "download", outcome: "done",
+        title: tool === "burn" ? t("Subtitled video saved") : t("Download finished"), body: where.textContent,
+        action: t("Open folder"), onOpen: last && shell && shell.revealPath ? () => shell.revealPath(last) : null });
       // The burn's own count (desktop/src/usageIpc.js), the shell's alone.
       if (tool === "burn") shell?.countBurn?.("done", "");
     } catch (e) {
       record("tool_finished", { tool, outcome: "failed", files: went });
       if (tool === "burn") shell?.countBurn?.("error", errorText(e));
       where.textContent = errorText(e);
+      notify({ what: tool === "burn" ? "burn" : "download", outcome: "failed",
+        title: tool === "burn" ? t("Burn-in stopped") : t("Download stopped"), body: errorText(e), onOpen: null });
     } finally {
       saving = false;
       landed = null;
@@ -482,7 +499,7 @@ export function initExportDialog({ $, getContext, storage = null, shell = null,
   // Not while it is working: the files still to come would be left unsaid.
   function close() { if (!saving) $("exportOverlay").classList.remove("open"); }
   $("exportCloseX").addEventListener("click", close);
-  $("exportCloseBtn").addEventListener("click", close);
+  $("exportOverlay").addEventListener("dismiss", close);
   // The backdrop, the same way out the other dialogs give.
   $("exportOverlay").addEventListener("click", (e) => {
     if (e.target === $("exportOverlay")) close();

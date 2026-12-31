@@ -56,7 +56,7 @@ export function initNewProjectWindow({ $, checkFile, leaveJob, openDraft, openNe
   }
 
   $("newProjectBtn").addEventListener("click", open);
-  $("newProjClose").addEventListener("click", close);
+  $("newProjOverlay").addEventListener("dismiss", close);
   wireImportInput(input, take);
   wireImportBlock($, {
     id: "newProjDrop", linkId: "newProjLink", input, onFiles: take,

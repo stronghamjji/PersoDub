@@ -23,15 +23,22 @@ window.open = (...args) => { opened.push(args); return null; };
 globalThis.fetch = async (url) => {
   const u = String(url);
   if (u === "/api/settings") return json(200, { perso_utm: UTM });
+  if (u === "/api/dub/jobs") return json(200, { jobs: [{ id: "j1", kind: "dub", status: "running", title: "j1" }] });
   if (u === "/api/dub/jobs/j1") {
-    return json(200, { id: "j1", kind: "dub", status: "on_perso", dub_mode: "perso", perso_project_seq: 435920,
-                       perso_space_seq: 625615, logs: [], notices: [] });
+    return json(200, { id: "j1", kind: "dub", status: "on_perso", dub_mode: "perso", perso_project_seq: 400002,
+                       perso_space_seq: 600001, logs: [], notices: [] });
   }
   return new Promise(() => {});   // the rest of the server has not answered yet
 };
-// The page opens on the dub it was left on: this one.
-localStorage.setItem("persodub.layout.lastJobId", "j1");
+// A launch opens Home (owner, 2026-11-24), and the dub opens from there: from
+// its row in Up next, the one row this stand-in browser can reach (it has no
+// selector engine for the cards), the list saying it is still running.
+const made = [];
+const create = document.createElement.bind(document);
+document.createElement = (tag) => { const el = create(tag); made.push(el); return el; };
 await import("./app.mjs");
+await sleep(300);
+made.find((el) => el.className === "queue-row").click();
 await sleep(300);
 const $ = (id) => document.getElementById(id);
 
@@ -48,7 +55,7 @@ test("a dubbing done on Perso says so, with Open in Perso as its only button", (
 
 test("Open in Perso opens the project's page on Perso, tagged as the result button", () => {
   $("doneOpenPerso").click();
-  assert.deepEqual(opened, [[`https://perso.ai/en/workspace/vt/detail/435920?${UTM}&utm_content=result`, "_blank", "noopener"]]);
+  assert.deepEqual(opened, [[`https://perso.ai/en/workspace/vt/detail/400002?${UTM}&utm_content=result`, "_blank", "noopener"]]);
 });
 
 test.after(() => page.restore());

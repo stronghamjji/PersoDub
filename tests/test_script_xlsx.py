@@ -125,7 +125,7 @@ def test_the_file_is_named_after_the_project_as_shown_and_both_languages_the_way
 def test_a_perso_dubbing_s_sheet_is_its_script_read_back_from_perso(tmp_path, monkeypatch):
     class Perso:
         def get_project_script(self, seq, space_seq=None):
-            assert seq == 409873
+            assert seq == 400001
             return {"sentences": [
                 {"originalText": "안녕", "translatedText": "Hi there", "offsetMs": 270, "durationMs": 5940,
                  "speakerOrderIndex": 0},
@@ -135,7 +135,7 @@ def test_a_perso_dubbing_s_sheet_is_its_script_read_back_from_perso(tmp_path, mo
 
     monkeypatch.setattr(perso_client, "PersoClient", Perso)
     jid = state.job_store.create()
-    state.job_store.update(jid, status="done", dub_mode="perso", perso_project_seq=409873, project="clip_en",
+    state.job_store.update(jid, status="done", dub_mode="perso", perso_project_seq=400001, project="clip_en",
                            language_code="en", source_lang="ko", work_dir=str(tmp_path),
                            result={"out_path": str(tmp_path / "dubbed.mp4")})
     r = client.get(f"/api/dub/jobs/{jid}/script.xlsx")

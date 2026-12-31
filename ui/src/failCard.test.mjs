@@ -1,9 +1,6 @@
-// The failure card's Try again, run in the page itself: ui/src/app.mjs on the
-// stand-in browser of ui/testlib/stubDom.mjs, opening on a dub that failed.
-// The server answers Try again with the 409 a start gets when models are
-// missing (a local dub whose model was removed since). That answer reached
-// the screen as "[object Object]" under the button (2026-10-10); it is the
-// download dialog Resume opens, and Try again goes on once the model is in.
+// Start over on a dubbing that FAILED, run in the page itself: it opens the
+// Before dubbing card with the same video, as on a stopped one
+// (stoppedStartOver.test.mjs), and does not run it again as it was (owner, 2026-11-24).
 //
 // One page per process: app.mjs runs once, at the import below.
 //
@@ -16,41 +13,41 @@ import { installStubDom } from "../testlib/stubDom.mjs";
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json" } });
-const VOICE = { id: "qwen3-tts", role: "tts", name: "Qwen3-TTS", bytes: 4.5e9, hint: "", state: "not_downloaded" };
 
 const page = installStubDom(readFileSync(new URL("../../static/index.html", import.meta.url), "utf8"));
-const posted = [];
+const posted = [], asked = [];
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
-  if (opts.method === "POST") posted.push(u);
+  (opts.method === "POST" ? posted : asked).push(u);
+  if (u === "/api/dub/jobs") return json(200, { jobs: [{ id: "j1", kind: "dub", status: "running", title: "j1" }] });
   if (u === "/api/dub/jobs/j1") {
-    return json(200, { id: "j1", kind: "dub", status: "error", dub_mode: "local", error: "It stopped.", logs: [] });
+    return json(200, { id: "j1", kind: "dub", status: "error", error: "The voice engine ran out of memory.", dub_mode: "local", language_code: "ko", logs: [] });
   }
-  if (u === "/api/dub/jobs/j1/retry") {
-    return posted.length === 1
-      ? json(409, { detail: { missing: [{ ...VOICE, kind: "model" }], total_bytes: VOICE.bytes, free_bytes: 1e11 } })
-      : json(200, { job_id: "j2", status: "running" });
+  if (u === "/api/dub/jobs/j1/again") {
+    return json(200, { download_id: "d1", title: "clip.mp4", duration_sec: 70, ranges: null });
   }
-  if (u === "/api/models") return json(200, { models: [VOICE], platform: "mac" });
-  if (u === "/api/models/qwen3-tts/download") { VOICE.state = "ready"; return json(200, {}); }
   return new Promise(() => {});   // the rest of the server has not answered yet
 };
-// The page opens on the dub it was left on: this one.
-localStorage.setItem("persodub.layout.lastJobId", "j1");
+// A launch opens Home (owner, 2026-11-24), and the dub opens from there: from
+// its row in Up next, the one row this stand-in browser can reach (it has no
+// selector engine for the cards), the list saying it is still running.
+const made = [];
+const create = document.createElement.bind(document);
+document.createElement = (tag) => { const el = create(tag); made.push(el); return el; };
 await import("./app.mjs");
+await sleep(300);
+made.find((el) => el.className === "queue-row").click();
 await sleep(300);
 const $ = (id) => document.getElementById(id);
 
-test("Try again short of a model opens the download dialog, then tries again", async () => {
-  assert.equal(document.body.dataset.screen, "failed");
+test("Start over on a failed dubbing opens the Before dubbing card with its video", async () => {
+  assert.equal($("doneRetry").hidden, false);
   $("doneRetry").click();
-  await sleep(100);
+  await sleep(200);
+  assert.deepEqual(posted, ["/api/dub/jobs/j1/again"], "the video is held again; nothing is started");
   assert.equal($("doneRetryError").textContent, "");
-  assert.ok($("modelsNeededOverlay").classList.contains("open"), "the download dialog is open");
-
-  $("mnDownload").click();
-  await sleep(300);
-  assert.deepEqual(posted, ["/api/dub/jobs/j1/retry", "/api/models/qwen3-tts/download", "/api/dub/jobs/j1/retry"]);
+  // The card is being filled with that video (the rest of this server never answers).
+  assert.ok(asked.includes("/api/media/download/d1/waveform"), "the held video is the draft");
 });
 
 test.after(() => page.restore());

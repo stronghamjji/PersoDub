@@ -22,37 +22,18 @@ const words = () => [
   ["#homeBtn span", t("Home")],
   ["#newProjectBtn span", t("New project")],
   ["#retranslateBtn", t("Retranslate unfit lines")],
-  ["#remakeVoicesBtn", t("Remake voices")],
+  ["#remakeVoicesBtn", t("Apply changes")],
   ["#allAtOnceBtn", t("All at once")],
   ["#runPane .vtab:nth-child(1)", t("Original")],
   ["#runPane .vtab:nth-child(2)", t("Dubbed")],
   ['#eraseTabs [data-erase="erased"]', t("Erased")],
   ["#runTimeline .tl-wait", t("The timeline appears when dubbing is done")],
-  ["#projectClose", t("Cancel")],
-  ["#exportCloseBtn", t("Cancel")],
   ["#exportGoBtn", t("Download")],
-  ["#newProjClose", t("Cancel")],
   ["#mediaReplaceOverlay h2", t("Replace this video?")],
   ["#mediaReplaceOverlay .modal-body p", t("Cuts are reset.")],
-  // Help (the Home sidebar's): its title, the three tools, the links and OK.
-  // The fourth item is the Dub Agent, whose name is not translated.
-  ["#helpTitle", t("What {app} does")],
-  ["#helpOverlay .help-item:nth-child(1) b", t("Dubbing")],
-  ["#helpOverlay .help-item:nth-child(1) p", t("Voices a video in another language, in each speaker’s own voice. You get the dubbed video, its subtitles and a script you can fix line by line.")],
-  ["#helpOverlay .help-item:nth-child(1) .help-where", t("Local model (10 languages, 646 with OmniVoice; free) or Perso API (100+ languages in all, depending on the dubbing model; credits).")],
-  ["#helpOverlay .help-item:nth-child(2) b", t("Erase subtitles")],
-  // Erase subtitles says why, how and how long, a line each (owner, 2026-10-22).
-  ["#helpOverlay .help-item:nth-child(2) p:nth-of-type(1)", t("Why: Original subtitles left in the video overlap the translated ones.")],
-  ["#helpOverlay .help-item:nth-child(2) p:nth-of-type(2)", t("How: Fit the box → Erase subtitles → Dubbing → Burn in subtitles.")],
-  ["#helpOverlay .help-item:nth-child(2) .help-where", t("Time: About 10 min for a 10-second video (Local model).")],
-  ["#helpOverlay .help-item:nth-child(3) b", t("Save video")],
-  ["#helpOverlay .help-item:nth-child(3) p", t("Paste a YouTube, TikTok or Reels link. The video is fetched to this computer; Download saves it, or dub it or erase it from there.")],
-  ["#helpOverlay .help-item:nth-child(3) .help-where", t("This computer.")],
-  ["#helpOverlay .help-item:nth-child(4) p", t("Ask in plain words, such as “Korean dubbing for this link” or “make line 9 fit”. It works through the same tools and shows each step.")],
-  ["#helpOverlay .help-item:nth-child(4) .help-where", t("Claude Code, installed and signed in, or Codex, which the app can download and sign in.")],
+  // Help's links to the public guide and FAQ.
   ["#helpGuide", t("User guide")],
   ["#helpFaq", t("FAQ")],
-  ["#helpOk", t("OK")],
 ];
 
 // The run pane's Dubbed tab is off until there is a dubbing to show.

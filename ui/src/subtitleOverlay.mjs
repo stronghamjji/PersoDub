@@ -238,7 +238,7 @@ export function initSubtitleOverlay({ $, state, doneVideo, leftTabs, timeline, g
       const lay = subLayoutFor(i, lines);
       if (!lay) return null;
       // A line with no words ("Not translated") has nothing to draw, and its
-      // 0-wide box made the whole style unsaveable (Windows D12, 2026-10-07).
+      // 0-wide box made the whole style unsaveable (Windows, 2026-10-07).
       if (!lay.text.trim()) continue;
       out[String(i + 1)] = lay;
     }
@@ -300,6 +300,7 @@ export function initSubtitleOverlay({ $, state, doneVideo, leftTabs, timeline, g
       for (const side of ["l", "r"]) {
         const h = document.createElement("span");
         h.className = "sub-wh " + side;
+        h.dataset.press = "subtitle_width_" + side;
         subOvText.appendChild(h);
       }
     }
@@ -469,5 +470,5 @@ export function initSubtitleOverlay({ $, state, doneVideo, leftTabs, timeline, g
   }
 
   return { getSubStyle: () => subStyle, loadSubStyle, saveSubStyle, subCueOf, updateSubtitleNow,
-           subLinesChanged, syncVideoChrome, exportParams, paintCaptions: paintSubToolbar };
+           subLinesChanged, syncVideoChrome, exportParams, paintCaptions: paintSubToolbar, takeSrt: captions.takeSrt };
 }

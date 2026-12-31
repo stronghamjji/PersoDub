@@ -56,13 +56,14 @@
 // the timeline -- the player's clock (#videoTime), which then counts the kept
 // time the way the timeline does. It never reaches the script table or
 // `state`.
-import { escapeHtml, fmtClockTenths, fmtLength, modKey } from "./format.mjs";
+import { escapeHtml, fmtClockTenths } from "./format.mjs";
 import { lucide } from "./icons.mjs";
 import { lineVerdict } from "./scriptTable.mjs";
 import { numberSpeakers } from "./speakers.mjs";
 import { getDraft, setRanges, normalizeRanges, onDraftChange } from "./draft.mjs";
 import { t } from "./i18n.mjs";
 import { isAudio } from "./mediaKind.mjs";
+import { press } from "./events.mjs";
 import {
   totalOf, keptToSource, sourceToKept, playableFrom,
   split, removeClip, removeLeft, removeRight, sameRanges, createHistory,
@@ -79,28 +80,53 @@ export const TL_LABEL_PX = 58;
 // A second at zoom 1: the mockup's 77px (the mockup's at its middle zoom).
 export const TL_PPS = 77;
 
-// The ruler's time, the way the mockup writes it: 00:03, and 1:02:03 past an hour.
+// The ruler's time, hours always written as an editor writes them: 00:00:03
+// (owner, 2026-11-24).
+const two = (n) => String(n).padStart(2, "0");
 export function fmtRuler(sec) {
   const t = Math.max(0, Math.round(sec));
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  const two = (n) => String(n).padStart(2, "0");
-  return h ? `${h}:${two(m)}:${two(s)}` : `${two(m)}:${two(s)}`;
+  return `${two(Math.floor(t / 3600))}:${two(Math.floor((t % 3600) / 60))}:${two(t % 60)}`;
+}
+
+// The scroll that brings a lane fully into a view, or null when it is in it:
+// just far enough, down or up.
+export function laneScrollTop(lane, view, scrollTop) {
+  if (lane.bottom > view.bottom) return scrollTop + (lane.bottom - view.bottom);
+  if (lane.top < view.top) return scrollTop - (view.top - lane.top);
+  return null;
+}
+
+// Where the playhead is, to a tenth: 00:00:25.4 (the strip's big clock).
+export function fmtTimecode(sec) {
+  const tenths = Math.round(Math.max(0, Number(sec) || 0) * 10);
+  return `${fmtRuler(Math.floor(tenths / 10))}.${tenths % 10}`;
 }
 
 // How many seconds apart the labels stand at this scale: the first step that
-// leaves at least 200px between two -- 3s at zoom 1, as in the mockup.
-const LABEL_STEPS = [1, 2, 3, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+// leaves at least 120px between two -- 2s at zoom 1, and down to fifths of a
+// second zoomed all the way in (owner, 2026-11-26: zoomed in, the ruler says
+// finer times; 200px between two left it at every 2s with room to spare).
+const LABEL_STEPS = [0.2, 0.5, 1, 2, 3, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
 export function labelEvery(pps) {
-  return LABEL_STEPS.find((s) => s * pps >= 200) || 3600;
+  return LABEL_STEPS.find((s) => s * pps >= 120) || 3600;
 }
 
 // A film strip frame, as app/media_preview.py cuts them.
-const FRAME_W = 69, FRAME_H = 39;
-// However long a video, a clip draws at most this many frames; past it each
-// frame box is widened and its frame stretched to fill it.
+const FRAME_W = 320, FRAME_H = 180;
+// How tall the Erase tab draws them. The stylesheet's .tl-lane-film says the same.
+// 44: the strip under Erase subtitles is one thin line of whole frames, as HitPaw's is; the scene itself is
+// read off the big video above, which goes where the strip is pressed (owner, 2026-11-27; 108 until then).
+const FILM_H = 44;
+// Erase subtitles' strip: thin until its line is dragged up (owner, 2026-11-27,
+// "fixed is awkward"), the film growing with it. 72: the film and 14 either side.
+const STRIP_H = 72;
+const STRIP_KEY = "persodub.layout.eraseStripHeight";
+// However long a video, a clip draws at most this many frames at once.
 const MAX_TILES = 400;
 // Six speaker colours, then round again (the first two are the mockup's).
 const SPEAKER_COLOURS = 6;
+// A made voice's right edge, where a drag changes its length instead of its place (static/css/app.css).
+const VOICE_EDGE_PX = 6;
 
 /**
  * Wire the timeline, and the grips that size the panes around it, to a page.
@@ -113,8 +139,8 @@ const SPEAKER_COLOURS = 6;
  * @param {() => ({kind: string, id: string, name: string, media?: string}|null)} [deps.getMedia]
  *        the finished job's own video, for the video lane's name, film strip
  *        and waveform (GET /api/media/{kind}/{id}/...). `media` is the job's
- *        own mark: an audio project's lane is named Audio and has no film
- *        strip (ui/src/mediaKind.mjs)
+ *        own mark: an audio project has no film strip to ask for
+ *        (ui/src/mediaKind.mjs)
  * @param {() => object} deps.getSubStyle  the job's subtitle_style.json as the
  *        page holds it -- read late, because the page replaces the whole object
  *        when a job is opened
@@ -133,7 +159,6 @@ const SPEAKER_COLOURS = 6;
  * @param {() => void} deps.toggleDonePlay  the space bar's play/pause
  * @param {() => void} deps.markClippedNames  the projects list re-measures its
  *        names when the sidebar grip changes their column's width
- * @param {(url: string) => Promise<{width: number}>} [deps.loadImage]
  * @param {(url: string) => Promise<object>} [deps.fetchJson]
  *        how the film strip and the waveform are fetched; the tests hand fakes
  * @param {() => any} [deps.getPlayerClock]  the clock under the player, which
@@ -157,6 +182,9 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
                                  // and no voice legend, only the video and captions.
                                  ownSubtitles = () => false,
                                  getJoin = () => null, changeJoinVideo = () => {},
+                                 // A voice made from text, on its video: the function that keeps a line
+                                 // at a new second (line number, start), or null on any other job.
+                                 getMoveLine = () => null,
                                  loadImage = defaultLoadImage, fetchJson = defaultFetchJson }) {
   // There is no floor under the scale: Fit has to show the whole video at
   // once however long it is. A floor of 10px a second kept a 26-minute job
@@ -200,8 +228,29 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   //   lane    {text, cls, pct} for the Erase lane, or null for none
   //   locked  the cuts cannot change
   let erase = null;
+  let stripH = STRIP_H;
+  // As the stylesheet tells the strip from a timeline (app.css, "The strip").
+  const stripUp = () => document.body.dataset.screen === "erase" && !($("eraseBody") || {}).hidden;
+  // 208: the film at its frames' own 180, past which they would only blur.
+  const stripLimits = () => [STRIP_H, Math.max(STRIP_H, Math.min(208, Math.round(window.innerHeight * 0.35)))];
+  function setStripHeight(h) {
+    if (h === stripH) return;
+    stripH = h;
+    $("timeline").style.setProperty("--erase-h", `${h}px`);
+    $("timeline").style.setProperty("--film-h", `${h - STRIP_H + FILM_H}px`);
+    if (erase) drawTimelineTrack();   // the frames are as wide as the film is tall
+  }
   const jobClip = () => (erase && erase.strip && erase.strip !== "draft" ? erase.strip : null);
   const locked = () => !!erase && !!erase.locked;
+  // Erase subtitles before the erase (owner, 2026-11-27, as HitPaw's strip is): the strip is the whole
+  // video and the block frames the part to erase, so an end pulled in can be seen pulled back out.
+  // shortcut: a draft already cut into several pieces is drawn as before, the pieces end to end.
+  const whole = () => {
+    const full = mode === "draft" && erase && erase.strip === "draft" && clips && clips.length === 1
+      ? (getDraft() || {}).duration : 0;
+    return full > 0 ? [[0, Math.max(full, clips[0][1])]] : null;
+  };
+  const drawn = () => whole() || clips;
 
   // A video brought into this finished audio project (getJoin): the two
   // lanes as drawn, splits kept as splits, and the speed -- ui/src/joinCuts.mjs's
@@ -239,15 +288,17 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   // ---- The pictures of the video: film strip and waveform ---------------------
   // Fetched once per URL and kept for the session; the strip is drawn in the
   // plain clip colour until they arrive, then drawn again.
-  const pictures = new Map();   // url -> "loading" | "failed" | loaded value
+  // One that could not be fetched is not kept: the next draw asks again (a
+  // stopped job has no sound to draw until it has finished).
+  const pictures = new Map();   // url -> "loading" | loaded value
   function picture(url, load) {
     if (!pictures.has(url)) {
       pictures.set(url, "loading");
       load(url).then((v) => { pictures.set(url, v); drawTimelineTrack(); },
-                     () => { pictures.set(url, "failed"); });
+                     () => { pictures.delete(url); });
     }
     const v = pictures.get(url);
-    return v === "loading" || v === "failed" ? null : v;
+    return v === "loading" ? null : v;
   }
 
   function mediaNow() {
@@ -265,10 +316,8 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
 
   // The film strip for [a, b] of the video, drawn `w` pixels wide and `h`
   // tall, standing `x` pixels into the track. Every frame box is a frame's own
-  // size: a 26-minute job at zoom 1 is 1,800 boxes, so only the ones within a
-  // screen of the part on show are in the page, and a scroll draws the rest as
-  // they come. (Widening the boxes to fit a cap of 400 stretched every frame
-  // sideways on a long video -- owner, 2026-10-14.)
+  // size, so only the ones within a screen of the part on show are in the
+  // page, and a scroll draws the rest as they come.
   // `media.strip` and `full` are the brought-in video's: its strip's own
   // address, and its own length (the strip's length is the sound's).
   function filmHtml(media, a, b, w, h, x, full) {
@@ -294,7 +343,8 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   }
 
   function filmTiles(f, k0, k1) {
-    const full = f.full || videoLength();
+    // The length the strip's frames are spread over: the whole video.
+    const full = f.full || (jobClip() ? jobClip().duration : (getDraft() || {}).duration || totalOf(clips || []));
     f.k0 = k0; f.k1 = k1;
     let tiles = "";
     for (let k = k0; k < k1; k++) {
@@ -315,6 +365,15 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
       const [k0, k1] = filmRange(f);
       if (k0 !== f.k0 || k1 !== f.k1) el.innerHTML = filmTiles(f, k0, k1);
     }
+    for (const el of track.querySelectorAll("i[data-wave]")) {
+      const f = waves[+el.dataset.wave];
+      if (!f) continue;
+      const [x0, x1] = waveRange(f);
+      if (x0 === f.x0 && x1 === f.x1) continue;
+      el.style.left = `${x0.toFixed(1)}px`;
+      el.style.width = `${(x1 - x0).toFixed(1)}px`;
+      el.innerHTML = wavePart(f, x0, x1);
+    }
   }
   let filmsQueued = false;
   function scheduleFilms() {
@@ -324,31 +383,50 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(run); else run();
   }
 
-  // The loudness of [a, b] of the video as bars, one per value.
-  function waveHtml(media, a, b) {
-    const url = `/api/media/${media.kind}/${encodeURIComponent(media.id)}/waveform`;
-    return waveSvg(picture(url, fetchJson), a, b);
-  }
+  // The waves on the track right now, as the film strips above.
+  let waves = [];
 
-  // The length the video lane stands for: the whole video, or its metadata.
-  function videoLength() {
-    if (mode === "draft") return jobClip() ? jobClip().duration : (getDraft() || {}).duration || totalOf(clips || []);
-    return timelineDuration;
+  // The loudness of the video from `a` seconds on, in a box `w` pixels wide
+  // standing `x` pixels into the track. Only the part on show and a screen
+  // either side is drawn, as many values as it has pixels: zoomed in the wave
+  // shows more of the sound (owner, 2026-11-26), and a long video zoomed all
+  // the way in is still a few thousand points.
+  // `speed` is a brought-in video's audio speed: that many seconds of the
+  // sound to one of the strip.
+  function waveHtml(media, a, w, x, speed = 1) {
+    const url = `/api/media/${media.kind}/${encodeURIComponent(media.id)}/waveform`;
+    const wave = picture(url, fetchJson);
+    if (!wave) return "";
+    const f = { wave, a, w, x, speed };
+    const [x0, x1] = waveRange(f);
+    const i = waves.push(f) - 1;
+    return `<i data-wave="${i}" style="left:${x0.toFixed(1)}px;width:${(x1 - x0).toFixed(1)}px">${wavePart(f, x0, x1)}</i>`;
+  }
+  // In whole screens, so a scroll within one draws nothing again.
+  function waveRange(f) {
+    const room = Math.max(1, timelineRoom);
+    const x0 = Math.max(0, (Math.floor((timelineAt * timelinePps - f.x) / room) - 1) * room);
+    return [Math.min(x0, f.w), Math.min(f.w, x0 + 3 * room)];
+  }
+  function wavePart(f, x0, x1) {
+    f.x0 = x0; f.x1 = x1;
+    return waveSvg(f.wave, f.a + (x0 * f.speed) / timelinePps, f.a + (x1 * f.speed) / timelinePps, x1 - x0);
   }
 
   // ---- Drawing -----------------------------------------------------------------
 
-  // A styled tooltip, not the browser's slow native one: data-tip (and
-  // data-tip-key, the shortcut) drive a pure-CSS tooltip that shows on hover
-  // and on keyboard focus alike (see [data-tip] in the stylesheet).
+  // A styled tooltip, not the browser's slow native one: data-tip drives a
+  // pure-CSS tooltip that shows on hover and on keyboard focus alike (see
+  // [data-tip] in the stylesheet). It says what the button does; the shortcut
+  // keys are listed in Settings (owner, 2026-11-30).
   // aria-label stays -- that is what a screen reader reads.
-  const tool = (id, icon, size, label, key = "") =>
-    `<button class="tl-tool" id="${id}" type="button" data-tip="${label}"${key ? ` data-tip-key="${key}"` : ""} aria-label="${label}">${lucide(icon, size)}</button>`;
+  const tool = (id, icon, size, label) =>
+    `<button class="tl-tool" id="${id}" type="button" data-tip="${label}" aria-label="${label}">${lucide(icon, size)}</button>`;
 
   const cutToolsHtml = () =>
-    `<span class="tl-tools">${tool("tlUndo", "undo-2", 15, t("Undo"), `${modKey()}+Z`)}${tool("tlRedo", "redo-2", 15, t("Redo"), `Shift+${modKey()}+Z`)}<span class="tl-sep"></span>`
-    + `${tool("tlSplit", "gap-horizontal", 13.8, t("Split at playhead"), `${modKey()}+B`)}${tool("tlDelLeft", "split-left", 13.8, t("Delete left of playhead"))}`
-    + `${tool("tlDelRight", "split-right", 13.8, t("Delete right of playhead"))}${tool("tlDelete", "trash", 16.2, t("Delete selected"), "Delete")}</span>`;
+    `<span class="tl-tools">${tool("tlUndo", "undo-2", 15, t("Undo"))}${tool("tlRedo", "redo-2", 15, t("Redo"))}<span class="tl-sep"></span>`
+    + `${tool("tlSplit", "gap-horizontal", 13.8, t("Split at playhead"))}${tool("tlDelLeft", "split-left", 13.8, t("Delete left of playhead"))}`
+    + `${tool("tlDelRight", "split-right", 13.8, t("Delete right of playhead"))}${tool("tlDelete", "trash", 16.2, t("Delete selected"))}</span>`;
 
   // The audio speed in the owner's fixed steps: a small button beside the
   // Audio lane's name that says the speed, and the menu of the steps it
@@ -383,13 +461,13 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
       </span>`;
     return `
     <div class="tl-head">
+      <span class="tl-clock" id="timelineClock">${fmtTimecode(clockAt(getVideo().currentTime || 0))}</span>
       ${left}
-      <span class="tl-clock" id="timelineClock">${getClock()}</span>
       <span class="tl-zoom">
-        <button class="tl-zbtn" id="tlZoomFit" type="button" data-tip="${t("Fit the whole video")}" data-tip-key="0" aria-label="${t("Fit the whole video")}">${lucide("scan-eye", 16.8)}</button>
-        <button class="tl-zbtn" id="tlZoomOut" type="button" data-tip="${t("Zoom out")}" data-tip-key="-" aria-label="${t("Zoom out")}">${lucide("zoom-out", 16.8)}</button>
-        <input class="tl-zslider" id="tlZoomLevel" type="range" step="0.01" aria-label="${t("Zoom")}">
-        <button class="tl-zbtn" id="tlZoomIn" type="button" data-tip="${t("Zoom in")}" data-tip-key="+" aria-label="${t("Zoom in")}">${lucide("zoom-in", 16.8)}</button>
+        <button class="tl-zbtn" id="tlZoomFit" type="button" data-tip="${t("Fit the whole video")}" aria-label="${t("Fit the whole video")}">${lucide("scan-eye", 16.8)}</button>
+        <button class="tl-zbtn" id="tlZoomOut" type="button" data-tip="${t("Zoom out")}" aria-label="${t("Zoom out")}">${lucide("zoom-out", 16.8)}</button>
+        <input class="tl-zslider" id="tlZoomLevel" data-press="timeline_zoom" type="range" step="0.01" aria-label="${t("Zoom")}">
+        <button class="tl-zbtn" id="tlZoomIn" type="button" data-tip="${t("Zoom in")}" aria-label="${t("Zoom in")}">${lucide("zoom-in", 16.8)}</button>
       </span>
       <button class="tl-fold" id="timelineFold" type="button" aria-label="${t("Fold the timeline")}">
         ${lucide("chevron-down", 14)}
@@ -401,26 +479,28 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     // The lane's word is put in the language here, where it is drawn: one
     // call below is pinned by its source (indexHtml.test.mjs).
     const name = (cls, icon, size, text, lead = "") => `<div class="tl-name ${cls}">${lead || lucide(icon, size)}<span>${t(text)}</span></div>`;
-    // The first lane is the file itself: a video, or an audio project's sound.
-    // With a video brought in, the picture's lane comes first, with the way
-    // to swap the video at its right end, and the sound's has its speed there.
-    const file = joined()
-      ? `<div class="tl-name tl-name-join">${lucide("square-play", 12.3)}<span>${t("Video")}</span>`
-        + `<button class="tl-swap" id="tlJoinSwap" type="button">${t("Change the video")}</button></div>`
-        + `<div class="tl-name tl-name-video">${lucide("volume-2", 11)}<span>${t("Audio")}</span>${speedHtml()}</div>`
-      : isAudio(mediaNow()) ? name("tl-name-video", "volume-2", 11, "Audio")
-      : name("tl-name-video", "square-play", 12.3, "Video");
     if (mode === "draft") {
       if (!clips) return "";
-      return file
+      // An erase works on the picture, so its clips are the video's frames
+      // (owner, 2026-11-26); before a dub they are its sound (2026-11-24).
+      return (erase ? name("tl-name-video tl-name-film", "film", 12, "Video") : name("tl-name-video", "volume-2", 11, "Audio"))
         + (erase && erase.lane ? name("tl-name-erase", "eraser", 12, "Erase") : "");
     }
     const on = getSubStyle().enabled;
     const eye = `<button class="tl-eye${on ? " on" : ""}" id="tlSubEye" type="button"
             title="${t("Captions on or off")}" aria-label="${t("Captions on or off")}">${lucide(on ? "eye" : "eye-off", 12)}</button>`;
-    return file
-      + (ownSubtitles() ? "" : name("tl-name-org", "volume-2", 11, "Original")
-        + name("tl-name-dub", "volume-2", 11, "Translated"))
+    const speakers = Math.max(1, numberSpeakers(timelineLines).size);
+    // With a video brought in, the picture's lane comes first, with the way
+    // to swap the video at its right end, and the sound's has its speed there.
+    const sound = joined()
+      ? `<div class="tl-name tl-name-join">${lucide("square-play", 12.3)}<span>${t("Video")}</span>`
+        + `<button class="tl-swap" id="tlJoinSwap" type="button">${t("Change the video")}</button></div>`
+        + `<div class="tl-name tl-name-video">${lucide("volume-2", 11)}<span>${t("Audio")}</span>${speedHtml()}</div>`
+      : name("tl-name-wave", "volume-2", 11, "Audio");
+    const lanes = sound + (ownSubtitles() ? ""
+      : Array.from({ length: speakers }, (_, i) => `<div class="tl-name tl-name-spk tl-s${(i % SPEAKER_COLOURS) + 1}">`
+        + `<b class="tl-spk">${i + 1}</b><span>${t("Speaker {n}", { n: i + 1 })}</span></div>`).join(""));
+    return lanes
       + name(`tl-name-caps${on ? "" : " off"}`, "", 0, "Captions", eye);
   }
 
@@ -456,6 +536,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     if (erase) return;
     if (timelineLines.length && timelineDuration) {
       mode = "job";
+      $("timeline").classList.toggle("tl-moves", !!getMoveLine());
       renderShell();
       return;
     }
@@ -583,7 +664,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     const left = span[0] * timelinePps;
     const width = Math.max(3, (span[1] - span[0]) * timelinePps);
     return `<button type="button" class="tl-blk ${cls}"${stop ? "" : ' tabindex="-1"'}
-    data-start="${l.start}" data-end="${l.end}"
+    data-start="${l.start}" data-end="${l.end}" data-press="timeline_line"
     style="left:${left.toFixed(1)}px;width:${width.toFixed(1)}px"
     title="${escapeHtml(text || t("Line {n}", { n: l.line }))}">${inner}</button>`;
   }
@@ -591,7 +672,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   // How long the strip is in its own time: the kept clips of a draft, the
   // longer lane with a video brought in, the video otherwise.
   function stripLen() {
-    if (mode === "draft") return totalOf(clips || []);
+    if (mode === "draft") return totalOf(drawn() || []);
     return joined() ? joinedLength(jstate) : timelineDuration;
   }
   // The scale for the room there is: 77px a second times the zoom. Fit is the
@@ -599,7 +680,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   // so there is nothing left to scroll.
   function fitZoom() {
     const len = stripLen();
-    const room = Math.max(1, timelineRoom - TL_TAIL_PX);
+    const room = Math.max(1, timelineRoom - (erase ? 0 : TL_TAIL_PX));
     return len > 0 ? Math.min(TL_ZOOM_MAX, room / len / TL_PPS) : 1;
   }
   // Fit starts the strip at 00:00. Zooming around the playhead as the other
@@ -617,8 +698,10 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   function rulerHtml(width) {
     const every = labelEvery(timelinePps);
     let labels = "";
-    for (let s = 0; s * timelinePps <= width - TL_LABEL_PX / 2; s += every) {
-      labels += `<span style="left:${(s * timelinePps).toFixed(1)}px">${fmtRuler(s)}</span>`;
+    // Counted, not added up: fifths of a second summed drift off the tenth.
+    // Under a second apart the labels are written to the tenth, all of them.
+    for (let i = 0, s = 0; s * timelinePps <= width - TL_LABEL_PX / 2; s = ++i * every) {
+      labels += `<span style="left:${(s * timelinePps).toFixed(1)}px">${every < 1 ? fmtTimecode(s) : fmtRuler(s)}</span>`;
     }
     return `<div class="tl-ruler" style="--tl-step:${(every * timelinePps / 10).toFixed(2)}px">${labels}</div>`;
   }
@@ -641,14 +724,17 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
       timelineZoom = fitZoom();
       timelineAt = 0;
     }
+    // Erase subtitles has no zoom to press: its strip is always the whole length, edge to edge.
+    if (erase) { timelineZoom = fitZoom(); timelineAt = 0; }
     timelineZoom = Math.min(TL_ZOOM_MAX, Math.max(minZoom(), timelineZoom));
     timelinePps = TL_PPS * timelineZoom;
     films = [];
+    waves = [];
     const lanes = mode === "draft" ? draftLanesHtml() : jobLanesHtml();
     const len = stripLen();
     // At least the room, so the ruler runs the whole way across; a bit past the
     // end, so the last clip's edge is not flush with the scrollbar's.
-    const width = Math.max(timelineRoom, len * timelinePps + (len ? TL_TAIL_PX : 0));
+    const width = Math.max(timelineRoom, len * timelinePps + (len && !erase ? TL_TAIL_PX : 0));
     track.innerHTML = `<div class="tl-inner" style="width:${width.toFixed(0)}px">
     ${rulerHtml(width)}
     ${lanes}
@@ -663,26 +749,25 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
 
   function jobLanesHtml() {
     const media = getMedia();
-    const w = timelineDuration * timelinePps;
-    const name = media ? escapeHtml(media.name || "") : "";
-    // With a video brought in, every line is drawn where its sound lands on
-    // the strip, and not at all where its sound was cut away.
+    // Stacked as an editor stacks tracks (owner, 2026-11-24): the waveform of
+    // the sound the player is on, then a lane per speaker with the translated
+    // words of their lines (a line no speaker was found for is Speaker 1's),
+    // then the captions. No picture, and nothing of the original's words.
+    // With a video brought in, the sound is its kept parts under the picture's,
+    // and every line is drawn where its sound lands on the strip, and not at
+    // all where its sound was cut away.
     const jn = joined();
     const where = (a, b) => (jn ? lineSpan(jstate, a, b) : [a, b]);
-    const video = jn ? joinLanesHtml(media, name) : `<div class="tl-lane tl-lane-video"><div class="tl-vclip" style="left:0;width:${w.toFixed(1)}px">
-      <div class="tl-vcap">${name}<b>${fmtLength(timelineDuration)}</b></div>
-      ${media ? filmHtml(media, 0, timelineDuration, w, 39, 0) : ""}
-      <div class="tl-wave">${media ? waveHtml(media, 0, timelineDuration) : ""}</div></div></div>`;
-
-    // Each speaker wears a colour on the top edge of their lines.
+    const wave = jn ? joinLanesHtml(media)
+      : `<div class="tl-lane tl-lane-wave"><div class="tl-wave" style="width:${(timelineDuration * timelinePps).toFixed(1)}px">${media ? waveHtml(media, 0, timelineDuration * timelinePps, 0) : ""}</div></div>`;
     const speakers = numberSpeakers(timelineLines);
-    let voices = "";
-    let originals = "";
+    const lanes = Array.from({ length: Math.max(1, speakers.size) }, () => "");
     for (const l of timelineLines) {
       const span = where(l.start, l.end);
       if (!span) continue;
       const who = speakers.get(l.speaker) || 1;
       const spk = ` tl-s${((who - 1) % SPEAKER_COLOURS) + 1}`;
+      let voices = "";
       // The words alone: the line's number lives in the script table, not here (user, 2026-09-30).
       const label = escapeHtml(l.text || "");
       if (l.audio_sec == null) {
@@ -707,7 +792,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
             + `width:${((jn ? over / jstate.tempo : over) * timelinePps).toFixed(1)}px" title="${escapeHtml(tip)}"></span>`;
         }
       }
-      originals += timelineBlock(l, "tl-org", l.source || "", escapeHtml(l.source || ""), false, span);
+      lanes[who - 1] += voices;
     }
 
     // The subtitle lane: when each line's words are on screen. The user drags
@@ -716,7 +801,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     let caps = "";
     // With a video brought in the blocks have no ends to pull: a pull is in
     // the sound's own seconds, and the strip there is the joined video's.
-    const hdl = (side) => (jn ? "" : `<span class="tl-hdl ${side}"></span>`);
+    const hdl = (side, end) => (jn ? "" : `<span class="tl-hdl ${side}" data-press="timeline_subtitle_${end}"></span>`);
     timelineLines.forEach((l, idx) => {
       const c = subCueOf(l, idx);
       const span = where(c.start, c.end);
@@ -724,22 +809,22 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
       const words = escapeHtml(l.text || "");
       const exdot = getSubStyle().widths[String(idx + 1)] != null
         ? `<span class="tl-exdot" title="${t("Back to the all-lines width")}">✱</span>` : "";
-      caps += `<div class="tl-cap" data-idx="${idx}"
+      caps += `<div class="tl-cap" data-idx="${idx}" data-press="timeline_subtitle"
       style="left:${(span[0] * timelinePps).toFixed(1)}px;width:${Math.max(8, (span[1] - span[0]) * timelinePps).toFixed(1)}px"
-      title="${words}">${hdl("l")}<span
-      class="tl-cap-txt">${words}</span>${hdl("r")}${exdot}</div>`;
+      title="${words}">${hdl("l", "start")}<span
+      class="tl-cap-txt">${words}</span>${hdl("r", "end")}${exdot}</div>`;
     });
-    const voiceLanes = ownSubtitles() ? "" : `
-    <div class="tl-lane tl-lane-org">${originals}</div>
-    <div class="tl-lane tl-lane-dub">${voices}</div>`;
-    return `<div class="tl-lanes">${video}${voiceLanes}
-    <div class="tl-lane tl-lane-caps${getSubStyle().enabled ? "" : " off"}">${caps}</div></div>`;
+    // A job made from the person's own subtitles has no voices.
+    const voiceLanes = ownSubtitles() ? ""
+      : lanes.map((html, i) => `<div class="tl-lane tl-lane-spk tl-s${(i % SPEAKER_COLOURS) + 1}">${html}</div>`).join("");
+    return `<div class="tl-lanes">${wave}${voiceLanes}
+    <div class="tl-lane tl-lane-caps${getSubStyle().enabled ? "" : " off"}${ownSubtitles() ? " movable" : ""}">${caps}</div></div>`;
   }
 
   // A brought-in video's two lanes: the picture's kept parts as film strips,
-  // then the sound's as its waveform under its name and how long the part
-  // plays, both laid end to end in joined time; the clicked clip ringed.
-  function joinLanesHtml(media, name) {
+  // then the sound's as their waveform, as a draft's clips are, both laid
+  // end to end in joined time; the clicked clip ringed.
+  function joinLanesHtml(media) {
     const id = encodeURIComponent(media ? media.id : "");
     const film = { kind: "join", id, strip: `/api/media/join/${id}/filmstrip?v=${jgen}` };
     const lane = (which, speed, inner) => {
@@ -756,8 +841,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
       return html;
     };
     const picture = lane("video", 1, (a, b, w, x) => filmHtml(film, a, b, w, 55, x, jfor.video.duration));
-    const sound = lane("audio", jstate.tempo, (a, b) => `<div class="tl-vcap">${name}<b>${fmtLength((b - a) / jstate.tempo)}</b></div>`
-      + `<div class="tl-wave">${media ? waveHtml(media, a, b) : ""}</div>`);
+    const sound = lane("audio", jstate.tempo, (a, b, w, x) => `<div class="tl-wave">${media ? waveHtml(media, a, w, x, jstate.tempo) : ""}</div>`);
     return `<div class="tl-lane tl-lane-join">${picture}</div><div class="tl-lane tl-lane-video">${sound}</div>`;
   }
 
@@ -771,26 +855,32 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     const media = mediaNow();
     let x = 0;
     let html = "";
-    clips.forEach(([a, b], i) => {
+    const pieces = drawn();
+    // The part to erase, where the strip is the whole video: before the erase, and of an erase's own video.
+    const span = whole() ? clips[0] : erase && erase.lane && erase.lane.span;
+    pieces.forEach(([a, b], i) => {
       const w = (b - a) * timelinePps;
       html += `<div class="tl-vclip tl-cut${i === selected ? " sel" : ""}" data-i="${i}"
-      style="left:${x.toFixed(1)}px;width:${Math.max(1, w - 2).toFixed(1)}px">${media ? filmHtml(media, a, b, w, 55, x) : ""}<div class="tl-wave">${media ? waveHtml(media, a, b) : ""}</div></div>`;
+      style="left:${x.toFixed(1)}px;width:${Math.max(1, w - 2).toFixed(1)}px">${erase ? (media ? filmHtml(media, a, b, w, stripH - STRIP_H + FILM_H, x) : "")
+        : `<div class="tl-wave">${media ? waveHtml(media, a, w, x) : ""}</div>`}</div>`;
       x += w;
       // Where this piece meets the next: the 2px gap above is otherwise too
       // faint to read as a cut (two near-identical video frames either side
       // of it), so a thin accent line marks the seam. Not after the last piece.
-      if (i < clips.length - 1) html += `<div class="tl-seam" style="left:${(x - 2).toFixed(1)}px;width:2px"></div>`;
+      if (i < pieces.length - 1) html += `<div class="tl-seam" style="left:${(x - 2).toFixed(1)}px;width:2px"></div>`;
     });
-    return `<div class="tl-lanes"><div class="tl-lane tl-lane-video">${html}</div>${eraseLaneHtml(x)}</div>`;
+    return `<div class="tl-lanes"><div class="tl-lane tl-lane-video${erase ? " tl-lane-film" : ""}">${html}</div>${eraseLaneHtml(...(span ? [(span[1] - span[0]) * timelinePps, span[0] * timelinePps] : [x]))}</div>`;
   }
 
   // The Erase lane: one block the length of everything kept, which is exactly
-  // what the erase works on, and how far along it is.
-  function eraseLaneHtml(width) {
+  // what the erase works on, and how far along it is. Before the erase its
+  // ends are handles (the drag is below, with the subtitle lane's).
+  function eraseLaneHtml(width, left = 0) {
     const lane = erase && erase.lane;
     if (!lane) return "";
+    const ends = !locked() && erase.strip === "draft";
     return `<div class="tl-lane tl-lane-erase"><div class="et-seg${lane.cls ? ` ${lane.cls}` : ""}"
-      style="left:0;width:${Math.max(1, width - 2).toFixed(1)}px;--pct:${lane.pct || 0}%">${escapeHtml(lane.text)}</div></div>`;
+      style="left:${left.toFixed(1)}px;width:${Math.max(1, width - 2).toFixed(1)}px;--pct:${lane.pct || 0}%">${ends ? '<i class="et-hdl l"></i>' : ""}${escapeHtml(lane.text)}${ends ? '<i class="et-hdl r"></i>' : ""}</div></div>`;
   }
 
   function paintTimelineZoom() {
@@ -810,15 +900,17 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   // Zooms around the playhead, the way an editor's timeline does: the moment
   // under the playhead stays put on screen, and the strip stretches or shrinks
   // around it. Off-screen playhead: the middle of the view holds instead.
-  function setTimelineZoom(zoom) {
+  // Around the playhead, or around x (px into the view) when the pointer says where.
+  function setTimelineZoom(zoom, x = null) {
     zoom = Math.min(TL_ZOOM_MAX, Math.max(minZoom(), zoom));
     if (Math.abs(zoom - timelineZoom) < 1e-9) return;
     const track = $("timelineTrack");
-    const t = joined() ? joined().time() : timeOnStrip(getVideo().currentTime || 0);
+    let t = joined() ? joined().time() : timeOnStrip(getVideo().currentTime || 0);
     let frac = 0.5;
     if (track && track.clientWidth) {
-      const f = (t * timelinePps - track.scrollLeft) / track.clientWidth;
+      const f = x == null ? (t * timelinePps - track.scrollLeft) / track.clientWidth : x / track.clientWidth;
       if (f >= 0 && f <= 1) frac = f;
+      if (x != null) t = (track.scrollLeft + frac * track.clientWidth) / timelinePps;
     }
     timelineZoom = zoom;
     drawTimelineTrack();
@@ -833,7 +925,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   // where that moment of the sound lands in joined time.
   function timeOnStrip(t) {
     if (joined()) return sourceToKept(jstate.audio, t) / jstate.tempo;
-    return mode === "draft" && clips ? sourceToKept(clips, t) : t;
+    return mode === "draft" && clips ? sourceToKept(drawn(), t) : t;
   }
 
   // Everything on the strip that stands for one moment: the playhead, the bars
@@ -849,8 +941,10 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     const x = (jn ? jn.time() : timeOnStrip(t)) * timelinePps;
     head.style.left = `${x.toFixed(1)}px`;
     if (mode === "job") {
-      for (const blk of $("timeline").querySelectorAll(".tl-voice, .tl-org")) {
-        blk.classList.toggle("tl-now", isNowLine(t, blk));
+      for (const blk of $("timeline").querySelectorAll(".tl-voice")) {
+        const now = isNowLine(t, blk);
+        blk.classList.toggle("tl-now", now);
+        if (now) followLane(blk.parentElement);
       }
     }
     followPlayhead(x);
@@ -945,6 +1039,15 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   let followUntil = 0;      // do not follow before this moment
   let followedTo = -1;      // the last scroll position WE set, so the strip's
                             // scroll listener can tell our scrolling from theirs
+  // While it plays, the lane of the line being spoken is scrolled into view
+  // when the speakers run below or above what the strip shows (owner, 2026-11-24).
+  function followLane(lane) {
+    const body = $("timeline").querySelector(".tl-body");
+    if (!lane || !body || !lane.getBoundingClientRect || getVideo().paused) return;
+    const to = laneScrollTop(lane.getBoundingClientRect(), body.getBoundingClientRect(), body.scrollTop);
+    if (to != null) body.scrollTop = to;
+  }
+
   function followPlayhead(x) {
     const track = $("timelineTrack");
     if (!track || getVideo().paused || getVideo().seeking || Date.now() < followUntil) return;
@@ -959,6 +1062,11 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
 
   // The moving parts, from the moment paintPlayhead already read. Nothing here
   // asks the video anything -- that would be the same sum done twice.
+  // The strip's clock counts kept time on a draft, as the player's does.
+  // A draft with no video yet is at 00:00:00.0.
+  // With a video brought in it is the joined time, as the playhead is.
+  const clockAt = (t) => (joined() ? joined().time() : mode !== "draft" ? t : clips ? sourceToKept(clips, t) : 0);
+
   function paintTimeline(t, total, clock) {
     if (!mode) return;   // nothing drawn
     if (mode === "draft") {
@@ -975,7 +1083,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
       // drawn to the last line's end until then, so draw it again for the true one.
       renderTimeline(timelineLines, total);
     }
-    $("timelineClock").textContent = clock;
+    $("timelineClock").textContent = fmtTimecode(clockAt(t));
     paintTimelineAt(t);
   }
 
@@ -1001,7 +1109,8 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
 
   function undo() { const c = !locked() && history && history.undo(); if (c) { selected = -1; commitClips(c); } }
   function redo() { const c = !locked() && history && history.redo(); if (c) { selected = -1; commitClips(c); } }
-  function splitAtPlayhead() { if (!locked()) applyClips(clips && split(clips, getVideo().currentTime || 0)); }
+  // Not on Erase subtitles: there the part to erase is one stretch, its two ends dragged (owner, 2026-11-27).
+  function splitAtPlayhead() { if (!locked() && !erase) applyClips(clips && split(clips, getVideo().currentTime || 0)); }
   function deleteSelected() {
     if (!clips || selected < 0 || locked()) return;
     const next = removeClip(clips, selected);
@@ -1074,12 +1183,22 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   $("timeline").addEventListener("scroll", (e) => {
     if (e.target.id === "timelineTrack" && timelinePps) {
       timelineAt = e.target.scrollLeft / timelinePps;
-      scheduleFilms();
       // Anything that did not come from followPlayhead is the viewer scrolling,
       // and following gets out of the way for a while.
       if (Math.abs(e.target.scrollLeft - followedTo) >= 1) followUntil = Date.now() + FOLLOW_PAUSE_MS;
+      scheduleFilms();
     }
   }, true);
+
+  // Premiere's Alt and wheel, and only that (owner, 2026-11-26): the wheel
+  // with Alt (the Mac's Option) zooms a little at a time around the pointer.
+  // A trackpad's pinch comes as a wheel with Ctrl, so it does not zoom here. 400px of wheel is e times, so a notch is about 1.28.
+  $("timeline").addEventListener("wheel", (e) => {
+    if (!e.altKey) return;
+    e.preventDefault();
+    setTimelineZoom(timelineZoom * Math.exp(-e.deltaY / 400),
+                    e.clientX - $("timelineTrack").getBoundingClientRect().left);
+  }, { passive: false });
 
   // The slider: the zoom, on a log scale so every step feels the same size.
   $("timeline").addEventListener("input", (e) => {
@@ -1111,11 +1230,10 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     if (mode === "draft") { onDraftClick(e); return; }
     if (joined() && onJoinClick(e)) return;
     const blk = e.target.closest(".tl-blk");
-    if (!blk) return;
-    const which = blk.classList.contains("tl-org") ? "original" : "dubbed";
+    if (!blk || Date.now() - movedAt < 300) return;
     const start = +blk.dataset.start;
     const end = +blk.dataset.end;
-    showVideoSource(which)
+    showVideoSource("dubbed")
       .then(() => playRange(getVideo(), start, end))
       .catch(() => {});
   });
@@ -1185,41 +1303,58 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     const draftOn = mode === "draft" && $("timeline").offsetWidth > 0;
     if (document.body.dataset.screen !== "done" && !draftOn) return;
     if (e.isComposing) return;
-    if (e.target.closest("input, textarea, select, button, a, [contenteditable]")) return;
+    // The zoom slider keeps the focus once it is dragged, and Space went to it
+    // instead of playing: a range takes no letters, so it is not a field.
+    if (e.target.closest('input:not([type="range"]), textarea, select, button, a, [contenteditable]')) return;
     if (document.querySelector(".modal-overlay.open")) return;
+    // A Korean input source sends ㅂ for Q and ₩ for \: when the key is
+    // not a plain ASCII one, the physical key says which it was, as
+    // desktop/src/shortcuts.js does.
+    const code = e.code || "";
+    const key = e.key.length === 1 && e.key > "~"
+      ? (/^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : code === "Backslash" ? "\\" : e.key)
+      : e.key;
     // A brought-in video's lanes take the same keys.
     const jn = draftOn ? null : joined();
-    if ((draftOn || jn) && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "z") {
+    if ((draftOn || jn) && (e.metaKey || e.ctrlKey) && !e.altKey && key.toLowerCase() === "z") {
       e.preventDefault();
       if (jn) { if (e.shiftKey) joinRedo(); else joinUndo(); } else if (e.shiftKey) redo(); else undo();
       return;
     }
-    if ((draftOn || jn) && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "b") {
+    // The keys are Premiere's (owner, 2026-11-26): Cmd/Ctrl+K is its Add Edit,
+    // Q and W its ripple trims to the playhead, \ its Zoom to Sequence.
+    // Cmd/Ctrl+B and 0, the keys these had first, still work.
+    if ((draftOn || jn) && (e.metaKey || e.ctrlKey) && !e.altKey && ["k", "b"].includes(key.toLowerCase())) {
       e.preventDefault();
+      press("tl_split_key");
       if (jn) joinCut("split"); else splitAtPlayhead();
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if ((draftOn || jn) && (e.key === "Delete" || e.key === "Backspace")) {
+    if ((draftOn || jn) && (key === "Delete" || key === "Backspace")) {
       e.preventDefault();
       if (jn) joinCut("remove"); else deleteSelected();
-    } else if (e.key === " ") {
+    } else if (jn && /^[qw]$/i.test(key)) {
+      joinCut(key.toLowerCase() === "q" ? "left" : "right");
+    } else if (draftOn && /^[qw]$/i.test(key)) {
+      applyClips(clips && (key.toLowerCase() === "q" ? removeLeft : removeRight)(clips, getVideo().currentTime || 0));
+    } else if (key === " ") {
       e.preventDefault();   // space scrolls the page otherwise
       toggleDonePlay();
-    } else if (e.key === "Enter" && jn) {
+    } else if (key === "Enter" && jn) {
       // The joined video's start, played by the join player.
       cancelRange(getVideo());
       jn.seek(0);
       if (jn.paused()) toggleDonePlay();
-    } else if (e.key === "Enter") {
+    } else if (key === "Enter") {
       cancelRange(getVideo());
       getVideo().currentTime = draftOn && clips ? clips[0][0] : 0;
       getVideo().play().catch(() => {});
-    } else if (e.key === "+" || e.key === "=") {
+    } else if (key === "+" || key === "=") {
       setTimelineZoom(timelineZoom * TL_ZOOM_STEP);
-    } else if (e.key === "-") {
+    } else if (key === "-") {
       setTimelineZoom(timelineZoom / TL_ZOOM_STEP);
-    } else if (e.key === "0") {
+    } else if (key === "\\" || key === "0") {
       fitTimeline();
     }
   }
@@ -1259,7 +1394,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
       tip.remove();
       // Only the end that was dragged goes to a tenth: the other stays where
       // it was, or a line starting at 4.49 s would start its subtitle at 4.5 s
-      // and the line's own time would show none (sweep V7, 2026-10-24).
+      // and the line's own time would show none (2026-10-24).
       const tenth = (s) => Math.round(s * 10) / 10;
       getSubStyle().cues[String(idx + 1)] = isL ? { start: tenth(cue.start), end: c0.end }
                                                 : { start: c0.start, end: tenth(cue.end) };
@@ -1269,6 +1404,174 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     hdl.addEventListener("pointerup", up);
     hdl.addEventListener("pointercancel", up);
     hdl.setPointerCapture(e.pointerId);
+  });
+
+  // ---- The Erase lane's ends ----------------------------------------------------
+  // Where the erase starts and stops, by the ends of its block (as HitPaw's and
+  // VMEG's bars are set, read 2026-11-26). The block is what the cuts kept, so
+  // its left end is the first clip's start and its right end the last clip's
+  // end: pulled in they cut, pulled out they give back, as far as the video goes.
+  $("timeline").addEventListener("pointerdown", (e) => {
+    const hdl = e.target.closest(".et-hdl");
+    if (!hdl || locked() || !clips || !clips.length) return;
+    e.preventDefault(); e.stopPropagation();
+    const seg = hdl.closest(".et-seg");
+    const isL = hdl.classList.contains("l");
+    const last = clips.length - 1;
+    const from = clips[0][0], to = clips[last][1], total = totalOf(clips);
+    const full = (getDraft() || {}).duration || to;
+    const x0 = e.clientX;
+    let at = isL ? from : to;
+    const tip = document.createElement("span");
+    tip.className = "tl-trim-tip";
+    seg.appendChild(tip);
+    const move = (ev) => {
+      const dSec = (ev.clientX - x0) / timelinePps;
+      at = isL ? Math.min(clips[0][1] - 0.2, Math.max(0, from + dSec))
+               : Math.max(clips[last][0] + 0.2, Math.min(full, to + dSec));
+      at = Math.round(at * 10) / 10;
+      if (!isL && full - at < 0.05) at = full;   // the video's real end, not its length to a tenth
+      const len = isL ? total - (at - from) : total + (at - to);
+      seg.style.left = ((whole() ? (isL ? at : from) : isL ? Math.max(0, at - from) : 0) * timelinePps).toFixed(1) + "px";
+      seg.style.width = Math.max(1, len * timelinePps - 2).toFixed(1) + "px";
+      tip.textContent = t("{start}s – {end}s", { start: (isL ? at : from).toFixed(1), end: (isL ? to : at).toFixed(1) });
+    };
+    const up = () => {
+      hdl.removeEventListener("pointermove", move);
+      hdl.removeEventListener("pointerup", up);
+      hdl.removeEventListener("pointercancel", up);
+      tip.remove();
+      press(isL ? "erase_range_start" : "erase_range_end");
+      if (at === (isL ? from : to)) return;
+      const next = clips.map((c) => [...c]);
+      if (isL) next[0][0] = at; else next[last][1] = at;
+      applyClips(next);
+    };
+    hdl.addEventListener("pointermove", move);
+    hdl.addEventListener("pointerup", up);
+    hdl.addEventListener("pointercancel", up);
+    hdl.setPointerCapture(e.pointerId);
+  });
+
+  // ---- Moving a subtitle whole ---------------------------------------------------
+  // On a video with the person's own subtitles a block is dragged to another
+  // time, its length kept (as Kapwing's, Subtitle Edit's and Aegisub's are,
+  // read 2026-11-26). A dub's subtitles stay with their voices: ends only.
+  $("timeline").addEventListener("pointerdown", (e) => {
+    if (!ownSubtitles() || e.target.closest(".tl-hdl") || e.target.closest(".tl-exdot")) return;
+    const blk = e.target.closest(".tl-cap");
+    if (!blk) return;
+    const idx = +blk.dataset.idx;
+    const line = timelineLines[idx];
+    if (!line) return;
+    const c0 = subCueOf(line, idx);
+    const len = c0.end - c0.start;
+    const x0 = e.clientX;
+    let start = c0.start, tip = null;
+    const move = (ev) => {
+      if (!tip && Math.abs(ev.clientX - x0) < 3) return;   // a press, not a drag
+      if (!tip) {
+        blk.classList.add("trimming");
+        tip = document.createElement("span");
+        tip.className = "tl-trim-tip";
+        blk.appendChild(tip);
+      }
+      start = Math.min(Math.max(0, timelineDuration - len), Math.max(0, c0.start + (ev.clientX - x0) / timelinePps));
+      start = Math.round(start * 10) / 10;
+      blk.style.left = (start * timelinePps).toFixed(1) + "px";
+      tip.textContent = t("{start}s – {end}s", { start: start.toFixed(1), end: (start + len).toFixed(1) });
+    };
+    const up = () => {
+      blk.removeEventListener("pointermove", move);
+      blk.removeEventListener("pointerup", up);
+      blk.removeEventListener("pointercancel", up);
+      if (!tip) return;
+      blk.classList.remove("trimming");
+      tip.remove();
+      getSubStyle().cues[String(idx + 1)] = { start, end: Math.round((start + len) * 10) / 10 };
+      saveSubStyle(); updateSubtitleNow();
+      renderTimeline(timelineLines, timelineDuration);
+    };
+    blk.addEventListener("pointermove", move);
+    blk.addEventListener("pointerup", up);
+    blk.addEventListener("pointercancel", up);
+    blk.setPointerCapture(e.pointerId);
+  });
+
+  // ---- Moving a voice whole, or making it longer or shorter ---------------------
+  // A voice made from text has no slot to fit: its block is dragged to the
+  // second it is heard at, as an own subtitle is above, and dragged by its
+  // right edge to the length it is heard for (the take played slower or
+  // faster, between half and twice its speed). The page keeps either
+  // (getMoveLine) and draws the lines again from what the app answers.
+  let movedAt = 0;   // a drag's end, so the click that ends it plays nothing
+  $("timeline").addEventListener("pointerdown", (e) => {
+    const keep = getMoveLine();
+    // One at a time: the answer to the block still being written draws the strip again, under a second drag (review, 2026-12-12).
+    const blk = keep && mode === "job" && !joined() && !$("timeline").querySelector(".tl-voice.applying") && e.target.closest(".tl-voice");
+    const line = blk && timelineLines.find((l) => String(l.start) === blk.dataset.start && String(l.end) === blk.dataset.end);
+    if (!line) return;
+    const len = line.audio_sec || line.end - line.start;
+    const x0 = e.clientX;
+    // The last pixels of a made line's block are its length: the take's own length is what it is heard for times its speed.
+    const made = line.audio_sec && line.audio_sec * (line.speed || 1);
+    // A block too narrow to have a middle is moved, not paced: one past the video's end is 8 px wide and could not be pulled back in.
+    // (Twice the edge, not more: zoomed out on a long video every block is under 18 px, and none could be paced.)
+    // A narrow one is paced by its last third: at 12 px its middle was its edge, and one past the video's end
+    // changed pace when it was pulled in (2026-12-19).
+    const box = blk.getBoundingClientRect(), wide = box.right - box.left;
+    const edge = !!made && wide >= 2 * VOICE_EDGE_PX && e.clientX >= box.right - Math.min(VOICE_EDGE_PX, wide / 3);
+    let start = line.start, seconds = len, tip = null;
+    const move = (ev) => {
+      if (!tip && Math.abs(ev.clientX - x0) < 3) return;   // a press, not a drag
+      if (!tip) {
+        blk.classList.add("trimming");
+        tip = document.createElement("span");
+        tip.className = "tl-trim-tip";
+        blk.parentElement.appendChild(tip);   // beside the block: the block cuts off what stands outside it
+      }
+      if (edge) {
+        seconds = len + (ev.clientX - x0) / timelinePps;
+        // Near its own pace: exactly that. Else a tenth of a second, no faster than twice nor slower than half.
+        seconds = Math.abs(made / seconds - 1) < 0.03 ? made : Math.min(made / 0.5, Math.max(made / 2, Math.round(seconds * 10) / 10));
+        blk.style.width = (seconds * timelinePps).toFixed(1) + "px";
+        tip.style.left = ((start + seconds / 2) * timelinePps).toFixed(1) + "px";
+        tip.textContent = t("{start}s – {end}s", { start: start.toFixed(1), end: (start + seconds).toFixed(1) }) + ` · ×${(made / seconds).toFixed(2)}`;
+        return;
+      }
+      start = Math.min(Math.max(0, timelineDuration - 0.1), Math.max(0, line.start + (ev.clientX - x0) / timelinePps));
+      start = Math.round(start * 10) / 10;
+      blk.style.left = (start * timelinePps).toFixed(1) + "px";
+      tip.style.left = ((start + (line.end - line.start) / 2) * timelinePps).toFixed(1) + "px";
+      tip.textContent = t("{start}s – {end}s", { start: start.toFixed(1), end: (start + len).toFixed(1) });
+    };
+    const up = () => {
+      blk.removeEventListener("pointermove", move);
+      blk.removeEventListener("pointerup", up);
+      blk.removeEventListener("pointercancel", up);
+      if (!tip) return;
+      movedAt = Date.now();
+      tip.remove();
+      // The click that ends the drag is recorded under the drag's name, and the block is the line's again after it:
+      // press() beside that click made two records of one drag (Windows, 2026-12-11).
+      // shortcut: a drag the system cancels has no click and so no record, press() here and the click unrecorded if those are missed.
+      blk.dataset.press = edge ? "timeline_voice_length" : "timeline_voice_move";
+      blk.addEventListener("click", () => { blk.dataset.press = "timeline_line"; }, { once: true });
+      if (edge ? Math.abs(seconds - len) < 0.05 : start === line.start) {
+        blk.classList.remove("trimming");
+        blk.style.width = (Math.max(3, (line.end - line.start) * timelinePps)).toFixed(1) + "px";
+        return;
+      }
+      pictures.clear();   // the sound under the strip is another once the line has moved
+      // Greyed where it was put until the video is written again, then drawn anew in its own colour (owner, 2026-12-09).
+      blk.classList.remove("trimming");
+      blk.classList.add("applying");
+      keep(line.line, edge ? { seconds: seconds === made ? null : seconds } : { start });
+    };
+    blk.addEventListener("pointermove", move);
+    blk.addEventListener("pointerup", up);
+    blk.addEventListener("pointercancel", up);
+    blk.setPointerCapture(e.pointerId);
   });
 
   // ---- The playhead as a control ----------------------------------------------
@@ -1285,7 +1588,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     if (joined()) return snapToEnds(jstate, Math.min(Math.max(x / timelinePps, 0), stripLen()), timelinePps);
     if (mode === "draft") {
       if (!clips) return null;
-      return keptToSource(clips, Math.min(Math.max(x / timelinePps, 0), totalOf(clips)));
+      return keptToSource(drawn(), Math.min(Math.max(x / timelinePps, 0), totalOf(drawn())));
     }
     return Math.min(Math.max(x / timelinePps, 0), timelineDuration);
   }
@@ -1316,6 +1619,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   }
 
   $("timeline").addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".et-hdl")) return;   // an end of the Erase lane, dragged above
     const onHead = e.target.closest(".tl-playhead");
     // Before dubbing a press on a lane goes there too, the way an editor's
     // timeline does -- and the click that follows still picks the clip.
@@ -1410,6 +1714,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
         // drag with no size at all, which means it left the screen halfway.
         const size = read();
         if (dragged && size > 0) localStorage.setItem(key, String(size));
+        press(el.id);   // a drag is no click, so the press listener never hears it
       };
       el.addEventListener("pointermove", move);
       el.addEventListener("pointerup", up);
@@ -1439,7 +1744,8 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     // and a few rows of script cannot share what is left -- about 340px above
     // it. (Stacked it is the video that also has to fit up there, but there
     // the strip is as tall as its lanes and this ceiling is not reached.)
-    limits: () => [110, Math.max(110, Math.min(window.innerHeight * 0.4, window.innerHeight - 340) - joinLane())],
+    // Not on Erase subtitles' strip: the same line sizes the strip there (below).
+    limits: () => (stripUp() ? null : [110, Math.max(110, Math.min(window.innerHeight * 0.4, window.innerHeight - 340) - joinLane())]),
     apply: (h) => { $("timeline").style.height = `${h + joinLane()}px`; },
   });
 
@@ -1464,10 +1770,18 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     // pane's share of the room out from under the table, which then slid under
     // the timeline (13-inch screen, user, 2026-09-02).
     fitTimelineHeight,
+    // The strip's own height, remembered apart from the timeline's. Put back
+    // whatever screen is up, so the strip is its size the moment it shows.
+    () => {
+      const saved = Number(localStorage.getItem(STRIP_KEY));
+      const [lo, hi] = stripLimits();
+      if (saved > 0) setStripHeight(Math.round(Math.min(Math.max(saved, lo), hi)));
+    },
     // Layout G (user, 2026-09-08): the video is RIGHT of the table, so this
     // handle sizes a width, not a height. A new key, because a height saved by
     // the old stacked screen would come back as a width here and hand the video
-    // whatever the window used to be tall.
+    // whatever the window used to be tall. "2": a width dragged while the
+    // panels shared the row half and half is not Perso's 60 : 40 (2026-11-25).
     // A flex basis, not a width: the panels share the row by flex (866 : 861 :
     // 801, mockup 2026-09-29), and a width under a share is ignored. Stacked,
     // a basis would be a height, so none is written there.
@@ -1476,7 +1790,7 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
     // same grip, and the width is written on the row they share, so it is one
     // size whichever is up.
     ...["gripPanes", "gripPanesRun", "gripPanesErase"].map((grip) => makeGrip({
-      el: $(grip), axis: "x", key: "persodub.layout.videoWidth",
+      el: $(grip), axis: "x", key: "persodub.layout.videoWidth2",
       read: () => (["videoPane", "runPane", "erasePane"].map($).find((p) => p.offsetWidth)
         || $("videoPane")).offsetWidth,
       // The video keeps at least 320px of the row and the panel beside it
@@ -1504,6 +1818,12 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   // there), and whenever the window itself changes size -- two of the three
   // ceilings are read off the window, and a size that no longer fits inside it
   // has to come back in.
+  makeGrip({
+    el: $("gripTimeline"), axis: "y", key: STRIP_KEY,
+    read: () => $("timeline").offsetHeight,
+    limits: () => (stripUp() ? stripLimits() : null),
+    apply: setStripHeight,
+  });
   function fitLayout() { for (const put of layoutFits) put(); }
   // A window being dragged sends resize events faster than the screen is redrawn,
   // and every one of them would read three sizes and write three styles. One pass
@@ -1559,26 +1879,35 @@ export function initTimelineUi({ $, getVideo, getClock, getMedia = () => null, g
   function resetView() { timelineAt = 0; timelineZoom = 1; }
 
   return { renderTimeline, redraw, drawTimelineTrack, paintTimeline, getLines,
+           forgetPictures: () => pictures.clear(),   // the video's sound was written again from outside the strip
            revealTime,
            resetView, fitLayout, attach, showDraft, showErase };
 }
 
 /**
- * The loudness of [a, b] seconds of a sound as bars, one per value: `wave` is
- * {rate, peaks} as app/media_preview.py answers. "" when there is nothing to
- * draw.
+ * The loudness of [a, b] seconds of a sound as one filled outline about its
+ * middle line, the same above as below (owner, 2026-11-27), a point
+ * per value (bars read as a wave only from far off; zoomed in they were
+ * blocks): `wave` is {rate, peaks} as app/media_preview.py answers. "" when
+ * there is nothing to draw. Drawn into `px` pixels, it is a point a pixel at
+ * most: the loudest of each group of values.
  */
-export function waveSvg(wave, a, b) {
+export function waveSvg(wave, a, b, px = Infinity) {
   if (!wave || !wave.peaks || !wave.peaks.length) return "";
   const i0 = Math.max(0, Math.floor(a * wave.rate));
   const i1 = Math.min(wave.peaks.length, Math.ceil(b * wave.rate));
   if (i1 <= i0) return "";
-  let d = "";
-  for (let i = i0; i < i1; i++) {
-    const v = Math.max(4, wave.peaks[i] * 100);
-    d += `M${i - i0} 100V${(100 - v).toFixed(1)}h0.6V100z`;
+  const g = Math.max(1, Math.floor((i1 - i0) / px));
+  const n = Math.ceil((i1 - i0) / g);
+  let up = "", down = "";
+  for (let k = 0; k < n; k++) {
+    let top = 0;
+    for (let i = i0 + k * g; i < Math.min(i1, i0 + (k + 1) * g); i++) top = Math.max(top, wave.peaks[i]);
+    const h = Math.max(1, top * 50);   // silence keeps a thin line
+    up += `L${k + 0.5} ${(50 - h).toFixed(1)}`;
+    down = `L${k + 0.5} ${(50 + h).toFixed(1)}` + down;
   }
-  return `<svg viewBox="0 0 ${i1 - i0} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
+  return `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50${up}L${n} 50${down}z"/></svg>`;
 }
 
 function defaultLoadImage(url) {

@@ -8,13 +8,14 @@
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { sleep, shown, pressable, isOpen, isClosed, onHome, textOf } from "../lib/cdp.mjs";
+import { dubFromHome, openAdvanced } from "../lib/home.mjs";
 
 export const area = "running";
 
 const CHOICES_KEY = "persodub.lastChoices";
 const LIVE = ["queued", "running", "cancelling"];
 const AREA_PREFIX = "e2e-running-";
-const STAGES = ["Separating audio", "Transcribing", "Translating", "Dubbing"];
+const STAGES = ["Separating background", "Transcribing", "Translating", "Dubbing"];
 const since = (t0) => Math.round((Date.now() - t0) / 100) / 10;
 const nameOf = (j) => String(j.title || j.project || "");
 const getJob = (app, id) => app.api(`/api/dub/jobs/${id}`);
@@ -87,7 +88,7 @@ async function toHome(app) {
     await app.key("Escape");
     await sleep(300);
   }
-  if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+  if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
   await app.waitFor("the Home screen", 10000, onHome);
 }
 
@@ -98,9 +99,7 @@ async function newDraft(app, ctx, tag) {
   const file = join(ctx.out, `${name}.mp4`);
   copyFileSync(ctx.video, file);
   await toHome(app);
-  await app.click("#homeDubCard");
-  await app.waitFor("the Dubbing tab's Import block", 10000, shown, "#dubbingZone .import-head");
-  await app.feed("#dubbingZone .import-head", file);
+  await dubFromHome(app, file);
   const ready = await app.waitFor("the Before dubbing card with Start lit", 120000, () => {
     const s = document.querySelector("#dubbingImportStatus");
     if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
@@ -387,11 +386,12 @@ export const steps = [
       const r = ctx.state.run;
       if (!r) throw new Error("step 1 did not run");
       const onSetup = () => !document.querySelector("#draftSetup").hidden && !document.querySelector("#draftStartBtn").disabled;
-      if (r.draft && (await app.inPage(pressable, '#leftTabs [data-tab="dubbing"]'))) {
-        await app.click('#leftTabs [data-tab="dubbing"]');
+      if (r.draft && (await app.inPage(pressable, '#leftTabs .left-tab.on:not([data-tab="dubbing"])'))) {
+        await app.click('#leftTabs .left-tab.on:not([data-tab="dubbing"])');
         await app.waitFor("the Before dubbing card", 10000, onSetup).catch(() => {});
       }
       if (!(await app.inPage(onSetup))) await newDraft(app, ctx, "e");
+      await openAdvanced(app);   // the Translation row is the Advanced face's
       const was = await app.js(`document.querySelector("#translateSelect").value`);
       await app.click("#translateSelectBtn");
       const opts = await app.waitFor("the Translation list", 15000, () => {
@@ -419,8 +419,8 @@ export const steps = [
       if (!r) throw new Error("step 1 did not run");
       await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; }, CHOICES_KEY, r.choices);
       await toHome(app);
-      // This run's, and any an earlier run of the area left behind.
-      const mine = async () => (await app.api("/api/dub/jobs")).jobs.filter((j) => nameOf(j).startsWith(AREA_PREFIX));
+      // This run's only: Delete is for good.
+      const mine = async () => (await app.api("/api/dub/jobs")).jobs.filter((j) => nameOf(j).startsWith(r.prefix));
       // Anything of this area's still in line is taken out with its row's X.
       let stopped = 0;
       for (const j of (await mine()).filter((x) => LIVE.includes(x.status) && x.status !== "cancelling")) {
@@ -432,12 +432,11 @@ export const steps = [
         await until(`job ${j.id} to stop`, 60000, async () => !LIVE.includes((await getJob(app, j.id)).status));
         stopped += 1;
       }
-      const made = (await mine()).filter((j) => nameOf(j).startsWith(r.prefix)).length;
-      const older = (await mine()).length - made;
+      const made = (await mine()).length;
       const peak = await app.js(`document.querySelectorAll("#projectsGrid .proj-card").length`);
       // Each card of this area's: ... → Delete → Delete.
       let deleted = 0;
-      for (let sel = await app.inPage(cardOf, AREA_PREFIX); sel; sel = await app.inPage(cardOf, AREA_PREFIX)) {
+      for (let sel = await app.inPage(cardOf, r.prefix); sel; sel = await app.inPage(cardOf, r.prefix)) {
         if (deleted > 20) throw new Error("more than 20 cards to delete; something keeps coming back");
         // Its ... shows on a card that has the pointer or the focus: the focus, as Tab gives it,
         // with the card in the middle of the window so its menu has room under it.
@@ -456,7 +455,7 @@ export const steps = [
       const still = await mine();
       if (still.length) throw new Error(`${still.length} job(s) of this area are still listed: ${still.map((j) => `${j.id} ${j.status}`).join(", ")}`);
       await toHome(app);
-      return `${made} job(s) made${older ? ` (+${older} left by an earlier run)` : ""}, ${stopped} taken out of line here; cards ${r.cardsBefore ?? "?"} at the start, ${peak} before tidying, `
-        + `${deleted} deleted → ${after}; none of this area's left; Home, no dialog`;
+      return `${made} job(s) made, ${stopped} taken out of line here; cards ${r.cardsBefore ?? "?"} at the start, ${peak} before tidying, `
+        + `${deleted} deleted → ${after}; none of this run's left; Home, no dialog`;
     } },
 ];

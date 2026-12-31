@@ -78,10 +78,16 @@ test("the user's switches are kit.env laid over the process's environment, read 
   // Settings turned it back: the very next read sees it, no restart.
   writeFileSync(join(d, KIT_ENV), "PERSODUB_NO_REPORTS=0\n");
   assert.equal(envWithKit(d).PERSODUB_NO_REPORTS, "0");
-  // A kit.env that cannot be read is no kit.env, never an error.
+  // A kit.env that is there but cannot be read is never an error, and sends nothing: it may hold a switch turned off.
   const unreadable = kit();
   mkdirSync(join(unreadable, KIT_ENV));
-  assert.equal(envWithKit(unreadable), process.env);
+  const locked = envWithKit(unreadable);
+  assert.equal(locked.PERSODUB_NO_ANALYTICS, "1");
+  assert.equal(locked.PERSODUB_NO_REPORTS, "1");
+  assert.equal(locked.PERSODUB_EVENTS, "0");
+  // Under its real spelling, as above: a node started from PowerShell holds "Path", and the copy keeps only that.
+  const path = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH");
+  assert.equal(locked[path], process.env[path], "the rest of the environment is still there");
 });
 
 import { setKitEnvValue, withKitEnvValue } from "./kitEnv.js";

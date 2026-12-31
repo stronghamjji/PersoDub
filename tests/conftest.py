@@ -110,6 +110,16 @@ def isolate_workspace(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def launcher_outside_the_real_home(tmp_path, monkeypatch):
+    """The backend writes its tool-server launcher under the home folder at startup (when the desktop shell started
+    it) and on Connect. A suite run from a process the app started carries PERSODUB_CLIENT=desktop, and a test that
+    enters the real startup would then write the real ~/.persodub: no test may."""
+    from app.api import outside
+    monkeypatch.delenv("PERSODUB_CLIENT", raising=False)
+    monkeypatch.setattr(outside, "launcher_path", lambda: str(tmp_path / "launcher-home" / ".persodub" / "mcp"))
+
+
+@pytest.fixture(autouse=True)
 def chatgpt_signed_in(monkeypatch):
     """ChatGPT is the default translator (2026-09-23), and a dub start asks
     the sign-in program whether it is signed in. No test may run that program

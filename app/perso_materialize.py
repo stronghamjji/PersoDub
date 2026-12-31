@@ -8,7 +8,7 @@ files a locally-dubbed job leaves behind -- after that, editing a line,
 remaking its voice and rebuilding the video all run through the code paths
 that already exist, with no Perso re-billing.
 
-Verified live 2026-08-31 (project 409873): script via /script, per-sentence
+Verified live 2026-08-31: script via /script, per-sentence
 audio via each sentence's audioUrl, background via download?target=backgroundAudio.
 """
 import contextlib

@@ -2,11 +2,12 @@
 // the model choice (Perso API stops at its key window), the stage lists, a
 // model that needs downloading, the two languages, the speaker count, a cut
 // on the timeline, and a dub started and stopped. Every pick is put back, and
-// persodub.lastChoices is left as it was found. Nothing here spends credits:
+// persodub.lastChoices and the Default / Advanced face are left as they were found. Nothing here spends credits:
 // the one dub it starts runs on this computer and is stopped at once.
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
-import { shown, isOpen, isClosed, onHome, textOf, sleep } from "../lib/cdp.mjs";
+import { shown, isOpen, isClosed, onHome, textOf, sleep, Skip } from "../lib/cdp.mjs";
+import { dubFromHome, openAdvanced } from "../lib/home.mjs";
 
 export const area = "prep";
 
@@ -16,8 +17,10 @@ const CHOICES_KEY = "persodub.lastChoices";
 const onPrep = () => !document.querySelector("#draftSetup").hidden && !document.body.dataset.jobId
   && document.body.dataset.screen === "done";
 
+// The stage lists, the model rows and the speaker count are the Advanced face's: opened here.
 async function needPrep(app) {
   if (!(await app.inPage(onPrep))) throw new Error("the Before dubbing screen is not up (the first step did not open it)");
+  await openAdvanced(app);
 }
 
 // A key the page reads by its code too: Backspace deletes only with one.
@@ -80,13 +83,25 @@ async function pickTarget(app, words, code) {
     return rows.some((r) => r.dataset.lang === c) ? { rows: rows.length, count: document.querySelector("#targetLangList .lang-count").textContent.trim() } : null;
   }, code);
   await app.click(`#targetLangList .model-opt[data-lang="${code}"]`);
-  await app.waitFor(`the language on ${code}`, 5000, (c) => document.querySelector("#targetLangSelect").value === c && !document.querySelector("#targetLangList"), code);
+  // A press adds a language beside the others (several can be dubbed at once);
+  // the ones pressed before are switched off by their buttons, so one is left.
+  await app.waitFor(`${code} among the languages`, 5000, (c) => !document.querySelector("#targetLangList")
+    && document.querySelector(`#langChip-${c}`)?.getAttribute("aria-pressed") === "true", code);
+  for (const id of await app.inPage((c) => [...document.querySelectorAll("#langChips .lang-chip[aria-pressed=true]")]
+    .map((b) => b.id).filter((i) => i !== `langChip-${c}`), code)) await app.click(`#${id}`);
+  await app.waitFor(`the language on ${code} alone`, 5000, (c) => document.querySelector("#targetLangSelect").value === c
+    && document.querySelectorAll("#langChips .lang-chip[aria-pressed=true]").length === 1, code);
   return { ...left, said: await app.inPage(textOf, "#targetLangBtn") };
 }
 
 // What a dub started from here would run on: never Perso.
 const choices = () => ({ mode: document.querySelector("#dubModeSelect").value, sep: document.querySelector("#sepSelect").value,
                          stt: document.querySelector("#sttSelect").value, translator: document.querySelector("#translateSelect").value });
+// A kit whose saved speech-to-text is Perso API starts every new dubbing on it:
+// the step moves it to Whisper itself, so it runs and spends nothing.
+async function toWhisper(app) {
+  if ((await app.js(`document.querySelector("#sttSelect").value`)) === "perso") { await app.choose("#sttSelect", "local"); await new Promise((r) => setTimeout(r, 600)); }
+}
 function assertNoCredits(c) {
   if (c.mode !== "local" || c.sep === "perso" || c.stt === "perso") throw new Error(`the choices would spend Perso credits: ${JSON.stringify(c)}`);
 }
@@ -105,11 +120,9 @@ export const steps = [
       ctx.state.prepFile = `e2e-dub-sweep-${ctx.stamp}.mp4`;
       ctx.state.prepVideo = join(ctx.out, ctx.state.prepFile);
       copyFileSync(ctx.video, ctx.state.prepVideo);
-      if (!(await app.inPage(onHome))) await app.click("#homeBtn");
+      if (!(await app.inPage(onHome))) await app.click("#topbarBackHome");
       await app.waitFor("the Home screen", 10000, onHome);
-      await app.click("#homeDubCard");
-      await app.waitFor("the Dubbing tab's Import block", 10000, shown, "#dubbingZone .import-head");
-      await app.feed("#dubbingZone .import-head", ctx.state.prepVideo);
+      await dubFromHome(app, ctx.state.prepVideo);
       const ready = await app.waitFor("the Before dubbing card with Start lit", 120000, () => {
         const s = document.querySelector("#dubbingImportStatus");
         if (s.classList.contains("error") && s.textContent.trim()) return `refused: ${s.textContent.trim()}`;
@@ -142,7 +155,7 @@ export const steps = [
       return `${app.tr("Replace")}: a new copy (video src changed), screen ${now.screen}, still "${now.name}" ${now.len}`;
     } },
 
-  { name: "Perso API stops at the key window", looks: ["#keyOverlay", "#langGrid"],
+  { name: "High quality stops at the key window", looks: ["#keyOverlay", "#langGrid"],
     async run(app) {
       await needPrep(app);
       const engines = await app.api("/api/engines");
@@ -154,18 +167,16 @@ export const steps = [
       await app.shot("prep-key-window");
       if (title !== app.tr("Perso API key")) throw new Error(`the key window is titled "${title}"`);
       await app.key("Escape");
-      await app.waitFor("the key window to close and Local model back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
+      await app.waitFor("the key window to close and Step models back", 5000, () => !document.querySelector("#keyOverlay").classList.contains("open")
         && document.querySelector("#dubModeSelect").value === "local" && document.querySelector("#dubModeLocal").getAttribute("aria-checked") === "true");
-      return `Perso API → "${title}" window, no key typed; Escape → ${app.tr("Local model")} selected again`;
+      return `${app.tr("All-in-one dubbing model")} → "${title}" window, no key typed; Escape → ${app.tr("Step models")} selected again`;
     } },
 
   { name: "stage lists", looks: ["#advancedBody"],
     async run(app) {
       await needPrep(app);
-      const head = await app.inPage(textOf, "#stageHead");
-      if (head !== app.tr("Dubbing step settings")) throw new Error(`the stage heading reads "${head}"`);
       const said = [];
-      for (const [id, key] of [["sepSelect", "Voice separation"], ["sttSelect", "Speech-to-text"], ["translateSelect", "Translation"], ["voiceSelect", "Text-to-speech"]]) {
+      for (const [id, key] of [["sepSelect", "Background separation"], ["sttSelect", "Speech-to-text"], ["translateSelect", "Translation"], ["voiceSelect", "Text-to-speech"]]) {
         const opts = await openList(app, id);
         await app.key("Escape");
         await app.waitFor(`the ${id} list to close`, 5000, listClosed, id);
@@ -185,10 +196,12 @@ export const steps = [
       await needPrep(app);
       const rows = await app.api("/api/models");
       const sep = (rows.models || rows).find((m) => m.id === "vocal-separator");
-      if (!sep || sep.state === "ready") throw new Error(`Mel-Band RoFormer is ${sep ? sep.state : "not listed"}: Start would dub, not ask`);
+      if (!sep) throw new Error("Mel-Band RoFormer is not listed");
+      if (sep.state === "ready") throw new Skip("Mel-Band RoFormer is downloaded here: Start would dub, not ask");
       const was = await app.inPage(() => document.querySelector("#sepSelect").value);
       await pickStage(app, "sepSelect", "roformer");
       try {
+        await toWhisper(app);
         assertNoCredits(await app.inPage(choices));
         await app.click("#draftStartBtn");
         const d = await app.waitFor("the download dialog", 30000, () => {
@@ -201,14 +214,14 @@ export const steps = [
         if (d.id !== "modelsNeededOverlay") throw new Error(`#${d.id} opened instead of the download dialog`);
         await app.shot("prep-download-dialog");
         const lines = d.line.split("\n").filter((s) => s.trim());
-        await app.click("#mnCancel");
+        await app.click("#mnCloseX");
         await app.waitFor("the download dialog to close", 5000, isClosed, "#modelsNeededOverlay");
         await needPrep(app);
         if (lines.length !== 2) throw new Error(`the dialog's second line has ${lines.length} line(s): "${d.line}"`);
-        return `${app.tr("Start dubbing")} with Mel-Band RoFormer → "${d.title}" / "${lines[0]}" + "${lines[1]}" → ${app.tr("Cancel")}; no job`;
+        return `${app.tr("Start dubbing")} with Mel-Band RoFormer → "${d.title}" / "${lines[0]}" + "${lines[1]}" → X; no job`;
       } finally {
         // Put back, past the dialog should a failure have left it open.
-        if (await app.inPage(isOpen, "#modelsNeededOverlay")) await app.click("#mnCancel");
+        if (await app.inPage(isOpen, "#modelsNeededOverlay")) await app.click("#mnCloseX");
         await pickStage(app, "sepSelect", was === "roformer" ? "local" : was);
       }
     } },
@@ -298,6 +311,7 @@ export const steps = [
     async run(app, ctx) {
       try {
         await needPrep(app);
+        await toWhisper(app);
         const c = await app.inPage(choices);
         assertNoCredits(c);
         const before = await app.js(`document.body.dataset.jobId || ""`);
@@ -339,13 +353,15 @@ export const steps = [
           && document.body.dataset.screen === "failed" && document.querySelector("#doneFailWhy").textContent.trim(), id);
         await app.shot("prep-stopped-card");
         if (why !== app.tr("This dubbing was stopped.")) throw new Error(`the card says "${why}"`);
-        await app.click("#homeBtn");
+        await app.click("#topbarBackHome");
         await app.waitFor("the Home screen", 10000, onHome);
         return `job ${id} (${c.mode}, ${c.translator}, sep ${job.separation}, stt ${job.stt_engine}) at "${line}"; ${app.tr("Stop")} pressed ${pressedIn.toFixed(1)} s in${asked ? ", confirmed" : ""}; cancelled ${took} s after; card "${why}"; Home`;
       } finally {
-        if ("prepChoices" in ctx.state) {
-          await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; },
-                           CHOICES_KEY, ctx.state.prepChoices);
+        for (const [key, was] of [[CHOICES_KEY, "prepChoices"]]) {
+          if (was in ctx.state) {
+            await app.inPage((k, v) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; },
+                             key, ctx.state[was]);
+          }
         }
       }
     } },

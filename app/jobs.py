@@ -20,6 +20,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Callable, Dict, List, Optional
 
+from app import runtime
 from app.config import PERSODUB_LOG_DIR
 from app.memline import mem_line
 from app.netlog import CUT as _CUT
@@ -72,6 +73,10 @@ SAVED_FIELDS = ("id", "status", "kind", "language", "language_code", "source_lan
                 # screen writes it as a smaller line under the sentence, whole.
                 "error_detail",
                 "stt_engine", "translator", "tts", "quality", "separation",
+                # A Voice maker job's model and voice (app/api/voice.py).
+                "voice_model", "voice_name",
+                # The video a voice is laid onto, by its own name (its copy is the job folder's video.mp4).
+                "video_name", "video_sound",
                 # The model the translator answered with ("gpt-5.6-luna"): the
                 # screen names it beside the translator, after the default
                 # has moved on (app/translate.py translator_model).
@@ -90,6 +95,11 @@ SAVED_FIELDS = ("id", "status", "kind", "language", "language_code", "source_lan
                 # A redub: Resume must stay voices-only, never replay the
                 # original's (possibly paid) transcription.
                 "voices_only",
+                # Carried on with Resume at least once (app/api/dub.py dub_job_resume).
+                "resumed",
+                # A Perso API dubbing a free-plan workspace watches here and
+                # cannot download: the screen dims the Download button.
+                "free_plan",
                 # What the boot re-arm needs to rebuild a queued job's work:
                 # the speaker count, and (for a link job still waiting to
                 # download) the link itself.
@@ -101,6 +111,9 @@ SAVED_FIELDS = ("id", "status", "kind", "language", "language_code", "source_lan
                 # first dubbing, so one video's languages are one project.
                 # None on that first one, and on every job saved before it.
                 "project_id",
+                # Which Claude outside the app started this job ("claude_code",
+                # "claude_desktop", "claude_desktop_code" or "other"); no key at all (not null) on a job started from the app.
+                "client",
                 # The id a reopened separation's own video is held under
                 # (app/api/separate.py separate_open). The held record lives in
                 # memory only but its file stays on disk, so after a restart a
@@ -118,7 +131,10 @@ SAVED_FIELDS = ("id", "status", "kind", "language", "language_code", "source_lan
                 # without a video, and its result is dubbed.wav. Nothing
                 # writes "video": a record that says nothing is one, as
                 # every job was before audio was taken.
-                "media")
+                "media",
+                # The video as it was dubbed, and the speakers the app told apart, for the usage records
+                # (desktop/src/usageIpc.js dubFinishedProps; owner, 2026-12-08): app/dub_launch.py.
+                "file_ext", "video_width", "video_height", "video_mb", "speakers_found")
 
 # A key a record carries only at run time, left out on purpose. `started`
 # (app/separate_launch.py) is when a separation began, for the time the screen
@@ -175,6 +191,8 @@ class JobKind(StrEnum):
     # A video and a subtitle file the user brought, for the Subtitle style
     # tab alone (app/api/captions.py): finished the moment it exists.
     CAPTIONS = "captions"
+    # A script spoken in one of a model's own voices (app/voice_maker.py).
+    VOICE = "voice"
 
 
 def kind_of(job: dict) -> str:
@@ -202,10 +220,11 @@ def raise_if_cancelled(cancel_check: Optional[Callable[[], bool]], log: Callable
 
     cancel_check is polled instead of killing the worker thread/subprocess
     mid-stage -- the safest form of interruption here (see
-    JobStore.request_cancel). Work already in flight (e.g. the Qwen3-TTS
-    sidecar call) always finishes; cancellation takes effect at the next
-    checkpoint: between pipeline stages (app/pipeline.py), between voice
-    lines and between pace-fit rounds (app/qwen_pipeline.py). The log line is
+    JobStore.request_cancel). Work already in flight always finishes;
+    cancellation takes effect at the next checkpoint: between pipeline stages
+    (app/pipeline.py), between voice lines and between pace-fit rounds
+    (app/qwen_pipeline.py). A voice line being made finishes in the engine
+    too, but the job no longer waits for it (_answer there). The log line is
     written at every one of them: without it a cancel in the voices left no
     trace in the log.
     """
@@ -327,12 +346,16 @@ def timed_step(log, step: str, name: str, **context):
         _trace_memory(trace)
         raise
     except Exception as e:
-        trace(f"{label} FAILED ({time.monotonic() - began:.1f}s): {_described(e)}", level="ERROR")
+        # The user's situation (no speech, no subtitles in the box), not a
+        # fault: no ERROR and no where-it-broke (shown_error not_a_fault).
+        quiet = getattr(e, "not_a_fault", False)
+        trace(f"{label} FAILED ({time.monotonic() - began:.1f}s): {_described(e)}",
+              level="INFO" if quiet else "ERROR")
         if tally is not None:
             tally[name] = round(time.monotonic() - began)
         # Describing a failure must never become the failure.
         with contextlib.suppress(Exception):
-            for line in _failure_lines(e):
+            for line in [] if quiet else _failure_lines(e):
                 trace(line, level="ERROR")
         _trace_memory(trace)
         # An exception that takes no attributes still fails the job; its
@@ -390,24 +413,32 @@ def error_text_for_ui(exc: BaseException) -> str:
     return "Unexpected error (%s) - see the job log" % type(exc).__name__
 
 
-def shown_error(message: str, shown: str, detail: Optional[str] = None) -> RuntimeError:
+def shown_error(message: str, shown: str, detail: Optional[str] = None,
+                not_a_fault: bool = False) -> RuntimeError:
     """A failure the engine words itself, in two languages: the message is
-    the English sentence (the job's error, its log, the failure reports and
-    the desktop app's sorting of failures all read that one), and `shown` is
+    the English sentence (the job's error and the failure reports read that
+    one; so do its log and the desktop app's sorting of failures, unless the
+    error carries a `logged` wording, which a Perso failure with a sentence of
+    its own does, and they read that), and `shown` is
     the same sentence in the user's language, the job's error_shown. Built
     from app/i18n.py's both(): raise shown_error(*both("No dialogue ...")).
 
     `detail` is what caused it, in the user's language too ("Reason: no
-    reply", "Perso said: ... (VT5001)"), for a failure whose sentence says
+    reply", "<Perso's sentence> Error code VT5001"), for a failure whose sentence says
     what to do and whose cause is someone else's words: the job's
     error_detail, which the screen shows under the sentence. `message` keeps
     the cause as well, for the log and the reports.
+
+    `not_a_fault`: the user's situation rather than anything broken (a video
+    with no speech, no subtitles in the box): the job's file says it without
+    ERROR or a traceback (a silent video left 7 ERROR lines, 2026-11-29).
 
     A plain RuntimeError with one attribute more, so every handler and every
     test that knew the RuntimeError a site raised before still knows it."""
     e = RuntimeError(message)
     e.shown = shown
     e.detail = detail
+    e.not_a_fault = not_a_fault
     return e
 
 
@@ -542,11 +573,11 @@ class JobStore:
         with self._lock:
             jobs = [dict(j) for j in self._jobs.values()]
         jobs.sort(key=lambda j: j.get("created") or "", reverse=True)
-        return [{**{k: j.get(k) for k in LIST_FIELDS}, "kind": kind_of(j)} for j in jobs]
+        return [{**{k: j.get(k) for k in LIST_FIELDS if k != "client" or j.get(k)}, "kind": kind_of(j)} for j in jobs]
 
     @staticmethod
     def _saved(j: dict) -> dict:
-        rec = {k: j.get(k) for k in SAVED_FIELDS}
+        rec = {k: j.get(k) for k in SAVED_FIELDS if k != "client" or j.get(k)}
         result = j.get("result") or {}
         out = result.get("out_path")
         rec["result"] = {"out_path": out} if out else None
@@ -586,9 +617,12 @@ class JobStore:
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, final)
-        except Exception:
-            # Best-effort, like the log mirror -- but don't leave the scratch
-            # file behind to be mistaken for something.
+        except Exception as e:
+            # Best-effort, like the log mirror -- but said, since the record on
+            # disk is now a state behind (Windows refuses the swap while the
+            # file is open elsewhere, seen 2026-12-01), and don't leave the
+            # scratch file behind to be mistaken for something.
+            logger.warning("job-%s: job.json NOT SAVED (%s: %s)", jid, type(e).__name__, e)
             with contextlib.suppress(OSError):
                 os.remove(tmp)
 
@@ -617,17 +651,26 @@ class JobStore:
                                os.path.basename(os.path.dirname(os.path.dirname(path))),
                                type(e).__name__)
                 continue
+            interrupted = ""
             if rec.get("status") in (JobStatus.RUNNING, JobStatus.CANCELLING):
                 # The thread died with the process; nothing will ever finish it.
                 # The token stays machine-readable; the screen turns it into a
                 # sentence.
+                interrupted = "JOB INTERRUPTED (was %s when the app stopped)" % rec["status"]
                 rec["status"] = JobStatus.ERROR
                 rec["error"] = "interrupted"
             loaded.add(os.path.dirname(path))
             self._restore_clipped(rec, os.path.dirname(path))
             job = self._blank(jid)
             job.update(rec)
-            job["logs"] = self._log_tail(jid)
+            tail = self._log_tail(jid)
+            # Said once: the record on disk stays "running", so every later launch finds the job the same way,
+            # and its own line is then the last in its file (each launch of the test rig said it again, 2026-12-20).
+            said = bool(tail) and "JOB INTERRUPTED" in tail[-1]
+            job["logs"] = tail[:-1] if said else tail   # the job's file keeps the line, the screen's list does not
+            if interrupted and not said:
+                logger.warning("job-%s: %s", jid, interrupted)
+                self._write_log_line(jid, interrupted, "ERROR")
             with self._lock:
                 self._jobs.setdefault(jid, job)
         self._restore_old_folders(root, loaded)
@@ -774,6 +817,10 @@ class JobStore:
                 j["cancel_requested"] = True
                 j["status"] = JobStatus.CANCELLING
                 return JobStatus.CANCELLING
+        # Its own ending line, as a running job's _wrap writes: a queued job
+        # taken out of the line left none (Mac H, 2026-11-29).
+        self._write_log_line(jid, "JOB CANCELLED (queued)")
+        logger.info("job-%s: JOB CANCELLED (queued)", jid)
         if work_dir:
             self.persist(jid, work_dir)
         return JobStatus.CANCELLED
@@ -865,6 +912,7 @@ class JobStore:
 
         log.trace = trace
         log.stage_seconds = {}   # filled by timed_step, one entry per step that ran
+        log.perso_credits = None   # what the job has spent on Perso so far (perso_client.note_credits)
 
         def _wrap():
             began = time.monotonic()
@@ -877,6 +925,10 @@ class JobStore:
                 return {"started_hour": started_hour,
                         "elapsed_seconds": round(time.monotonic() - began),
                         "stage_seconds": dict(log.stage_seconds)}
+
+            def spent_so_far():
+                # A job that did not finish has no result to say it in.
+                return {} if log.perso_credits is None else {"perso_credits": log.perso_credits}
             try:
                 rec = self.get(jid) or {}
                 trace("JOB START (%s)" % kind_of(rec))
@@ -886,6 +938,7 @@ class JobStore:
                          **{k: rec[k] for k in _INPUT_FIELDS if k in rec}}
                 trace("Inputs: " + json.dumps(given, ensure_ascii=False, default=str))
                 _trace_memory(trace)
+                runtime.wait_for_parts(trace)
                 result = target(log)
                 # A job left on auto-detect only learns its source language by
                 # running, and the answer arrives inside the result. Copying it
@@ -896,7 +949,7 @@ class JobStore:
                 # The Perso credits spent and the video's length travel the
                 # same way, and land on the record BEFORE the status flips:
                 # the shell reads them off the job the moment it sees "done".
-                spent = {k: result[k] for k in ("perso_credits", "duration", "separation_model")
+                spent = {k: result[k] for k in ("perso_credits", "duration", "separation_model", "free_plan")
                          if isinstance(result, dict) and result.get(k) is not None}
                 on_perso = isinstance(result, dict) and bool(result.get("on_perso"))
                 # The memory line before the status flips, as on the other two
@@ -920,13 +973,18 @@ class JobStore:
             except JobCancelled:
                 _trace_memory(trace)
                 trace("JOB CANCELLED (%.1fs)" % (time.monotonic() - began))
-                self.update(jid, status=JobStatus.CANCELLED)
+                self.update(jid, status=JobStatus.CANCELLED, **spent_so_far())
             except Exception as e:
                 # The class name stays in the log for debugging; the stored
                 # error is what the UI shows the user under the red bar, and
                 # "RuntimeError:" in front of a plain-language sentence only
                 # made it read like a crash.
-                log(f"Error: {type(e).__name__}: {e}")
+                # `logged`: the error as the screen lines may say it, when
+                # it differs (app/pipeline.py raise_notice keeps Perso's own
+                # sentence off them; the desktop app sorts failures by them).
+                quiet = getattr(e, "not_a_fault", False)
+                self.append_log(jid, f"Error: {type(e).__name__}: {getattr(e, 'logged', None) or e}",
+                                level="INFO" if quiet else None)
                 # An unexpected failure also gets its traceback in the job's
                 # own log, where the "see the job log" sentence is pointing;
                 # a failure with a written-out message (credits used up, no
@@ -934,7 +992,12 @@ class JobStore:
                 # the friendly sentence stays the last thing under the red bar.
                 if not isinstance(e, USER_FACING_ERRORS):
                     log(traceback.format_exc())
-                else:
+                    # The app log is what a report carries, and its JOB FAILED line says only "Unexpected error".
+                    where = traceback.extract_tb(e.__traceback__)[-1:] or [None]
+                    # Its kind and where, not its words: they can quote a line of the script (the job's own log has them).
+                    logger.error("job-%s: UNEXPECTED %s%s", jid, type(e).__name__,
+                                 " at %s:%s" % (os.path.basename(where[0].filename), where[0].lineno) if where[0] else "")
+                elif not quiet:
                     # A failure worded for the user still came from somewhere:
                     # its traceback goes to the file, never the screen, and the
                     # errors it quotes keep their links but not their queries.
@@ -942,17 +1005,17 @@ class JobStore:
                 _trace_memory(trace)
                 trace("JOB FAILED at step %s (%.1fs): %s: %s" % (
                     _failed_step(e), time.monotonic() - began, type(e).__name__, error_text_for_ui(e)),
-                    level="ERROR")
+                    level="INFO" if quiet else "ERROR")
                 if any(stopped_by_quit(str(c)) for c in _chain(e)):
                     # A helper stopped by the app or the computer closing: the
                     # same ending a restart gives a job still running (restore
                     # below), so the shell sends no report for a normal quit.
                     self.update(jid, status=JobStatus.ERROR, error="interrupted",
-                                error_shown=None, error_detail=None, **timing())
+                                error_shown=None, error_detail=None, **timing(), **spent_so_far())
                 else:
                     self.update(jid, status=JobStatus.ERROR, error=error_text_for_ui(e),
                                 error_shown=shown_text_for_ui(e), error_detail=getattr(e, "detail", None),
-                                **timing())
+                                **timing(), **spent_so_far())
             # However it ended, the file beside the video now says so -- this is
             # the only moment the final status exists to be written down.
             work_dir = (self.get(jid) or {}).get("work_dir")

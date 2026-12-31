@@ -125,8 +125,9 @@ def test_pull_hf_reports_what_is_on_disk_not_the_tools_file_count(monkeypatch, t
 
 def test_pull_hf_has_no_figure_before_the_first_byte(monkeypatch, tmp_path):
     # "Downloading… 0%" from the press on, held 4 s before the first percent,
-    # read as stuck (Windows C2, 2026-10-21): no figure while nothing of the
-    # model is on disk, and under 1% is 0 once something is.
+    # read as stuck (Windows, 2026-10-21): no figure while nothing of the
+    # model is on disk, and none either while it is under 1%: the first figure
+    # is 1% (2026-12-20: 0% was seen for 3.75 s).
     pieces = tmp_path / "models" / "melband-roformer" / ".cache" / "huggingface" / "download"
 
     class FakeProc:
@@ -148,7 +149,7 @@ def test_pull_hf_has_no_figure_before_the_first_byte(monkeypatch, tmp_path):
     pieces.mkdir(parents=True)
     (pieces / "a1b2c3.etag.incomplete").write_bytes(b"x" * 5)
     models_module._pull_hf(entry, str(tmp_path), pcts.append, lambda: False)
-    assert pcts[-1] == 0, pcts
+    assert pcts[-1] is None and 0 not in pcts, pcts
 
 
 def test_pull_hf_tries_again_after_a_failed_run_and_ends_the_tool_on_our_own_error(monkeypatch, tmp_path):
@@ -213,7 +214,7 @@ def test_a_failed_hf_download_carries_the_tools_last_words(monkeypatch, tmp_path
 def test_a_cancel_stops_a_tool_that_prints_nothing(monkeypatch, tmp_path):
     # Without a terminal the hf tool prints almost nothing while a file streams
     # in, and a cancel heard only between its lines left the download running
-    # to the end (Windows test C3, 2026-10-10). The meter's clock hears it too.
+    # to the end (Windows, 2026-10-10). The meter's clock hears it too.
     import subprocess
     import time
     real_popen = subprocess.Popen
@@ -363,7 +364,7 @@ def test_an_ollama_pull_names_its_registry_each_layer_once_and_ollamas_own_check
 
 
 def test_an_ollama_pull_has_no_figure_before_the_first_byte(monkeypatch):
-    # No 0% while nothing has come (Windows C2, 2026-10-21); under 1% is 0 once it has.
+    # No 0% while nothing has come (Windows, 2026-10-21); under 1% has none either (2026-12-20).
     layer = "sha256:" + "a" * 64
     _ollama(monkeypatch, _Pull(
         {"status": "pulling manifest"},
@@ -374,7 +375,7 @@ def test_an_ollama_pull_has_no_figure_before_the_first_byte(monkeypatch):
     pcts = []
     models_module._pull_ollama({"id": "gemma", "source": {"kind": "ollama", "tag": "gemma3:12b"}},
                                pcts.append, lambda: False)
-    assert pcts == [None, 0, 50]
+    assert pcts == [None, None, 50]
 
 
 def test_ollama_fetches_a_name_from_the_host_it_begins_with():

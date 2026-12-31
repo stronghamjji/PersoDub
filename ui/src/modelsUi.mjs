@@ -20,7 +20,7 @@ export function neededModelId(role, value) {
   if (role === "sep") return value === "roformer" ? "vocal-separator" : null;
   if (role === "stt") return value === "perso" ? null : "whisper";
   if (role === "translate") return value === "gemma" ? "gemma" : value === "hunyuan" ? "hunyuan" : null;
-  if (role === "voice") return value === "omnivoice" ? "omnivoice-model" : "qwen3-tts";
+  if (role === "voice") return value === "omnivoice" ? "omnivoice-model" : value === "moss" ? "moss-nano" : "qwen3-tts";
   return null;
 }
 
@@ -31,7 +31,7 @@ export function modelStatusLine(row) {
   if (row.state === "ready") return { cls: "model-ok", text: t("Ready"), button: null };
   if (row.state === "downloading") {
     // progress null = queued behind another download, or no byte in yet: a
-    // download says Getting ready… until its first byte, never 0% (Windows C2,
+    // download says Getting ready… until its first byte, never 0% (Windows,
     // 2026-10-21). A pack never queues; null is its set-up.
     const text = row.progress == null
       ? (row.queued ? t("Waiting to download {name}…", { name: row.name }) : t("Getting ready…"))
@@ -52,7 +52,7 @@ export function modelStatusLine(row) {
 
 /** The topbar chip's words for the download it stands for: the name and its
  * percent, or no number while it has none -- the 0% it showed through a pack's
- * set-up read as stuck (Windows C2). */
+ * set-up read as stuck (Windows). */
 export function downloadChipText(row) {
   return `${row.name} · ${row.progress == null ? t("Getting ready…") : `${row.progress}%`}`;
 }
@@ -73,8 +73,8 @@ export function dubStartDialog(detail, ramOk = true) {
   // they are is nobody's question (user, 2026-09-28), and the app install
   // was under 1 GB, so the size said nothing of how the two differ (owner,
   // 2026-10-22, 1-3). The voice parts are the ones Perso dubbing does
-  // instead, so they are the ones that point there: either voice engine's.
-  const voice = ["engine", "qwen3-tts", "omnivoice", "omnivoice-model"].some((id) => ids.includes(id));
+  // instead, so they are the ones that point there: any voice engine's.
+  const voice = ["engine", "qwen3-tts", "omnivoice", "omnivoice-model", "moss-nano"].some((id) => ids.includes(id));
   return {
     title: t("Download {size} GB?", { size: gb(total) }),
     line: t("A one-time download, separate from the app install."),
@@ -89,7 +89,7 @@ export function dubStartDialog(detail, ramOk = true) {
     // and a translator alone are not held to it.
     ram: voice && !detail.purpose
       ? (ramOk ? t("Needs 8 GB of memory (16 GB recommended).")
-        : t("This computer does not have enough memory to dub on this computer. Try the Perso API."))
+        : t("This computer does not have enough memory to dub on this computer. Try the All-in-one dubbing model."))
       : "",
     ramLow: voice && !detail.purpose && !ramOk,
     ids: missing.map((m) => m.id),
@@ -139,7 +139,7 @@ export function overallProgress(rows, ids) {
   if (!wanted.length) return 0;
   // A pack setting itself up, or a model before its first byte, has no figure:
   // 0% held for seconds read as stuck, so the dialog says "Getting ready…"
-  // instead (Windows C2). Only while nothing is in: a ready one's share is a
+  // instead (Windows). Only while nothing is in: a ready one's share is a
   // figure, and the bar does not drop back to 0 between two downloads.
   const going = wanted.filter((r) => r.state === "downloading");
   if (going.length && going.every((r) => r.progress == null) && !wanted.some((r) => r.state === "ready")) return null;

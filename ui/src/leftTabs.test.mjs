@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { initLeftTabs } from "./leftTabs.mjs";
 
-function harness() {
+function harness({ onCaptions } = {}) {
   const els = {};
   const button = (tab) => {
     const attrs = {};
@@ -17,11 +17,12 @@ function harness() {
       removeAttribute: (k) => { delete attrs[k]; },
       classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
       closest: function () { return this; },
+      click: function () { onClick({ target: this }); },
     };
   };
   // The page's order (static/index.html): Home's tools.
-  const buttons = ["dubbing", "erase", "captions", "save"].map(button);
   let onClick = null;
+  const buttons = ["dubbing", "erase", "captions", "save"].map(button);
   els.leftTabs = {
     querySelectorAll: () => buttons,
     addEventListener: (ev, fn) => { if (ev === "click") onClick = fn; },
@@ -29,8 +30,8 @@ function harness() {
   for (const id of ["tabDubbing", "tabCaptions"]) els[id] = { hidden: false };
   const erased = [];
   const saved = [];
-  const api = initLeftTabs({ $: (id) => els[id], onErase: () => erased.push(1), onSave: () => saved.push(1) });
-  const press = (tab) => onClick({ target: buttons.find((b) => b.dataset.tab === tab) });
+  const api = initLeftTabs({ $: (id) => els[id], onErase: () => erased.push(1), onSave: () => saved.push(1), onCaptions });
+  const press = (tab, detail = 1) => onClick({ target: buttons.find((b) => b.dataset.tab === tab), detail });
   const lit = () => buttons.filter((b) => b.classList.contains("on")).map((b) => b.dataset.tab);
   return { els, api, press, lit, erased, saved, buttons };
 }
@@ -126,4 +127,40 @@ test("a tab on show when it is locked gives way to Dubbing", () => {
   assert.equal(h.api.current(), "dubbing");
   assert.equal(h.els.tabDubbing.hidden, false);
   assert.equal(h.els.tabCaptions.hidden, true);
+});
+
+// The Dubbing tab is in the row but not shown (owner, 2026-11-25).
+test("the tool that is lit, pressed again, goes back to the script", () => {
+  const h = harness();
+  h.press("captions");
+  h.press("captions");
+  assert.equal(h.api.current(), "dubbing");
+  assert.deepEqual(h.lit(), ["dubbing"]);
+  assert.equal(h.els.tabDubbing.hidden, false);
+  // Erase is lit by the page while its screen is up; pressed there it does
+  // not start over, it leaves the way the Dubbing tab does.
+  h.api.show("erase");
+  h.press("erase");
+  assert.equal(h.erased.length, 0);
+  assert.deepEqual(h.lit(), ["dubbing"]);
+});
+
+test("Burn in subtitles the page takes itself (a voice's own script) leaves the row as it was", () => {
+  let take = true;
+  const h = harness({ onCaptions: () => take });
+  h.press("captions");
+  assert.equal(h.api.current(), "dubbing");
+  take = false;
+  h.press("captions");
+  assert.equal(h.api.current(), "captions");
+});
+
+test("a double-click is one press: its second click does not take the lit tool back to the script, nor erase twice", () => {
+  const h = harness();
+  h.press("captions"); h.press("captions", 2);
+  assert.deepEqual(h.lit(), ["captions"]);
+  h.press("erase"); h.press("erase", 2);
+  assert.equal(h.erased.length, 1);
+  h.press("captions");   // a press of its own on the lit tool is still the way back
+  assert.deepEqual(h.lit(), ["dubbing"]);
 });

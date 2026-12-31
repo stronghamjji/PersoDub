@@ -3,7 +3,7 @@
 // 2026-10-01). Run with: node --test ui/src/languageRow.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { projectKey, groupProjects, projectLanguages, deleteLine, choicesOf, initLanguageRow } from "./languageRow.mjs";
+import { projectKey, groupProjects, projectLanguages, alreadyDubbed, deleteLine, choicesOf, initLanguageRow } from "./languageRow.mjs";
 
 const langName = (code) => (code ? ({ ko: "Korean", en: "English" })[code] || code.toUpperCase() : null);
 
@@ -28,6 +28,17 @@ test("a project's languages come in the order they were added, each its newest d
   assert.deepEqual(projectLanguages(family).map((j) => j.id), ["ko1", "en2"]);
 });
 
+test("the picked languages a project already has a dubbing in; one that failed or was stopped is none (D86)", () => {
+  assert.deepEqual(alreadyDubbed(JOBS(), "ko1", ["en", "ko", "ja"]).map((j) => j.id), ["ko1", "en2"]);
+  assert.deepEqual(alreadyDubbed(JOBS(), "ko1", ["ja"]), []);
+  const failed = JOBS().map((j) => (j.id === "en2" ? { ...j, status: "error" } : j));
+  assert.deepEqual(alreadyDubbed(failed, "ko1", ["en"]), []);
+  const stopped = JOBS().map((j) => (j.id === "en2" ? { ...j, status: "cancelled" } : j));
+  assert.deepEqual(alreadyDubbed(stopped, "ko1", ["en"]), []);
+  // No project: a new video's dubbing, where nothing is dubbed yet.
+  assert.deepEqual(alreadyDubbed(JOBS(), null, ["en", "ko"]), []);
+});
+
 test("the delete line counts languages, and says nothing more for one", () => {
   assert.equal(deleteLine(2), "All 2 languages are deleted. This can’t be undone.");
   assert.equal(deleteLine(1), "This can’t be undone.");
@@ -50,7 +61,7 @@ test("Add language starts on the open dubbing's own choices", () => {
 function harness(open, { again, lines = {} } = {}) {
   const row = { hidden: true, innerHTML: "", listeners: [],
                 addEventListener(ev, fn) { this.listeners.push(fn); } };
-  const log = { opened: [], drafts: [], sent: [] };
+  const log = { opened: [], drafts: [], sent: [], continued: [] };
   const real = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout };
   globalThis.fetch = async (url, init) => { log.sent.push(`${init.method} ${url}`); return again; };
   globalThis.setTimeout = () => 0;
@@ -61,6 +72,7 @@ function harness(open, { again, lines = {} } = {}) {
     openDraft: async (source, opts, project) => { log.drafts.push({ source, opts, project }); },
     nameOf: (job) => job.title || job.project || "Dubbing",
     linesOf: (id) => lines[id] || null,
+    onContinue: (jid, tab, btn) => log.continued.push([jid, tab, btn.id]),
   });
   const click = (btn) => Promise.all(row.listeners.map((fn) => fn({ target: { closest: () => btn } })));
   return { row, api, log, state, click, restore: () => Object.assign(globalThis, real) };
@@ -74,7 +86,7 @@ test("the row shows one chip per language, the open one lit, then + Add language
   const chips = [...h.row.innerHTML.matchAll(/<button class="lang-chip( on)?" type="button" data-job="(\w+)"[^>]*>([^<]+)</g)]
     .map((m) => [m[3], m[2], !!m[1]]);
   assert.deepEqual(chips, [["Korean", "ko1", true], ["English", "en2", false]]);
-  assert.match(h.row.innerHTML, /<button class="lang-chip lang-add" id="langAddBtn" type="button">\+ Add language<\/button>$/);
+  assert.match(h.row.innerHTML, /<button class="lang-chip lang-add" id="langAddBtn" type="button">\+ Add language<\/button>/);
   assert.match(h.row.innerHTML, /^<span class="lang-k">Languages<\/span>/);
 });
 
@@ -157,3 +169,20 @@ test("+ Add language on a video that is gone says it could not open, with the re
   assert.equal(btn.textContent, "Could not open");
   assert.equal(btn.title, "This dubbing's video is no longer on disk.");
 });
+
+// The way on from a finished dubbing (owner, 2026-11-27): its video to
+// Erase subtitles, on the same card. Another language is + Add language;
+// its subtitles are the Download dialog's "Dubbed video with subtitles".
+test("a finished dubbing offers Erase subtitles after its languages, and an unfinished one does not", async (t) => {
+  const open = { ...JOBS()[3], status: "done" };
+  const h = harness(open);
+  t.after(h.restore);
+  h.api.setJobs(JOBS());
+  assert.match(h.row.innerHTML, /id="langAddBtn" type="button">\+ Add language<\/button><span class="lang-k lang-next">Continue with<\/span><button class="lang-chip" id="langEraseBtn" type="button">Erase subtitles<\/button>$/);
+  await h.click({ id: "langEraseBtn", dataset: {}, classList: { contains: () => false } });
+  assert.deepEqual(h.log.continued, [[open.id, "erase", "langEraseBtn"]]);
+  h.state.job = { ...open, status: "running" };
+  h.api.paint();
+  assert.doesNotMatch(h.row.innerHTML, /langEraseBtn/);
+});
+

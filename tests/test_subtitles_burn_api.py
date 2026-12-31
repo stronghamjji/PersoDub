@@ -25,6 +25,11 @@ class _Ran:
         if cmd[0] == "ffprobe":
             raise OSError("no ffprobe in tests")
         self.calls.append(cmd)
+        # The .ass is gone once the burn is over, so it is read while ffmpeg "runs".
+        vf = cmd[cmd.index("-vf") + 1]
+        name = vf[len("ass=filename='"):-1].replace("\\:", ":").replace("\\'", "'")
+        with open(name, encoding="utf-8") as f:
+            self.ass = f.read()
         if self.returncode == 0:
             open(cmd[-1], "wb").close()
         return self
@@ -40,8 +45,8 @@ def _wire(monkeypatch, tmp_path, srt=True):
     return ran, video
 
 
-def _ass(tmp_path):
-    return (tmp_path / "subtitle_render.ass").read_text(encoding="utf-8")
+def _ass(ran):
+    return ran.ass
 
 
 def test_burn_writes_the_subtitled_video_next_to_the_original(monkeypatch, tmp_path):
@@ -55,9 +60,11 @@ def test_burn_writes_the_subtitled_video_next_to_the_original(monkeypatch, tmp_p
     assert cmd[cmd.index("-i") + 1] == str(video)
     assert cmd[cmd.index("-vf") + 1].startswith("ass=filename=")
     # The .ass carries the preset's own yellow and the srt's words.
-    assert "&H0000E6FF&" in _ass(tmp_path)
-    assert "안녕" in _ass(tmp_path)
+    assert "&H0000E6FF&" in _ass(ran)
+    assert "안녕" in _ass(ran)
     assert "+faststart" in cmd
+    # Beside the user's video only the result stays (2026-11-29).
+    assert not (tmp_path / "subtitle_render.ass").exists()
 
 
 def test_burn_takes_a_named_srt_and_the_quiet_default(monkeypatch, tmp_path):
@@ -68,7 +75,7 @@ def test_burn_takes_a_named_srt_and_the_quiet_default(monkeypatch, tmp_path):
                     json={"video_path": str(video), "srt_path": str(other)})
     assert r.status_code == 200
     assert r.json()["out_path"].endswith("-sub-clean.mp4")
-    assert "다듬은 문장" in _ass(tmp_path)
+    assert "다듬은 문장" in _ass(ran)
 
 
 def test_burn_still_answers_to_the_old_style_names(monkeypatch, tmp_path):

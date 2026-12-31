@@ -60,19 +60,18 @@ you do not want, with **Undo** and **Redo**. Leave it alone to take the whole vi
 cut video is re-encoded before the work starts, which takes a moment but cuts
 exactly where you asked.
 
-**Choose a model**, first, is how the dub is made: **Local model**, the free path on this
-computer and the one a first project starts on, or **Perso API**, where the video is
-uploaded to Perso and Perso makes the whole dub, which needs a Perso API key and uses
-Perso credits. With **Perso API** the **Dubbing model** row under it picks Perso's voice
+**Choose a model**, first, is how the dub is made, a switch with two choices: **Step
+models**, where you pick a model for each of the four steps and the one a first project
+starts on, or **All-in-one dubbing model**, where the video is uploaded to Perso and
+Perso makes the whole dub, which needs a Perso API key and uses Perso credits. With
+**All-in-one dubbing model** the **Dubbing model** row under it picks Perso's voice
 model: *Linnet 4* to begin with (*Oriole* for a language Linnet 4 does not have),
 *Nightingale*, *Wren* and the others. Later projects start
 on the choices you made last.
 
-**Original language** can stay on *Auto-detect* unless detection gets it wrong.
-
 **Target language** is the language to dub into: 646 on this computer with OmniVoice
-picked under **Text-to-speech**, 100+ with the Perso API, depending on the **Dubbing
-model** above ([full list](languages.md)). With Qwen3-TTS the list is its ten: English,
+picked under **Text-to-speech**, 100+ with the **All-in-one dubbing model**, depending on
+the **Dubbing model** above ([full list](languages.md)). With Qwen3-TTS the list is its ten: English,
 Korean, Chinese, Japanese, French, German, Italian, Portuguese, Russian and Spanish.
 It opens as a list with a search field on top: type part of a name, in your language
 or in English, or a code such as *zh*, and only the languages that match stay, with a
@@ -83,26 +82,28 @@ From here:
 - **Download**, at the right end of the tabs above the video, saves the kept part as a
   video, or as audio only, into Downloads.
 - The **Erase** and **Burn in subtitles** tabs work on the same video.
-- **Start dubbing** begins the dub. With **Perso API** the line beside it says what the
+- **Start dubbing** begins the dub. With **All-in-one dubbing model** the line beside it says what the
   dub costs and how many credits your Perso workspace has left. Perso charges the dubbing
   model's credits a second for the whole seconds that are spoken, so a new video says *up
   to* that rate times every whole second kept, and one opened with **+ Add language** says
   *about* that rate times the seconds its first dubbing's script speaks.
 
-### Dubbing step settings
+### Step models and Advanced
 
-Always shown under **Choose a model**. The rows from **Voice separation** to **Voice quality** apply only
-with **Local model**. While Perso dubs they are greyed out and read *Perso*; what you chose
-for the local model comes back when you choose it again.
+With **Step models**, four fields stand under **Choose a model**, one per step, each with
+its own model. **Advanced**, under **Target language**, opens the last three rows of this
+table. With **All-in-one dubbing model** neither the four fields nor **Advanced** is shown,
+since Perso does every step; what you chose comes back when you choose **Step models** again.
 
 | Field | Default | Notes |
 |---|---|---|
-| **Voice separation** | Demucs | Splits the voice from the music and effects. *Mel-Band RoFormer* is a choice in this list too: a cleaner background, slower, and a 0.9 GB download. *Perso API* needs a Perso key. |
+| **Background separation** | Demucs | Splits the voice from the music and effects. *Mel-Band RoFormer* is a choice in this list too: a cleaner background, slower, and a 0.9 GB download. *Perso API* needs a Perso key. |
 | **Speech-to-text** | Whisper; Perso API when you choose it | Turns the speech in your video into text. *Perso API* uploads the video. |
 | **Translation** | ChatGPT (Hunyuan on a computer that already has the Hunyuan model) | *ChatGPT* uses your own free ChatGPT account; you sign in on your first dub. *Hunyuan* and *Gemma 3* translate locally. *Gemini API* needs a Google key. |
 | **Text-to-speech** | Qwen3-TTS | Speaks the translated lines in the cloned voice. |
 | **Voice quality** | Fast | *Fast* voices each line once. *High quality* voices it four times and keeps the best take, which is noticeably better and takes about four times as long. |
 | **Number of speakers** | Auto-detect | Auto-detect works the number out from the voices. Set it to 1 for a single-speaker video. |
+| **Original language** | Auto-detect | Can stay on *Auto-detect* unless detection gets it wrong. |
 
 Picking an option that needs a key you have not saved opens a small window for the
 key.
@@ -155,7 +156,7 @@ saved row gets a check, and the line under the rows says where it went.
 
 ## Audio projects
 
-An audio file is dubbed the same way as a video, with **Local model** or **Perso API**,
+An audio file is dubbed the same way as a video, with **Step models** or **All-in-one dubbing model**,
 on the same screens. The player shows **Audio** where the picture would be, and the
 timeline's first lane is the sound. The **Erase**, **Burn in subtitles** and **Save
 video** tabs need a picture and stay locked.
@@ -193,7 +194,7 @@ subtitles that are burned into the picture back out of it.
 
 - **Why:** Original subtitles left in the video overlap the translated ones.
 - **How:** Fit the box → Erase subtitles → Dubbing → burn in a Subtitle style.
-- **Time:** About 10 min for a 10-second video (Local model).
+- **Time:** About 10 min for a 10-second video (on this computer).
 
 Drop a video or paste a link, the same two ways in the dubbing screen offers. The app
 looks for the writing and draws a box where it thinks it is: red while it is looking,
@@ -294,7 +295,7 @@ interrupted.
 
 ## Settings
 
-The gear in the top bar, or **Settings** in the Home screen's sidebar. Five tabs;
+The gear in the top bar, or **Settings** in the Home screen's sidebar. Seven tabs;
 nothing is saved until you press **Save**:
 
 **Models** lists the packs and models: Python + PyTorch, Ollama, the subtitle eraser,
@@ -309,15 +310,24 @@ next dub, no restart needed.
   use Perso credits. With a key saved, **Perso workspace** picks which workspace the
   jobs run in.
 - **Google (Gemini) key** enables the paid translation path.
+
+**Connections** holds the sign-ins, not keys.
+
 - **ChatGPT**: **Sign in with ChatGPT** signs the ChatGPT translator in with your own
-  account.
+  account. The Dub Agent's Codex uses the same sign-in.
+- **Claude**: **Connect** lets Claude Code or the Claude desktop app dub videos and
+  fix scripts while PersoDub is open. **Connect with a terminal** shows the same line
+  to paste yourself. **Approve in the Claude chat** makes model downloads and work that
+  spends credits wait for your yes in the Claude chat.
 
 **Storage** opens the folder your finished videos are saved in (**Show in Finder**, or
 **Show in Explorer** on Windows).
 
-**Privacy** has one switch, *Share usage data*, on to begin with. It covers anonymous
+**Privacy** has one switch, *Help improve PersoDub*, on to begin with. It covers anonymous
 usage counts, which screens and buttons were used, and job records and failure reports.
 Keys and folder names are removed from a job's logs before they leave.
+
+**Shortcuts** lists the timeline's keys.
 
 **About** has the version (press it to see what is new) and, under
 **Acknowledgements**, the licences of the open-source components. The full text

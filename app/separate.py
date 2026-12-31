@@ -18,10 +18,13 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from typing import Dict, Optional
 
 from app.config import SEP_MODEL_DIR, SEP_PYTHON
+from app.jobs import JobCancelled
 from app.run_errors import PartsMissing, describe_exit_failure, describe_start_failure
+from app.stt_local import _run
 from app.timeouts import scaled_timeout
 
 SCRIPT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "demucs_separate.py")
@@ -68,6 +71,9 @@ class SeparationEngine:
             timeout *= ROFORMER_SLOWER
             video_duration = video_duration and video_duration * ROFORMER_SLOWER
         self.timeout = scaled_timeout(video_duration, timeout)
+        # Set by the stage that runs it (app/pipeline.py): asked while it separates, so Stop ends it there.
+        # Without it Stop was heard only once the separating was done: 97 s on a 2-minute video (Mac, 2026-12-11).
+        self.cancel_check = None
 
     def separate(self, video_or_audio_path: str, out_dir: str) -> Dict[str, str]:
         """Run local separation (RoFormer, or Demucs) on one video/audio file.
@@ -100,11 +106,23 @@ class SeparationEngine:
         with open(in_path, "w", encoding="utf-8") as f:
             json.dump(payload, f)
 
+        began = time.time()
         try:
-            r = subprocess.run(
-                [py, script, "--input", in_path, "--output", out_path],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=self.timeout,
-            )
+            if self.cancel_check is not None:
+                r = _run([py, script, "--input", in_path, "--output", out_path], self.timeout, self.cancel_check)
+            else:
+                r = subprocess.run(
+                    [py, script, "--input", in_path, "--output", out_path],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=self.timeout,
+                )
+        except JobCancelled:
+            # A stem it was writing when it was ended is half a file, and would be read as made.
+            # So would the sound it drew out of the video to work on: its own to remove, when it ends.
+            for name in ("vocals.wav", "background.wav", "sep_extracted_44k.wav", "sep_extracted_48k.wav"):
+                half = os.path.join(out_dir, name)
+                if os.path.isfile(half) and os.path.getmtime(half) >= began - 1:
+                    os.remove(half)
+            raise JobCancelled("Separating was stopped.")
         except Exception as e:
             raise RuntimeError(describe_start_failure("local separation", e, self.timeout))
 
@@ -117,4 +135,8 @@ class SeparationEngine:
             raise RuntimeError("local separation produced invalid output (%s)" % str(e)[:120])
         if not result.get("ok"):
             raise RuntimeError("local separation reported an error (%s)" % str(result.get("error"))[:200])
-        return {"vocals": result["vocals"], "background": result["background"]}
+        paths = {"vocals": result["vocals"], "background": result["background"]}
+        if result.get("device"):
+            # Where Demucs ran (cuda, mps or cpu), for the job's log.
+            paths["device"] = result["device"]
+        return paths

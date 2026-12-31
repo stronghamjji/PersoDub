@@ -138,6 +138,9 @@ def test_run_dub_end_to_end_qwen_only(monkeypatch, tmp_path):
     # a missing key (the UI can rely on both always being present).
     assert result["clipped"] == []
     assert result["clipped_count"] == 0
+    # How whole it is: every line has words, and this fake engine wrote no qwen_line_<i>.wav.
+    assert result["lines_untranslated"] == 0
+    assert result["lines_silent"] == 1
 
 
 def test_run_dub_result_carries_the_clipped_lines_synthesis_recorded(monkeypatch, tmp_path):
@@ -225,8 +228,51 @@ def test_local_separation_failure_aborts_job_with_no_fallback(monkeypatch, tmp_p
         )
         assert False, "expected RuntimeError to propagate"
     except RuntimeError as e:
-        assert "Voice separation failed on this computer" in str(e)
+        assert "Background separation failed on this computer" in str(e)
         assert "Check the video file." in str(e)
+
+
+def test_a_stop_during_local_separation_is_a_stop_not_a_failure(monkeypatch, tmp_path):
+    # The engine is handed the job's cancel_check and ends on it (app/separate.py); the stage must not
+    # dress that up as "Background separation failed on this computer."
+    asked = []
+
+    class _Stopped(_FailingSeparationEngine):
+        def separate(self, video_path, out_dir):
+            asked.append(self.cancel_check)
+            raise JobCancelled("Separating was stopped.")
+
+    monkeypatch.setattr(pipeline, "SeparationEngine", _Stopped)
+    video, out, srt = _write_inputs(tmp_path)
+    not_yet = lambda: False  # noqa: E731
+    with pytest.raises(JobCancelled):
+        pipeline.run_dub(
+            video_path=video, out_path=out, srt_path=srt,
+            language="Korean", language_code="ko",
+            qwen_engine=_FakeQwenEngine(), log=[].append, cancel_check=not_yet,
+        )
+    assert asked == [not_yet]
+
+
+def test_a_video_without_a_sound_track_says_so_without_ffmpegs_words(monkeypatch, tmp_path):
+    # "Background separation failed ... Check the video file." with ffmpeg's
+    # command and the user's folders in the record (Mac B, 2026-11-29).
+    class _NoSound(_FailingSeparationEngine):
+        def separate(self, video_path, out_dir):
+            raise RuntimeError("local separation exited with an error (Command '['ffmpeg', '-i', '/Users/me/v.mp4']')")
+
+    monkeypatch.setattr(pipeline, "SeparationEngine", _NoSound)
+    monkeypatch.setattr(pipeline.media, "probe_size", lambda path, timeout=None: (720, 1280))
+    monkeypatch.setattr(pipeline.media, "has_audio", lambda path: False)
+    video, out, srt = _write_inputs(tmp_path)
+    logs = []
+    with pytest.raises(RuntimeError) as e:
+        pipeline.run_dub(video_path=video, out_path=out, srt_path=srt,
+                         language="Korean", language_code="ko",
+                         qwen_engine=_FakeQwenEngine(), log=logs.append)
+    assert str(e.value) == "This video has no sound."
+    assert e.value.not_a_fault
+    assert not any("ffmpeg" in m or "/Users/me" in m for m in logs)
 
 
 def test_a_separation_that_ran_out_of_memory_names_resume(monkeypatch, tmp_path):
@@ -240,7 +286,7 @@ def test_a_separation_that_ran_out_of_memory_names_resume(monkeypatch, tmp_path)
         pipeline.run_dub(video_path=video, out_path=out, srt_path=srt,
                          language="Korean", language_code="ko",
                          qwen_engine=_FakeQwenEngine(), log=[].append)
-    assert str(e.value).startswith("Voice separation failed on this computer. Dubbing stopped because this "
+    assert str(e.value).startswith("Background separation failed on this computer. Dubbing stopped because this "
                                    "computer ran out of memory. Close other programs and press Resume to go "
                                    "on from where it stopped. (")
 
@@ -258,7 +304,7 @@ def test_missing_separation_parts_name_demucs(monkeypatch, tmp_path):
         pipeline.run_dub(video_path=video, out_path=out, srt_path=srt,
                          language="Korean", language_code="ko",
                          qwen_engine=_FakeQwenEngine(), log=[].append)
-    assert str(e.value).startswith("Voice separation failed on this computer. The Demucs files for audio "
+    assert str(e.value).startswith("Background separation failed on this computer. The Demucs files for audio "
                                    "separation are missing or damaged. Open Settings > Models and "
                                    "download Demucs again. (")
 

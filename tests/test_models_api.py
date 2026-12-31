@@ -100,7 +100,7 @@ def test_one_at_a_time_queue(monkeypatch):
 
 def test_a_started_download_has_no_figure_before_its_first_byte_and_a_queued_one_says_queued(monkeypatch):
     # Both read downloading with no figure: queued tells "Waiting to download"
-    # from "Getting ready", and 0% is never shown before a byte (Windows C2, 2026-10-21).
+    # from "Getting ready", and 0% is never shown before a byte (Windows, 2026-10-21).
     gate, began = threading.Event(), threading.Event()
 
     def fake(entry, kit, progress, cancelled):
@@ -138,7 +138,7 @@ def test_failed_download_reports_error_then_paused_state(monkeypatch):
 
 
 # What the screen says when a download stops: the reason in plain words, never
-# the exception (Windows H9/H10, 2026-10-06: "ChunkedEncodingError" was shown).
+# the exception (Windows, 2026-10-06: "ChunkedEncodingError" was shown).
 @pytest.mark.parametrize("fail, said", [
     (requests.exceptions.ChunkedEncodingError(
         "('Connection broken: IncompleteRead(1052 bytes read, 2048 more expected)')"), "Connection lost."),

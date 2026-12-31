@@ -218,6 +218,16 @@ def test_a_fresh_install_is_asked_for_the_engine_pack_before_the_models(monkeypa
     assert r.json()["detail"]["total_bytes"] == sum(m["bytes"] for m in missing)
 
 
+def test_an_engine_pack_the_desktop_app_is_starting_again_is_not_missing(monkeypatch, _kit):
+    # The app starts a voice engine that died by running the pack's install
+    # again, stamp and all: a dub started then was asked to download 9 GB (2026-11-29).
+    _put_whisper(_kit)
+    _put_tts(_kit)
+    _mk(_kit, ".install", "engine.installing")
+    monkeypatch.setattr(dub_api, "run_dub", _fake_run_dub)
+    assert _start().status_code == 200
+
+
 def test_the_engine_pack_is_needed_even_when_perso_does_the_stt_and_separation(monkeypatch, _kit):
     # The voice is always made locally in a local dub.
     _remove_packs(_kit)
@@ -323,11 +333,9 @@ def test_a_language_only_omnivoice_speaks_starts_with_omnivoice_and_not_with_qwe
     cantonese = {"language": "Cantonese", "language_code": "yue"}
     assert _start({**cantonese, "tts_engine": "omnivoice"}).status_code == 200
     r = _start({**cantonese, "tts_engine": "qwen3"})
-    assert r.status_code == 422 and "language_code" in r.json()["detail"]
-    # No engine named: the saved voice decides.
-    assert _start(cantonese).status_code == 422
-    monkeypatch.setattr(dub_api.dub_setup, "default_for",
-                        lambda stage, _real=dub_api.dub_setup.default_for: "omnivoice" if stage == "voice" else _real(stage))
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Qwen3-TTS cannot dub into this language. Choose OmniVoice for it."
+    # No engine named: the one voice that speaks it is taken.
     assert _start(cantonese).status_code == 200
 
 
@@ -404,8 +412,10 @@ def test_a_voice_engine_that_failed_to_start_is_refused_with_the_shells_sentence
     _runtime(_kit, tts_state="failed", tts_failure="memory")
     said = _start().json()["detail"]
     assert "voice engine is not running" in said and "ran out of memory" in said
+    # Still starting is let through: the page opens before the engine is on
+    # and the dub waits before its voices (owner, 2026-11-24).
     _runtime(_kit, tts_state="starting")
-    assert "still starting" in _start().json()["detail"]
+    assert _start().status_code == 200
     # A Perso dub needs no voice engine on this computer at all.
     monkeypatch.setattr(dub_api, "_run_cloud_dub", lambda *a, **kw: None)
     monkeypatch.setattr(perso_client, "PersoClient", lambda: type("C", (), {
@@ -436,14 +446,16 @@ def test_a_language_code_the_app_does_not_know_is_refused(monkeypatch, _kit):
 
 
 def test_perso_dubbing_accepts_persos_languages_and_local_does_not(monkeypatch, _kit):
-    # Hindi and British English exist on Perso's list only (app/languages.py).
+    # British English is a Perso entry of its own, and Nepali ("ne") is on
+    # Perso's list under a code no local voice has (app/languages.py).
     monkeypatch.setattr(dub_api, "_run_cloud_dub", lambda *a, **kw: None)
     monkeypatch.setattr(perso_client, "PersoClient", lambda: type("C", (), {
         "dubbing_spaces": lambda self: [{"seq": 1}], "space_seq": 1})())
     for code in ("hi", "en-GB"):
         r = _start({"language_code": code, "dub_mode": "perso"})
         assert r.status_code == 200, (code, r.text)
-    assert _start({"language_code": "hi"}).status_code == 422
+    assert _start({"language_code": "ne", "dub_mode": "perso"}).status_code == 200
+    assert _start({"language_code": "ne"}).status_code == 422
 
 
 # ── a ready-made script ────────────────────────────────────────────────────

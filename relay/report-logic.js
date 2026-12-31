@@ -21,7 +21,7 @@ export const LOG_TTL_DAYS = 30;
 // against it in the test: a label is public and permanent, so the relay
 // refuses a word it has never heard rather than creating a label from
 // whatever a request happened to contain.
-export const KINDS = ["install", "dub", "erase", "agent", "unknown"];
+export const KINDS = ["install", "dub", "erase", "agent", "voice", "unknown"];
 export const ERROR_CODES = [
   "path-too-long", "disk-full", "network", "permission", "engine-start",
   // "timeout" arrived in 0.6.1: a stage that ran out of its allowance, which
@@ -35,6 +35,7 @@ export const ERROR_CODES = [
   // A video longer than the Perso plan allows (F4008; the free plan stops at
   // one minute). The user's plan, not our code (2026-10-19).
   "perso-length",
+  "no-speech", "chatgpt-signed-out", "chatgpt-limit", "chatgpt-busy", "window-closed",
   // A voice model the Perso plan does not cover (VT40314; FINCH and NIGHTINGALE
   // need Pro). The user's plan, not our code (2026-10-19).
   "perso-plan",

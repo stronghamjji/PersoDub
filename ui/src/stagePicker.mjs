@@ -14,30 +14,31 @@
 // download line -- and a pick sets it and fires its change, as the dropdown did.
 import { t } from "./i18n.mjs";
 import { gb, neededPackIds } from "./modelsUi.mjs";
-import { placeList, listKeys } from "./pickList.mjs";
+import { placeList, listKeys, arrowsOpen, typeToFind } from "./pickList.mjs";
 
 /** The catalog model each choice is: the one whose size and state its line shows. */
 export const CHOICE_MODEL = {
   sep: { local: "demucs", roformer: "vocal-separator" },
   stt: { local: "whisper" },
   translate: { hunyuan: "hunyuan", gemma: "gemma" },
-  voice: { qwen3: "qwen3-tts", omnivoice: "omnivoice-model" },
+  voice: { qwen3: "qwen3-tts", omnivoice: "omnivoice-model", moss: "moss-nano" },
 };
 
 // What each choice is, in a few words: the line under its name. Getters, so
 // each is read in the language of the moment.
 const CHARACTER = {
-  sep: { get local() { return t("Default · Fast"); },
-         get roformer() { return t("Cleaner background · Slower"); },
-         get perso() { return t("Most accurate · Perso credits"); } },
-  stt: { get local() { return t("Default · Free"); },
-         get perso() { return t("Most accurate · Perso credits"); } },
-  translate: { get chatgpt() { return t("ChatGPT sign-in · No download"); },
-               get hunyuan() { return t("Small and fast"); },
-               get gemma() { return t("Bigger and more careful"); },
-               get gemini() { return t("Most accurate · Gemini key"); } },
-  voice: { get qwen3() { return t("Follows the voice of each speaker"); },
-           get omnivoice() { return t("Follows the voice of each speaker · Personal use only"); } },
+  sep: { get local() { return t("Standard quality · Fast"); },
+         get roformer() { return t("Cleaner separation · Slower"); },
+         get perso() { return t("Best quality · Accurate · Uses credits"); } },
+  stt: { get local() { return t("Standard accuracy · Free"); },
+         get perso() { return t("Most accurate · Uses credits"); } },
+  translate: { get chatgpt() { return t("Natural and accurate · Free account OK"); },
+               get hunyuan() { return t("Light and fast"); },
+               get gemma() { return t("More careful · Heavy"); },
+               get gemini() { return t("Most accurate · Paid"); } },
+  voice: { get qwen3() { return t("More natural · A bit slower"); },
+           get omnivoice() { return t("Follows the voice of each speaker · Personal use only"); },
+           get moss() { return t("Fastest · Lower sound quality"); } },
 };
 
 /** A model's state in a word or two, with its look: Ready, Downloading 43%
@@ -70,6 +71,9 @@ export function stageView(role, sel, rowOf) {
     const id = (CHOICE_MODEL[role] || {})[o.value];
     const row = id ? rowOf(id) : null;
     const what = (CHARACTER[role] || {})[o.value] || "";
+    // A choice the page greys (a voice that cannot speak the dubbing
+    // language) says why in place of its line.
+    if (o.disabled) return { value: o.value, name: o.textContent, on: false, disabled: true, line: o.title || "", state: null };
     return { value: o.value, name: o.textContent, on: o.value === sel.value,
              line: [what, row ? `${gb(row.bytes)} GB` : ""].filter(Boolean).join(" · "),
              state: row ? stateWord(row) : null };
@@ -109,8 +113,10 @@ export function initStagePickers({ $, rowOf }) {
     box.appendChild(btn);
     sel.hidden = true;
     sel.after(box);
-    const p = { sel, role, box, btn, list: null };
+    const p = { sel, role, box, btn, label, list: null };
     btn.addEventListener("click", () => (p.list ? close() : open(p)));
+    arrowsOpen(btn, () => !!p.list);
+    typeToFind(box, () => p.list, () => open(p));
     sel.addEventListener("change", paint);
     // New option names (the voice model's size, GET /api/engines) and the
     // greying a Perso dubbing puts on the stages reach the button by themselves.
@@ -129,7 +135,12 @@ export function initStagePickers({ $, rowOf }) {
       const name = document.createElement("span");
       name.className = "model-name";
       name.textContent = view.name;
-      const parts = [name];
+      // The step's name, for where the field's own label is out of sight
+      // (the four under the model switch): the stylesheet shows one of the two.
+      const step = document.createElement("span");
+      step.className = "model-step";
+      step.textContent = p.label ? p.label.textContent : "";
+      const parts = [step, name];
       if (view.ready) {
         const state = document.createElement("span");
         state.className = "model-state st-ok";
@@ -156,6 +167,8 @@ export function initStagePickers({ $, rowOf }) {
       opt.setAttribute("role", "option");
       opt.setAttribute("aria-selected", String(o.on));
       opt.dataset.value = o.value;
+      opt.dataset.press = `${p.sel.id}_${o.value}`;   // what was chosen, in the press's name
+      opt.disabled = !!o.disabled;
       const text = document.createElement("span");
       text.className = "model-text";
       const name = document.createElement("span");
@@ -172,7 +185,7 @@ export function initStagePickers({ $, rowOf }) {
       }
       text.append(name, caption);
       opt.appendChild(text);
-      opt.addEventListener("click", () => pick(p, o.value));
+      opt.addEventListener("click", () => { if (!o.disabled) pick(p, o.value); });
       list.appendChild(opt);
     }
     p.list = list;

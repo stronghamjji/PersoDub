@@ -1,17 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SCREEN_EVENT, cleanProps, createCollector, mediaKind, pressedName, record, slug, startEvents } from "./events.mjs";
+import { SCREEN_EVENT, cleanProps, createCollector, keyPress, mediaKind, press, pressedName, record, slug, startEvents } from "./events.mjs";
 
 // The least of an element pressedName needs: closest() over its own chain of
 // parents, an id, its data- words, and the first marked child.
-function el({ tag = "button", id = "", i18n, aria, child, parent = null, role } = {}) {
+function el({ tag = "button", id = "", i18n, aria, child, parent = null, role, press } = {}) {
   const node = {
     tag, id, role, parentElement: parent,
-    dataset: { ...(i18n !== undefined ? { i18n } : {}), ...(aria ? { i18nAriaLabel: aria } : {}) },
+    dataset: { ...(i18n !== undefined ? { i18n } : {}), ...(aria ? { i18nAriaLabel: aria } : {}), ...(press ? { press } : {}) },
     querySelector: () => (child ? { dataset: { i18n: child } } : null),
     closest(sel) {
       for (let n = this; n; n = n.parentElement) {
-        if (sel === "[id]" ? n.id : (["button", "a", "summary"].includes(n.tag) || (n.role && sel.includes(`[role=${n.role}]`)))) return n;
+        if (sel === "[id]" ? n.id : (["button", "a", "summary"].includes(n.tag) || (n.role && sel.includes(`[role=${n.role}]`)) || (n.dataset.press && sel.includes("[data-press]")))) return n;
       }
       return null;
     },
@@ -36,6 +36,15 @@ test("a press is named by its id, then its English words, then the nearest id ar
   icon.closest = el().closest;
   assert.equal(pressedName(icon), "settings_save_btn", "a press on the icon inside a button is the button's");
   assert.equal(pressedName(el({ tag: "div", role: "tab", id: "leftTab-script" })), "left_tab_script");
+  assert.equal(pressedName(el({ tag: "div", role: "button", id: "homeEraseZone" })), "home_erase_zone", "a box that is pressed like a button");
+  const field = { tag: "input", type: "file", id: "homeEraseInput", dataset: {}, parentElement: el({ tag: "div", role: "button", id: "homeEraseZone" }) };
+  field.closest = el().closest;
+  assert.equal(pressedName(field), null, "the box's file field, clicked by the box: one press, not two");
+  assert.equal(pressedName(el({ tag: "div", role: "button", press: "project_card" })), "project_card", "a box that is pressed like a button");
+  assert.equal(pressedName(el({ tag: "div", id: "uploadZone", press: "upload_zone" })), "upload_zone", "a box the markup names");
+  assert.equal(pressedName({ ...el({ tag: "input", parent: el({ tag: "div", press: "upload_zone" }) }), type: "file" }), null, "the picker the box opens is not a second press");
+  assert.equal(pressedName(el({ press: "tab_dubbing", parent: el({ tag: "div", id: "leftTabs" }) })), "tab_dubbing", "the name the markup gives comes first");
+  assert.equal(pressedName({ ...el({ parent: el({ tag: "div", id: "scriptRows" }) }), classList: ["sc-wave", "stale"] }), "line_voice", "a script line's button by its class");
 });
 
 test("a button named only by what the person wrote is recorded by where it is, never by its words", () => {
@@ -188,16 +197,28 @@ test("a screen change says the screen before it and how long that one was up", a
   ]);
 });
 
-test("a video or a sound picked or dropped is media_added by its kind alone; a subtitle file is not media", async () => {
+test("a dropdown of the app's own words says what was chosen in its press's name; a workspace's dropdown says nothing", async () => {
   const page = shellPage();
-  const file = (name, type) => ({ name, type });
-  page.on("change", { target: { type: "file", files: [file("My wedding.mp4", "video/mp4")] } });
+  page.on("change", { target: { id: "uiLanguageSelect", value: "ko" } });
+  page.on("change", { target: { id: "voiceSound", value: "none" } });   // Voice maker: what of the video's sound is kept
+  page.on("change", { target: { id: "voiceModel", value: "custom" } });   // the name its button had, so the count goes on
+  page.on("change", { target: { id: "keySpace", value: "Jane's team" } });
+  page.on("change", { target: { id: "persoSpaceSelect", value: "12345" } });
+  assert.deepEqual((await page.out()).map((e) => e.name).filter((n) => n !== SCREEN_EVENT), ["ui_language_select_ko", "voice_sound_none", "voice_model_custom"]);
+});
+
+test("a video or a sound picked or dropped is media_added with its kind alone; a subtitle file is not media", async () => {
+  const page = shellPage();
+  const file = (name, type, size) => ({ name, type, size });
+  page.on("change", { target: { type: "file", files: [file("My wedding.final.MOV", "video/quicktime", 52_400_000)] } });
   page.on("change", { target: { type: "text", value: "https://x.y/v" } });
-  page.on("drop", { dataTransfer: { files: [file("voice.wav", "audio/wav"), file("subs.srt", "")] } });
+  page.on("drop", { dataTransfer: { files: [file("voice.wav", "audio/wav", 300_000), file("subs.srt", "", 10)] } });
   page.on("drop", { dataTransfer: { files: [] } });
   const out = await page.out();
-  assert.deepEqual(steps(out), [["media_added", { source: "file", kind: "video" }], ["media_added", { source: "drop", kind: "audio" }]]);
-  assert.ok(!JSON.stringify(out).includes("wedding"), "never the file's name");
+  assert.deepEqual(steps(out), [
+    ["media_added", { source: "file", kind: "video" }],
+    ["media_added", { source: "drop", kind: "audio" }],
+  ]);
   assert.equal(mediaKind({ type: "image/png" }), "");
 });
 
@@ -224,4 +245,65 @@ test("a recharge or key link pressed is its own step beside the press", async ()
     ["key_link", undefined], ["signup_link_opened", { from: "key_window" }],
     ["home_nav_settings", undefined],
   ]);
+});
+
+test("a click() the page's own code gives is not a press, and a label's echo on its field is not a second one", async () => {
+  const page = shellPage();
+  // The corner X is the person's press; a dialog's Cancel pressed by the code is not one.
+  page.on("click", { isTrusted: true, target: el({ id: "settingsCloseBtn" }) });
+  page.on("click", { isTrusted: false, target: el({ id: "keyCancel" }) });
+  // A press on a link field's frame: the label's, then the browser's own click on its field.
+  const field = el({ tag: "input" });
+  const frame = el({ tag: "label", press: "home_erase_link_field" });
+  field.parentElement = frame;
+  frame.control = field;
+  const icon = el({ tag: "svg", parent: frame });
+  icon.closest = (sel) => (sel === "label" ? frame : frame.closest(sel));
+  field.closest = (sel) => (sel === "label" ? frame : frame.closest(sel));
+  page.on("click", { isTrusted: true, target: icon });
+  page.on("click", { isTrusted: true, target: field });
+  // A press straight on the field is the field's one press.
+  page.on("click", { isTrusted: true, target: field });
+  const names = (await page.out()).map((e) => e.name).filter((n) => n !== SCREEN_EVENT);
+  assert.deepEqual(names, ["settings_close_btn", "home_erase_link_field", "home_erase_link_field"]);
+});
+
+test("press(): a drag let go or a key is a press by the name given", async () => {
+  const page = shellPage({ screen: "done" });
+  press("gripTimeline");
+  press("tl_split_key");
+  const out = (await page.out()).filter((e) => e.name !== SCREEN_EVENT);
+  assert.deepEqual(out.map((e) => [e.name, e.screen, e.props]), [["grip_timeline", "done", undefined], ["tl_split_key", "done", undefined]]);
+});
+
+// A drag is no click, so the press listener never hears one: each is pressed by
+// name when it is let go, and Cmd/Ctrl+K too (E-6, 2026-11-29).
+test("the drags and the split key say their press themselves", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const timeline = src("./timeline.mjs");
+  assert.match(timeline, /e\.preventDefault\(\);\n      press\("tl_split_key"\);\n      if \(jn\) joinCut\("split"\); else splitAtPlayhead\(\);/);
+  assert.match(timeline, /tip\.remove\(\);\n      press\(isL \? "erase_range_start" : "erase_range_end"\);/);
+  assert.match(timeline, /localStorage\.setItem\(key, String\(size\)\);\n        press\(el\.id\);/, "every grip, the timeline's among them");
+  assert.match(src("./eraseScreen.mjs"), /press\(`erase_box_\$\{drag\.handle\}`\);/);
+});
+
+// Enter in a field, or Enter/Space on a box, does what a press does by giving
+// click(), which is not recorded: the key is charted as that press, under its
+// name, once (owner's rule: every button a record, 2026-11-29).
+test("a key that presses a button for the person is that button's press, once", async () => {
+  const page = shellPage();
+  keyPress(el({ id: "homeSaveGo" }));
+  keyPress(el({ tag: "div", id: "uploadZone", press: "upload_zone" }));
+  page.on("click", { isTrusted: false, target: el({ id: "homeSaveGo" }) });   // the click() that follows
+  assert.deepEqual((await page.out()).map((e) => e.name).filter((n) => n !== SCREEN_EVENT), ["home_save_go", "upload_zone"]);
+  const { readFileSync } = await import("node:fs");
+  const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  assert.match(src("./homePages.mjs"), /keyPress\(\$\(zone\)\); \$\(zone\)\.click\(\);/);
+  assert.match(src("./homePages.mjs"), /keyPress\(\$\("homeSaveGo"\)\); \$\("homeSaveGo"\)\.click\(\);/);
+  assert.match(src("./keyWindow.mjs"), /keyPress\(\$\("keySave"\)\); \$\("keySave"\)\.click\(\);/);
+  assert.match(src("./captionsTab.mjs"), /keyPress\(zone\); srtInput\.click\(\);/);
+  assert.match(src("./importBlock.mjs"), /keyPress\(block\); input\.click\(\);/);
+  assert.match(src("./app.mjs"), /keyPress\(quickDrop\); videoInput\.click\(\);/);
+  assert.match(src("./app.mjs"), /\{ keyPress\(uploadZone\); videoInput\.click\(\); \}/);
 });

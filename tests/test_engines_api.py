@@ -96,7 +96,7 @@ def test_ollama_model_available_timeout_false(monkeypatch):
     assert engines_status.ollama_model_available("http://x", "gemma3:12b") is False
 
 
-# --- ollama_model_status (I2: distinguishes unreachable from model-missing --
+# --- ollama_model_status (distinguishes unreachable from model-missing --
 # a busy-but-valid Ollama must not be reported as "not running") ------------
 
 def test_ollama_model_status_available_when_tag_present(monkeypatch):
@@ -345,7 +345,7 @@ def test_dub_start_qwen_model_missing_422(monkeypatch):
         data={"language": "Korean", "language_code": "ko", "translate_engine": "qwen"},
     )
     assert r.status_code == 422
-    # Where to get it, not a terminal command (A41).
+    # Where to get it, not a terminal command.
     assert r.json()["detail"] == "The Qwen translation model is not downloaded yet. Choose another translator."
 
 
@@ -585,19 +585,30 @@ def test_local_engine_states_follow_what_the_shell_wrote(monkeypatch, tmp_path):
     rt(tts_state="failed")
     failed = engines_status.local_engine("voice")
     assert failed["state"] == "failed" and "could not start" in failed["message"]
-    assert failed["message"].endswith("or use the Perso API.")
+    assert failed["message"].endswith("or use the All-in-one dubbing model.")
     # The shell read "out of memory" in the engine's last lines (issue #187).
     rt(tts_state="failed", tts_failure="memory")
     assert engines_status.local_engine("voice") == {
         "state": "failed",
         "message": "The voice engine is not running: this computer ran out of memory. "
                    "Close other programs, then press Start dubbing and it will start again. "
-                   "Dubbing with the Perso API uses almost no memory."}
+                   "Dubbing with the All-in-one dubbing model uses almost no memory."}
     # The reason belongs to "failed" only.
     rt(tts_state="starting", tts_failure="memory")
     assert "still starting" in engines_status.local_engine("voice")["message"]
     rt(tts_url="http://127.0.0.1:1")
     assert engines_status.local_engine("voice") == {"state": "running", "message": ""}
+    rt(tts_url="http://127.0.0.1:1", tts_pid=os.getpid())
+    assert engines_status.local_engine("voice")["state"] == "running"
+    # Killed outright, the address stays behind: "running" for a gone engine (Mac H, 2026-11-29).
+    import subprocess
+    import sys
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    rt(tts_url="http://127.0.0.1:1", tts_pid=gone.pid)
+    assert engines_status.local_engine("voice")["state"] == "stopped"
+    rt(tts_url="http://127.0.0.1:1", tts_pid=gone.pid, tts_state="starting")   # being started again
+    assert engines_status.local_engine("voice")["state"] == "starting"
     rt(ollama_state="failed")
     assert engines_status.local_engine("translation")["state"] == "failed"
 

@@ -128,7 +128,7 @@ HUNYUAN_PARAMETERS = {
 QWEN_N_TAKES = _env_int("QWEN_N_TAKES", 4, minimum=0)
 # Default "python3" only works if that interpreter has onnxruntime/torchaudio
 # installed. On a dev box with a dedicated venv for this, set QWEN_SCORER_PYTHON
-# to that venv's interpreter (see env.server.example).
+# to that venv's interpreter.
 QWEN_SCORER_PYTHON = os.environ.get("QWEN_SCORER_PYTHON", "python3")
 
 
@@ -138,7 +138,7 @@ QWEN_SCORER_PYTHON = os.environ.get("QWEN_SCORER_PYTHON", "python3")
 # torchaudio/demucs are not in the app's own Python 3.8 venv.
 SEP_PYTHON = os.environ.get("SEP_PYTHON", "python3")
 # Relative to the process working directory by default; set SEP_MODEL_DIR to an
-# absolute path if you run the app from somewhere else (see env.server.example).
+# absolute path if you run the app from somewhere else.
 SEP_MODEL_DIR = os.environ.get("SEP_MODEL_DIR", "models/demucs")
 
 
@@ -360,3 +360,16 @@ LANGUAGE_NAMES = {
     "de": "German", "it": "Italian", "ja": "Japanese", "pt": "Portuguese",
     "ru": "Russian", "es": "Spanish",
 }
+# MOSS-TTS-Nano speaks those ten and nine more (owner, 2026-11-24: all
+# nineteen can be chosen with it). A voice model's languages, by its setup id.
+MOSS_LANGUAGE_NAMES = {
+    **LANGUAGE_NAMES, "el": "Greek", "pl": "Polish", "cs": "Czech", "da": "Danish",
+    "hu": "Hungarian", "sv": "Swedish", "tr": "Turkish", "ar": "Arabic", "fa": "Persian",
+}
+VOICE_LANGUAGES = {"qwen3": LANGUAGE_NAMES, "moss": MOSS_LANGUAGE_NAMES}
+# The local languages a translator cannot translate into: Hy-MT2 1.8B's own
+# table (huggingface.co/tencent/Hy-MT2-1.8B, read 2026-11-24) lacks these four.
+TRANSLATOR_CANNOT = {"hunyuan": {"el", "da", "hu", "sv"}}
+# The nine Qwen3-TTS reads more naturally than MOSS-TTS-Nano: they start on
+# Qwen, English and the rest on MOSS (ui/src/voiceForLanguage.mjs QWEN_FIRST).
+QWEN_FIRST = ("ko", "zh", "ja", "fr", "de", "es", "it", "pt", "ru")

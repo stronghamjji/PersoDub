@@ -15,7 +15,7 @@ const DEFAULTS = { dub_mode: "local", separation: "local", stt: "local", transla
 const ALL_KEYS = { perso: true, gemini: true };
 const setup = (over = {}) => ({ defaults: DEFAULTS, keys: ALL_KEYS, models: [], ...over });
 
-// The Windows B7 run (2026-10-06): Perso API with Wren, as the person chose it.
+// The Windows run (2026-10-06): Perso API with Wren, as the person chose it.
 function rememberB7(s) {
   for (const [name, value] of [["dubMode", "perso"], ["persoModel", "WREN"], ["target", "ko"],
                                ["sep", "perso"], ["stt", "perso"], ["translator", "gemini"],
@@ -35,17 +35,29 @@ test("nothing remembered, or a storage that cannot be read, puts nothing back", 
   rememberChoice(null, "dubMode", "perso", DEFAULTS);
 });
 
-test("every choice the person made comes back, the paid Perso ones too", () => {
+test("every choice the person made comes back, the paid Perso ones too -- but not Choose a model", () => {
   const s = storage();
   rememberB7(s);
   assert.deepEqual(choicesToPutBack(readRemembered(s), setup()), {
-    dubMode: "perso", persoModel: "WREN", target: "ko", sep: "perso", stt: "perso",
+    persoModel: "WREN", target: "ko", sep: "perso", stt: "perso",
     translator: "gemini", quality: "high", voice: "qwen3", speakers: "2",
   });
   // The next choice of the same control replaces it; the others stay.
   rememberChoice(s, "persoModel", "NIGHTINGALE", DEFAULTS);
   assert.equal(choicesToPutBack(readRemembered(s), setup()).persoModel, "NIGHTINGALE");
-  assert.equal(choicesToPutBack(readRemembered(s), setup()).dubMode, "perso");
+});
+
+// Owner, 2026-11-13: every new project starts on the saved default, Perso API
+// unless one was set. A Local model picked once kept every later project on it.
+test("Choose a model is never put back, whichever was picked last", () => {
+  for (const picked of ["local", "perso"]) {
+    const s = storage();
+    rememberChoice(s, "dubMode", picked, DEFAULTS);
+    rememberChoice(s, "quality", "high", DEFAULTS);
+    const back = choicesToPutBack(readRemembered(s), setup());
+    assert.equal(back.dubMode, undefined, picked);
+    assert.equal(back.quality, "high", "the other choices still come back");
+  }
 });
 
 test("a choice that needs a key no longer saved gives way to the default, and stays remembered", () => {
@@ -57,7 +69,7 @@ test("a choice that needs a key no longer saved gives way to the default, and st
   assert.equal(back.persoModel, "WREN");
   assert.equal(back.quality, "high");
   // Nothing was overwritten: with the key back, so is the choice.
-  assert.equal(choicesToPutBack(readRemembered(s), setup()).dubMode, "perso");
+  assert.equal(choicesToPutBack(readRemembered(s), setup()).sep, "perso");
 });
 
 test("a local translator no longer downloaded gives way; one that is here, or coming, stays", () => {

@@ -1,11 +1,12 @@
 {
- "fetched": "2026-10-19",
+ "fetched": "2026-11-18",
  "languages": [
   {
    "code": "en",
    "name": "English (US)",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -19,6 +20,7 @@
    "name": "Portuguese (Brazil)",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -32,6 +34,7 @@
    "name": "Spanish (Mexico)",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -45,6 +48,7 @@
    "name": "French",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -58,6 +62,7 @@
    "name": "Italian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -80,6 +85,7 @@
    "name": "Thai",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -92,6 +98,7 @@
    "name": "German",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -105,6 +112,7 @@
    "name": "Japanese",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -118,6 +126,7 @@
    "name": "Russian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -131,6 +140,7 @@
    "name": "Afrikaans",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -166,6 +176,7 @@
    "name": "Arabic",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -187,6 +198,7 @@
    "name": "Armenian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -198,6 +210,7 @@
    "name": "Assamese",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -209,6 +222,7 @@
    "name": "Asturian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "LINNET_4",
     "FINCH"
    ]
@@ -218,6 +232,7 @@
    "name": "Azerbaijani",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -237,6 +252,7 @@
    "name": "Belarusian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -248,6 +264,7 @@
    "name": "Bengali",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -258,6 +275,7 @@
    "name": "Bosnian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -269,6 +287,7 @@
    "name": "Bulgarian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -290,6 +309,7 @@
    "name": "Cantonese",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "LINNET_4"
    ]
   },
@@ -298,6 +318,7 @@
    "name": "Catalan",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -309,6 +330,7 @@
    "name": "Cebuano",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -320,6 +342,7 @@
    "name": "Chichewa",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -330,6 +353,7 @@
    "name": "Chinese",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -351,6 +375,7 @@
    "name": "Croatian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -364,6 +389,7 @@
    "name": "Czech",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -377,6 +403,7 @@
    "name": "Danish",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -398,6 +425,7 @@
    "name": "Dutch",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -436,6 +464,7 @@
    "name": "Estonian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -447,6 +476,7 @@
    "name": "Filipino",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -460,6 +490,7 @@
    "name": "Finnish",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -481,6 +512,7 @@
    "name": "Galician",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -492,6 +524,7 @@
    "name": "Georgian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -503,6 +536,7 @@
    "name": "Greek",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -516,6 +550,7 @@
    "name": "Gujarati",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -527,6 +562,7 @@
    "name": "Hausa",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -538,6 +574,7 @@
    "name": "Hebrew",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -549,6 +586,7 @@
    "name": "Hindi",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -562,6 +600,7 @@
    "name": "Hungarian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -575,6 +614,7 @@
    "name": "Icelandic",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -586,6 +626,7 @@
    "name": "Indonesian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -599,6 +640,7 @@
    "name": "Irish",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -609,6 +651,7 @@
    "name": "Javanese",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -620,6 +663,7 @@
    "name": "Kannada",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -631,6 +675,7 @@
    "name": "Kazakh",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -667,6 +712,7 @@
    "name": "Korean",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -680,6 +726,7 @@
    "name": "Kyrgyz",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -691,6 +738,7 @@
    "name": "Latvian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -702,6 +750,7 @@
    "name": "Lingala",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -712,6 +761,7 @@
    "name": "Lithuanian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -731,6 +781,7 @@
    "name": "Luxembourgish",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -741,6 +792,7 @@
    "name": "Macedonian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -752,6 +804,7 @@
    "name": "Malay",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -765,6 +818,7 @@
    "name": "Malayalam",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -776,6 +830,7 @@
    "name": "Maltese",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "LINNET_4",
     "FINCH"
    ]
@@ -785,6 +840,7 @@
    "name": "Maori",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "LINNET_4",
     "FINCH"
    ]
@@ -794,6 +850,7 @@
    "name": "Marathi",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -813,6 +870,7 @@
    "name": "Nepali",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -824,6 +882,7 @@
    "name": "Norwegian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -837,6 +896,7 @@
    "name": "Occitan",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "LINNET_4",
     "FINCH"
    ]
@@ -846,6 +906,7 @@
    "name": "Odia",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "LINNET_4",
     "FINCH"
    ]
@@ -855,6 +916,7 @@
    "name": "Pashto",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -865,6 +927,7 @@
    "name": "Persian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -876,6 +939,7 @@
    "name": "Polish",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -898,6 +962,7 @@
    "name": "Punjabi",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -909,6 +974,7 @@
    "name": "Romanian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -930,6 +996,7 @@
    "name": "Serbian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -948,6 +1015,7 @@
    "name": "Sindhi",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -959,6 +1027,7 @@
    "name": "Slovak",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -972,6 +1041,7 @@
    "name": "Slovenian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -983,6 +1053,7 @@
    "name": "Somali",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH"
@@ -1017,6 +1088,7 @@
    "name": "Swahili",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -1036,6 +1108,7 @@
    "name": "Swedish",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -1057,6 +1130,7 @@
    "name": "Tamil",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -1070,6 +1144,7 @@
    "name": "Telugu",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -1105,6 +1180,7 @@
    "name": "Turkish",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -1118,6 +1194,7 @@
    "name": "Ukrainian",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -1131,6 +1208,7 @@
    "name": "Urdu",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",
@@ -1166,6 +1244,7 @@
    "name": "Vietnamese",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "LINNET_3",
@@ -1187,6 +1266,7 @@
    "name": "Welsh",
    "tag": null,
    "models": [
+    "LINNET_4_LITE",
     "ORIOLE",
     "LINNET_4",
     "FINCH",

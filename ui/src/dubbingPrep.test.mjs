@@ -1,8 +1,8 @@
-// The Before dubbing card's Processing choice, run in the page itself:
+// The Before dubbing card's Choose a model, run in the page itself:
 // ui/src/app.mjs on the stand-in browser of ui/testlib/stubDom.mjs. Pressing
-// Perso API greys the stage rows under Advanced options and has each say that
-// Perso handles it; Local model brings back what was chosen for this computer
-// (owner, 2026-10-22). And the Video card's Replace and Remove. The server
+// the all-in-one half puts the four step fields and Advanced options out of
+// sight; Step models brings back what was chosen for this computer
+// (owner, 2026-10-22; the fields under the switch, owner, 2026-12-23). And the Video card's Replace and Remove. The server
 // has not answered anything.
 //
 // One page per process: app.mjs runs once, at the import below.
@@ -22,29 +22,32 @@ const $ = (id) => document.getElementById(id);
 const STAGES = ["sepSelect", "sttSelect", "translateSelect", "voiceSelect", "qualitySelect"];
 const HINTS = ["sepHint", "sttHint", "translateHint", "voiceHint", "qualityHint"];
 
-test("Perso API greys the stage rows, each saying Perso handles it, and Local model brings them back as they were", () => {
+test("the all-in-one half puts the step fields and the stage rows out of sight, their choices kept, and Step models brings them back as they were", () => {
   const local = Object.fromEntries(STAGES.map((id) => [id, $(id).value]));
   const said = Object.fromEntries(HINTS.map((id) => [id, $(id).textContent]));
   assert.equal($("sepHint").textContent, "Runs on this computer, free.\nFor accuracy, use the Perso API.");
-  assert.equal($("qualityHint").textContent, "One take per line. The quickest preview.");
+  assert.equal($("qualityHint").textContent, "Fast · One take per line");
+  // The halves are named by what each lets a person pick, and no line under them says more (owner, 2026-12-24).
+  assert.deepEqual([$("dubModeLocal").textContent, $("dubModePerso").textContent], ["Step models", "All-in-one dubbing model"]);
+  assert.equal($("dubModeHint"), null, "no hint line under the switch");
+  assert.equal($("stepModels").hidden, false);
 
   $("dubModePerso").click();
   assert.equal($("dubModeSelect").value, "perso");
   assert.equal($("dubModePerso").getAttribute("aria-checked"), "true");
-  assert.equal($("dubModeHint").textContent,
-    "Perso does the dubbing start to finish.\nSign up and the first minute is free. Credits after that.");
-  for (const id of HINTS) assert.equal($(id).textContent, "Perso handles this.", id);
-  for (const id of STAGES) assert.equal($(id).disabled, true, `${id} is greyed`);
-  assert.ok($("advancedBody").classList.contains("by-perso"), "and reads Perso (static/css/app.css)");
+  // Perso does every step, so none is shown (owner, 2026-12-01): no step field, no toggle, no rows.
+  assert.equal($("stepModels").hidden, true);
+  assert.equal($("advancedBody").hidden, true);
+  assert.equal($("advancedToggle").hidden, true);
+  for (const id of STAGES) assert.equal($(id).disabled, true, `${id} cannot be reached`);
   // The choices made for this computer are still the dropdowns' values.
   assert.deepEqual(Object.fromEntries(STAGES.map((id) => [id, $(id).value])), local);
-  assert.equal($("numSpeakers").disabled, false, "the speaker count is Perso's to ask too");
 
   $("dubModeLocal").click();
   assert.equal($("dubModeSelect").value, "local");
+  assert.equal($("stepModels").hidden, false);
   assert.deepEqual(Object.fromEntries(HINTS.map((id) => [id, $(id).textContent])), said);
   for (const id of STAGES) assert.equal($(id).disabled, false, `${id} is live again`);
-  assert.ok(!$("advancedBody").classList.contains("by-perso"));
   assert.deepEqual(Object.fromEntries(STAGES.map((id) => [id, $(id).value])), local);
 });
 
@@ -83,21 +86,36 @@ test("Replace opens the Import block's picker, and Remove asks first and leaves 
   assert.deepEqual(kept(), []);
 });
 
-// No fold (owner, 2026-10-22, remark 2): the card shows the six stage rows
-// under their heading the moment it is up, with nothing pressed.
-test("Before dubbing shows the six stage rows under Dubbing step settings without a press", () => {
+// The four step models stand under the switch, in the card from the start
+// (owner, 2026-12-23); under them the card opens on Default, and opening the
+// Advanced options toggle shows the three rows that are no step's model, with
+// what the picks still have to download over them (owner, 2026-11-18).
+test("Before dubbing shows the four step fields under the switch, and the Advanced options toggle opens the quality, the speaker count and the original language", () => {
   assert.equal($("advancedBtn"), null, "no fold button on the page");
   setDraft({ downloadId: "fedcba21", name: "steps.mp4", duration: 24, videoUrl: "/v" });
   assert.equal($("draftSetup").hidden, false);
-  for (const id of ["stageHead", "advancedBody"]) {
+  for (const id of ["langGrid", "advancedToggle", "basicSummary", "advancedBody"]) {
     assert.equal($(id).parentElement, $("draftOptionsSlot"), `${id} is in the card`);
-    assert.equal($(id).hidden, false, `${id} is in sight`);
   }
-  assert.equal($("stageHead").textContent, "Dubbing step settings");
-  // The two rows that stay dropdowns are on show; the four stages are buttons
-  // in their selects' place (ui/src/stagePicker.test.mjs).
-  for (const id of ["qualitySelect", "numSpeakers"]) assert.equal($(id).hidden, false, id);
+  // The four stages go with the languages (ui/src/indexHtml.test.mjs pins
+  // where), each a button in its select's place (ui/src/stagePicker.test.mjs)
+  // that says its step before its model.
+  assert.equal($("stepModels").hidden, false, "in sight with Advanced closed");
   for (const id of ["sepSelect", "sttSelect", "translateSelect", "voiceSelect"]) assert.equal($(id).hidden, true, id);
+  assert.equal($("advancedToggle").hidden, false);
+  assert.equal($("advancedToggle").getAttribute("aria-expanded"), "false");
+  assert.equal($("advancedBody").hidden, true, "the rows are out of sight under Default");
+  // The box offers ChatGPT's sign-in while nobody is signed in and the
+  // Translation field says ChatGPT or its stand-in, Hunyuan.
+  assert.equal($("translateSelect").value, "chatgpt");
+  assert.equal($("basicSummary").hidden, false);
+  $("advancedToggle").click();
+  assert.equal($("advancedToggle").getAttribute("aria-expanded"), "true");
+  assert.equal($("advancedBody").hidden, false, "the rows are in sight");
+  assert.equal($("stepModels").hidden, false, "and the step fields stay");
+  // The rows are on show: the count a field, the two picks the app's own button in their select's place (ui/src/plainPick.mjs).
+  assert.equal($("numSpeakers").hidden, false);
+  for (const id of ["qualitySelect", "sourceLangSelect"]) assert.equal($(id).hidden, true, id);
 });
 
 // The top row is Choose a model, 모델 선택 (owner, 2026-10-22, remark 2 나),
@@ -106,22 +124,10 @@ test("the top row is Choose a model, and the line under Perso's model says its s
   assert.equal($("dubModeLabel").textContent, "Choose a model");
   $("dubModePerso").click();
   assert.equal($("persoModelRow").hidden, false);
-  // Linnet 4 until Perso's list answers, with the ten languages shown till then.
-  assert.equal($("persoModelHint").textContent, "1 credit per second · 10\u00a0supported\u00a0languages");
+  // Linnet 4 Lite until Perso's list answers, with the ten languages shown till then.
+  assert.equal($("persoModelHint").textContent, "0.24 credits per second · 10\u00a0supported\u00a0languages");
   $("dubModeLocal").click();
   assert.equal($("persoModelRow").hidden, true);
-});
-
-// What you get, under the last choice, for a dubbing on this computer and
-// one on Perso alike (owner, 2026-10-22, remarks 10+11).
-test("Before dubbing says what you get, the same under Local model and Perso API", () => {
-  setDraft({ downloadId: "fedcba21", name: "steps.mp4", duration: 24, videoUrl: "/v" });
-  assert.equal($("draftSetup").hidden, false);
-  for (const half of ["dubModePerso", "dubModeLocal"]) {
-    $(half).click();
-    assert.equal($("draftResult").hidden, false, `in sight after ${half}`);
-    assert.equal($("draftResult").innerHTML, "", "the markup's words, never written over");
-  }
 });
 
 test.after(() => page.restore());

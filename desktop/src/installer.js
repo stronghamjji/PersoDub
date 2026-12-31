@@ -117,7 +117,8 @@ export function lastReason(message) {
   const lines = String(message || "").split("\n").map((l) => l.trim())
     // Traceback scaffolding names files, not causes.
     .filter((l) => l && !/^File "/.test(l) && !/^Traceback/.test(l) && !/^\^+$/.test(l));
-  if (!lines.length) return t("The install could not finish.");
+  // A step that ran and left nothing behind says so in the app's own English, and names a step the person never saw.
+  if (!lines.length || /^step "[^"]*" ran but did not complete its artifacts$/.test(lines[lines.length - 1])) return t("The install could not finish.");
   // The sentence that names the error: "ERROR: …", "OSError: …",
   // "ConnectionResetError(…)" -- a path that merely contains "error" is not one.
   const err = [...lines].reverse().find((l) => /^ERROR\b|[A-Za-z]+Error\b|\bError:/.test(l) && !/^WARNING/.test(l));

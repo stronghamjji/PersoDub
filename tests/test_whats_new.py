@@ -50,6 +50,21 @@ def test_whats_new_survives_a_missing_file(monkeypatch, tmp_path):
     assert r.json()["notes"] == []
 
 
+def test_the_notes_never_name_an_open_source_edition():
+    """The update window once said "off in the open-source edition" (re-test,
+    2026-10-27). There is one app, and its notes name no other."""
+    import json
+    import os
+    path = os.path.join(os.path.dirname(os.path.dirname(misc_api.__file__)), "whats_new.json")
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    # One list for each language the screen speaks, so no screen shows the English lines (owner, 2026-12-04: one language).
+    assert sorted(data) == ["notes", "notes_es", "notes_es-MX", "notes_ko", "notes_pt", "version"]
+    assert {len(v) for k, v in data.items() if k != "version"} == {len(data["notes"])}
+    for n in [n for k, v in data.items() if k != "version" for n in v]:
+        assert "open-source" not in n.lower() and "open source" not in n.lower() and "오픈소스" not in n, n
+
+
 def test_the_notes_are_this_versions():
     """1.0.1 went out with 1.0.0's three lines under "1.0.1" (2026-11-02): the
     file names the version its lines are for, and it is the app's version, so

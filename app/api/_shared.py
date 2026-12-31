@@ -17,6 +17,7 @@ privates.
 import json
 import math
 import os
+import re
 import shutil
 from contextlib import contextmanager
 from typing import Optional
@@ -25,6 +26,17 @@ from fastapi import HTTPException
 
 from app import media, ratio, state
 from app.i18n import t
+from app.jobs import JobKind, kind_of
+
+
+def card_of(project_id) -> Optional[str]:
+    """The Home card a new job joins: the id of that card's first job, eight hex
+    digits (app/jobs.py create), or None for a card of its own. Anything else
+    names no job of ours and is refused."""
+    project_id = (project_id or "").strip() or None
+    if project_id and not re.match(r"^[0-9a-f]{8}$", project_id):
+        raise HTTPException(422, t("Unknown project_id."))
+    return project_id
 
 
 def work_dir_of(job: dict) -> str:
@@ -54,6 +66,9 @@ def script_work_dir(jid: str) -> tuple:
     job = state.job_store.get(jid)
     if job is None:
         raise HTTPException(status_code=404, detail=t("Unknown job: {jid}", jid=jid))
+    if kind_of(job) == JobKind.VOICE:
+        # On its video it sits on the work screen as a dubbing does, but its words and voices are Voice maker's.
+        raise HTTPException(status_code=409, detail=t("This voice was made from text. Change its words in Text to Speech."))
     out = (job.get("result") or {}).get("out_path")
     if not out:
         raise HTTPException(status_code=409, detail=t("This project has no finished script yet."))

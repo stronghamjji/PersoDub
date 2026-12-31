@@ -62,16 +62,53 @@ function unqueue(kitDir, base) {
   for (const ext of [REPORT_EXT, ARCHIVE_EXT]) rmSync(join(reportsDir(kitDir), `${base}${ext}`), { force: true });
 }
 
+// Why an inquiry did not go: whose side it is on, one word for the usage
+// counts (relay/events-logic.js STEPS inquiry_failed), and the line for the
+// log, which never holds the address or anything the person wrote. An answer
+// from a site that is not Google's is a page an office network or a security
+// program put in the web app's place.
+const WEB_APP_HOST = /(^|\.)google(usercontent)?\.com$/;
+export function inquiryFailure({ err, status, notJson, answeredBy, refused } = {}) {
+  // The web app's own word for its refusal, as letters only: nothing it might
+  // echo of what the person wrote reaches the log.
+  if (refused !== undefined) {
+    return { side: "server", reason: "refused", text: `answered ${String(refused || "").toLowerCase().replace(/[^a-z ]/g, "").slice(0, 40).trim() || "no id"}` };
+  }
+  if (err !== undefined) {
+    // A rejection that is no Error (postJson gives null for one) still gets a line.
+    if (!err || typeof err !== "object") err = new Error("rejected with no error");
+    const text = `${err.name}: ${err.message}${err.cause && err.cause.code ? ` (${err.cause.code})` : ""}`.slice(0, 160);
+    // No answer in the minute given: the web app may be slow, and may have
+    // mailed it already, so this is not laid at the network's door.
+    if (/Timeout|Abort/.test(err.name) || /TIMED_OUT/.test(text)) return { side: "server", reason: "timeout", text };
+    const reason = /INTERNET_DISCONNECTED|NETWORK_CHANGED/.test(text) ? "offline"
+      : /NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/.test(text) ? "dns"
+      : /PROXY|TUNNEL/.test(text) ? "proxy"
+      : /CERT|SSL|certificate/i.test(text) ? "cert" : "connection";
+    return { side: "network", reason, text };
+  }
+  let webApp = true;
+  try { if (answeredBy) webApp = WEB_APP_HOST.test(new URL(answeredBy).hostname); } catch { /* an address that cannot be read says nothing */ }
+  const what = notJson ? "a page, not JSON" : `http ${status}`;
+  if (!webApp) return { side: "network", reason: "blocked_page", text: `${what}, from another site than the web app` };
+  if (status === 407) return { side: "network", reason: "proxy", text: what };
+  return { side: "server", reason: notJson ? "bad_answer" : "http", text: what };
+}
+
 /**
  * The shell's failure reports, for this app. `ctx.engines` is read each time a
  * report is gathered: the backend's half of a report comes from engines that
  * may not be up yet, or never came up. `inquiryUrl` is the support web app
  * Send feedback's inquiries go to, "" when the build names none.
  * `fetchImpl` is the real fetch, and `probeImpl` the real probes, everywhere
- * but the tests.
+ * but the tests. `outFetch` is what leaves for the internet by (an inquiry, a
+ * report, its logs): main.js gives the app's net.fetch, which takes the
+ * system's proxy and certificates, with the plain fetch behind it, so an
+ * office network or a security program that inspects HTTPS lets these
+ * through. The backend on this computer is always asked by the plain fetch.
  */
 export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl = "",
-                                 fetchImpl = fetch, probeImpl = runProbes }) {
+                                 fetchImpl = fetch, outFetch = fetchImpl, probeImpl = runProbes }) {
   // The report's install id, which the relay's daily limit counts by, lives in
   // its own file and is minted only by a run that really reports. The id the
   // dashboard knows a computer by is analytics.json's, which the launch makes
@@ -108,8 +145,10 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
     try {
       const q = jobId ? `?job=${encodeURIComponent(jobId)}` : "";
       const res = await fetchImpl(`${ctx.engines.url}/api/report/bundle${q}`, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) shellLog(`[persodub-report] the backend's report bundle was not read: HTTP ${res.status}`, "WARN");
       return res.ok ? await res.json() : null;
-    } catch {
+    } catch (err) {
+      shellLog(`[persodub-report] the backend's report bundle was not read: ${err?.name}${err?.code ? ` ${err.code}` : ""}`, "WARN");
       return null;
     }
   }
@@ -120,22 +159,33 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
     if (!ctx.engines || !ctx.engines.url) return "";
     try {
       const res = await fetchImpl(`${ctx.engines.url}/api/dub/jobs`, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) shellLog(`[persodub-report] the newest job was not looked up: HTTP ${res.status}`, "WARN");
       return res.ok ? (((await res.json()).jobs || [])[0] || {}).id || "" : "";
-    } catch {
+    } catch (err) {
+      shellLog(`[persodub-report] the newest job was not looked up: ${err?.name}${err?.code ? ` ${err.code}` : ""}`, "WARN");
       return "";
     }
   }
 
-  async function postJson(url, body, timeoutMs = 8000) {
+  // `why`, when given, is filled with what went wrong (inquiryFailure).
+  async function postJson(url, body, timeoutMs = 8000, why = null) {
     try {
-      const res = await fetchImpl(url, {
+      const res = await outFetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      return res.ok ? await res.json() : null;
-    } catch {
+      if (!res.ok) {
+        if (why) Object.assign(why, inquiryFailure({ status: res.status, answeredBy: res.url }));
+        return null;
+      }
+      try { return await res.json(); } catch {
+        if (why) Object.assign(why, inquiryFailure({ notJson: true, answeredBy: res.url }));
+        return null;
+      }
+    } catch (err) {
+      if (why) Object.assign(why, inquiryFailure({ err: err ?? null }));
       return null;
     }
   }
@@ -150,7 +200,7 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
   // treated as an answer and the queued copy is dropped.
   async function postLogs(id, archive, timeoutMs = 30000) {
     try {
-      const res = await fetchImpl(`${REPORT_ENDPOINT}/report/${encodeURIComponent(id)}/logs`, {
+      const res = await outFetch(`${REPORT_ENDPOINT}/report/${encodeURIComponent(id)}/logs`, {
         method: "POST",
         headers: { "content-type": "application/gzip" },
         body: archive,
@@ -167,7 +217,7 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
   }
 
   /** Everything about one failure, masked, in the shape the relay accepts. */
-  async function collectReport({ kind, kitDir, step, code, message, jobId, timing }) {
+  async function collectReport({ kind, kitDir, step, code, message, jobId, timing, client }) {
     const home = app.getPath("home");
     const bundle = await fetchBundle(jobId);
     const job = (bundle && bundle.job) || {};
@@ -213,6 +263,7 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
         installed: app.isPackaged,
       }),
       timing,
+      client,
       logTails: {
         shell: shellLogText,
         app: (bundle && bundle.logTails && bundle.logTails.app) || "",
@@ -254,9 +305,16 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
     // A finished job's record has a door of its own, which never reaches
     // GitHub, and nothing to announce: nothing broke.
     const record = report.outcome === "ok";
-    const answer = await postJson(REPORT_ENDPOINT + (record ? "/record" : "/report"), report);
-    if (!answer || !answer.id) return { sent: false, id: null, logsSent: false };
+    // A report or record that did not go, and an archive that did not, are said in shell.log with why: before, a
+    // user whose reports never arrived left no trace of it (owner, 2026-12-08). A queued one tries again later.
+    const why = {};
+    const answer = await postJson(REPORT_ENDPOINT + (record ? "/record" : "/report"), report, 8000, why);
+    if (!answer || !answer.id) {
+      shellLog(`[persodub-report] ${record ? "record" : "report"} not sent: ${why.reason || "no id in the answer"}${why.text ? ` (${why.text})` : ""}`, "WARN");
+      return { sent: false, id: null, logsSent: false };
+    }
     const logs = archive ? await postLogs(answer.id, archive) : "ok";
+    if (logs !== "ok") shellLog(`[persodub-report] logs ${logs === "gone" ? "refused for good" : "not sent, kept to try again"} for id ${answer.id}`, "WARN");
     if (report.userSide) shellLog(`[persodub-report] sent (no issue: the user's own situation) id ${answer.id}`);
     else if (!record) {
       shellLog(`[persodub-report] sent id ${answer.id} issue #${answer.issue ?? "?"}${answer.url ? ` (${answer.url})` : ""}`);
@@ -269,7 +327,9 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
    * One inquiry, whole, to the support web app: its fields, and a bug's
    * masked logs as base64 under `logs`. The web app answers through a
    * redirect, which fetch follows, with {ok, id} once the mail has gone and
-   * {error} when it has not. The id, or null.
+   * {error} when it has not. Answers {id}, or {failure} (inquiryFailure): the
+   * log says which, why and how long it took, since one person's inquiry never
+   * left their computer and the log said only "queued" (2026-11-10).
    */
   async function postInquiry(inquiry, archive) {
     let body = inquiry;
@@ -278,10 +338,20 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
       body = logs.length <= MAX_INQUIRY_LOGS ? { ...inquiry, logs }
         : { ...inquiry, details: inquiry.details.slice(0, MAX_DETAILS_CHARS - LOGS_LEFT_OUT.length) + LOGS_LEFT_OUT };
     }
-    const answer = await postJson(inquiryUrl, body, 20000);
+    // A minute: the web app mails it before it answers, and a bug's logs can
+    // be megabytes up an office uplink.
+    const why = {};
+    const started = Date.now();
+    const answer = await postJson(inquiryUrl, body, 60000, why);
+    const took = `after ${Date.now() - started} ms`;
     const id = answer && answer.ok === true && answer.id ? String(answer.id) : null;
-    shellLog(`[persodub-report] inquiry ${id ? `sent ${id}` : "queued"}`);
-    return id;
+    if (id) {
+      shellLog(`[persodub-report] inquiry ${inquiry.type} sent ${id} ${took}`);
+      return { id };
+    }
+    const failure = why.reason ? why : inquiryFailure({ refused: (answer && answer.error) || "" });
+    shellLog(`[persodub-report] inquiry ${inquiry.type} not sent: ${failure.reason} (${failure.text}) ${took}`, "WARN");
+    return { failure };
   }
 
   // Fire and forget: the caller goes on at once and nothing it does waits on
@@ -317,8 +387,8 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
           inHand.add(base);
           // A finished job's record is written down the same way, its timing
           // with it: the job's record forgets it at the next restart.
-          const { kind, code, step, message, jobId, timing } = opts;
-          queueReport(kitDir, base, { failure: { kind, code, step, message, jobId, timing }, at });
+          const { kind, code, step, message, jobId, timing, client } = opts;
+          queueReport(kitDir, base, { failure: { kind, code, step, message, jobId, timing, client }, at });
         }
         const { report, archive } = await collectReport(opts);
         // A finished job's record is never one of these: each is its own job.
@@ -341,7 +411,9 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
         // twice is better than a failure nobody hears of.
         if (sent && logsSent) unqueue(kitDir, base);
         else queueReport(kitDir, base, { report, id }, archive);
-      } catch { /* a failure to report a failure stops here */ } finally {
+      } catch (err) {   // a failure to report a failure stops here, with a line in shell.log to say so
+        shellLog(`[persodub-report] a report could not be built or sent: ${err?.name}${err?.code ? ` ${err.code}` : ""}`, "WARN");
+      } finally {
         if (base) inHand.delete(base);
       }
     })();
@@ -351,8 +423,10 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
    * Send feedback's inquiry, from the page, to the support web app
    * (postInquiry). Written into the queue first, a bug's logs beside it as a
    * failure's are, so one that cannot land now goes with the next launch's
-   * flush. Answers {id} once the web app has it, {queued: true} when it waits,
-   * {needReplyTo: true}, sending nothing, when no one could be answered (no
+   * flush. Answers {id} once the web app has it, {queued: true} when it waits
+   * -- with `failed`, whose side it is on ("network": this computer's way
+   * out; "server": the web app's), and `reason`, the word the usage counts
+   * keep -- {needReplyTo: true}, sending nothing, when no one could be answered (no
    * Reply-to), and null when it could not even be built or the build names
    * nowhere to send it.
    */
@@ -377,10 +451,11 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
       const archive = inquiry.type === "bug"
         ? (await collectReport({ kind: "unknown", kitDir, code: "unknown", jobId: await latestJobId() })).archive : null;
       queueReport(kitDir, base, { inquiry, id: null }, archive);
-      const id = await postInquiry(inquiry, archive);
+      const { id, failure } = await postInquiry(inquiry, archive);
       if (id) unqueue(kitDir, base);
-      return id ? { id } : { queued: true };
-    } catch {
+      return id ? { id } : { queued: true, failed: failure.side, reason: failure.reason };
+    } catch (err) {
+      shellLog(`[persodub-report] an inquiry could not be built or sent: ${err?.name}${err?.code ? ` ${err.code}` : ""}`, "WARN");
       return null;
     } finally {
       inHand.delete(base);
@@ -422,7 +497,7 @@ export function createReporter({ app, BrowserWindow, ctx, shellLog, inquiryUrl =
       let archive = hasArchive ? readFileSync(archivePath) : null;
       // An inquiry goes whole, its logs inside it, to the web app.
       if (entry.inquiry) {
-        if (await postInquiry(entry.inquiry, archive)) remove(base);
+        if ((await postInquiry(entry.inquiry, archive)).id) remove(base);
         return;
       }
       if (work === "collect") {

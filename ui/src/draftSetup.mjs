@@ -17,11 +17,14 @@
 // importSource for the shortcut above.
 import { buildDubFormData, fetchPersoSpace, saveDownloadParts } from "./dubApi.mjs";
 import { errorText, fmtLength, videoCardHtml } from "./format.mjs";
-import { getDraft, clearDraft, setRanges, keptSeconds, spokenSeconds, firstSeconds, isWhole, onDraftChange } from "./draft.mjs";
+import { getDraft, clearDraft, setRanges, keptSeconds, firstSeconds, isWhole, onDraftChange } from "./draft.mjs";
 import { modelInfo } from "./persoModels.mjs";
-import { savedSettings, t } from "./i18n.mjs";
+import { languageName, savedSettings, t } from "./i18n.mjs";
 import { isAudio } from "./mediaKind.mjs";
 import { gb } from "./modelsUi.mjs";
+import { otherLanguageForms } from "./langChips.mjs";
+import { refusedProps } from "./dubTrack.mjs";
+import { record as recordStep } from "./events.mjs";
 
 function stripExt(name) {
   return String(name || "").replace(/\.[^./\\]+$/, "");
@@ -43,8 +46,14 @@ function stripExt(name) {
  * @param {{ render: () => void, importSource: (s: object) => Promise<void> }} deps.importer
  *        ui/src/draftImport.mjs
  * @param {{ currentLanguages: () => any[], moveOptionsInto: (el: any) => void,
- *           startOnDefaults?: () => Promise<void> }} deps.newProject
- * @param {(o: { fd, label, errorEl, retry, retried? }) => Promise<boolean>} deps.submitDubStart
+ *           startOnDefaults?: () => Promise<void>, numSpeakers: () => number|undefined,
+ *           defaultsReady: () => boolean }} deps.newProject
+ * @param {(o: { fd, label, errorEl, retry, retried? }) => Promise<string|false>} deps.submitDubStart
+ *        the new job's id, or false when nothing started
+ * @param {(fd: FormData, seconds?: number) => Promise<string>} deps.queueDubStart  one more
+ *        language's dubbing, joined to the queue without leaving the running screen
+ * @param {(id: string, e: Error) => void} [deps.languageNotStarted]  one of those
+ *        refused: said on the running screen, which is up by then
  * @param {(fn: () => void) => void} deps.setDubRestart  which "start again" a
  *        finished model download resumes (the models dialog's onStartDubbing)
  * @param {() => string} [deps.getScreen]  the screen that is up: the Erase tab
@@ -53,14 +62,18 @@ function stripExt(name) {
  *        asks, as the Home card's Delete does, and deletes this draft
  * @param {() => number} [deps.firstDownloadBytes]  what a dubbing on the
  *        form's choices downloads first, in bytes; 0 for nothing
+ * @param {(ids: string[]) => object[]} [deps.dubbed]  the dubbings an Add language draft's project
+ *        already has in those languages (ui/src/languageRow.mjs alreadyDubbed)
  * @returns {{ openDraft: (source?: {file?, link?, downloadId?, name?, duration?}) => Promise<void>,
  *             showDraftScreen: () => void, paint: () => void, paintFoot: () => void, canExport: () => boolean,
  *             saveDraft: (what?: {audio?: string, ratio?: string}) => Promise<string> }}
  */
 export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, sizeVideoPane,
-                                  leftTabsShow, importer, newProject, submitDubStart, setDubRestart,
+                                  leftTabsShow, importer, newProject, submitDubStart, queueDubStart,
+                                  languageNotStarted = () => {}, setDubRestart,
                                   showDraftTimeline = () => {}, getScreen = () => "done",
-                                  removeDraft = () => {}, firstDownloadBytes = () => 0 }) {
+                                  removeDraft = () => {}, firstDownloadBytes = () => 0,
+                                  askCredits = () => {}, dubbed = () => [], record = recordStep }) {
   // What a Perso API dubbing of the kept part costs, beside Start (owner,
   // 2026-10-22). Perso charges the model's credits a second for the whole
   // seconds spoken: until a script has heard the video that is at most every
@@ -70,16 +83,37 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
   // 2026-10-27): the Recharge credits button beside the price is the way to
   // top up, and it is there whenever Perso API is chosen.
   const number = (n) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  // Several languages: each is a dubbing of its own, so the credits of each
+  // (by the model it gets) are added, and the languages counted before them.
+  // Every second kept, also for a draft opened by + Add language: the seconds
+  // its script heard came to less than Perso took (about 1.9 said, 2.40 taken
+  // for a 10-second video, 2026-11-29), and a price said beside Start is never
+  // under what is charged (owner, 2026-11-29).
   function persoCost(d) {
-    const { rate } = modelInfo(newProject.persoModel());
-    const spoken = spokenSeconds(d);
-    const cost = rate == null || !(keptSeconds(d) > 0) ? null
-      : Math.round(Math.floor(spoken ?? keptSeconds(d)) * rate * 10) / 10;
-    const about = spoken != null;
-    const price = cost == null ? ""
-      : cost === 1 ? (about ? t("about {n} credit", { n: 1 }) : t("up to {n} credit", { n: 1 }))
-      : about ? t("about {n} credits", { n: number(cost) }) : t("up to {n} credits", { n: number(cost) });
-    return price ? [price] : [];
+    const costOf = (id) => {
+      const { rate } = modelInfo(newProject.persoModel(id));
+      return rate == null || !(keptSeconds(d) > 0) ? null
+        : Math.round(Math.floor(keptSeconds(d)) * rate * 10) / 10;
+    };
+    const ids = newProject.selectedTargets();
+    const costs = ids.map(costOf);
+    if (costs.includes(null)) return "";
+    const cost = Math.round(costs.reduce((a, b) => a + b, 0) * 10) / 10;
+    if (ids.length > 1) return t("{n} languages · up to {credits} credits", { n: ids.length, credits: number(cost) });
+    return cost === 1 ? t("up to {n} credit charged", { n: 1 }) : t("up to {n} credits charged", { n: number(cost) });
+  }
+  // Step models with Perso's speech-to-text or separation, on credits:
+  // Perso's price page (perso.ai/pricing, read 2026-11-29): speech-to-text and
+  // separation 0.05 a whole second each; until then separation was priced at
+  // ten times that (5 said for 10 s, 0.5 taken). Once for every language: the
+  // others take over the first's (ui/src/langChips.mjs).
+  function stepsCost(d) {
+    const s = keptSeconds(d);
+    const credits = ($("sttSelect").value === "perso" ? Math.floor(s) * 0.05 : 0)
+      + ($("sepSelect").value === "perso" ? Math.floor(s) * 0.05 : 0);
+    if (!(credits > 0)) return "";
+    const n = Math.ceil(credits * 10 - 1e-9) / 10;
+    return n === 1 ? t("up to {n} credit charged", { n: 1 }) : t("up to {n} credits charged", { n: number(n) });
   }
 
   // The Dubbing tab's three faces: the Import block with no video yet (the
@@ -100,26 +134,36 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
     if (head) head.hidden = !script;
     const box = $("scriptBox");
     if (box) box.hidden = !script;
-    if (!active) return;
+    // Home's Dubbing page holds the choices until Next (showDraftScreen): a
+    // change made there took them into the hidden editor (2026-11-29).
+    if (!active || getScreen() === "home") return;
     newProject.moveOptionsInto($("draftOptionsSlot"));
     $("draftPartCard").innerHTML = videoCardHtml({ name: d.name, kept: keptSeconds(d), total: d.duration, media: d.media });
     // Over 30 minutes of kept video: not refused, but said plainly, with the
     // way out (cut into parts). The old New project dialog said it; this card
-    // took its place and said nothing (Windows B11, 2026-10-07).
+    // took its place and said nothing (Windows, 2026-10-07).
     $("draftLongHint").hidden = !(keptSeconds(d) > LONG_VIDEO_SECONDS);
     paintFoot();
-    $("draftStartBtn").disabled = !d.downloadId;
+    // Not before the starting choices have settled (ui/src/newProject.mjs defaultsReady).
+    $("draftStartBtn").disabled = !d.downloadId || !newProject.defaultsReady();
     $("draftStartBtn").title = d.downloadId ? "" : t("The video is still coming in");
   }
-  // The foot: the length, the mode and then, for a Perso API dubbing, its
-  // credits (persoCost above), or, while the local choices still need a
-  // download, its size the first time (owner, 2026-10-22, 1-3). Painted by
+  // The foot: the length, the mode and then, while the local choices still
+  // need a download, its size the first time (owner, 2026-10-22, 1-3); a
+  // Perso API dubbing's credits (persoCost above) are beside it, in #draftCost. Painted by
   // itself as well whenever the model rows change (ui/src/app.mjs).
-  // A free-plan workspace cannot download a Perso dubbing's result (owner,
-  // 2026-10-28): the foot says so before Start. The workspace's plan is asked
-  // once each time Perso API is chosen for a video.
+  // A free-plan workspace dubs one minute at most, and the foot says so
+  // before Start. (Its result comes into the app like any other since
+  // 2026-11-07: app/perso_client.py download_dub takes the video the project
+  // names.) The workspace's plan is asked once each time Perso API is chosen
+  // for a video.
   let planAskedFor = null;
   let freePlan = false;
+  // A workspace with no credits at all: Start asks instead of sending what
+  // Perso would stop (owner, 2026-11-19). Not known, it is sent as before.
+  // shortcut: none at all only; too few is still stopped by Perso, with the same popup then.
+  const broke = (space) => !!space && typeof space.credits === "number" && space.credits <= 0;
+  let noCredits = false;
   // The answer, for Start to wait on: pressed before it came, a free plan's
   // video would go whole and Perso refuse it.
   let planCheck = Promise.resolve();
@@ -127,8 +171,11 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
     if (planAskedFor === id) return;
     planAskedFor = id;
     freePlan = false;
+    noCredits = false;
     planCheck = fetchPersoSpace().then((space) => {
-      if (planAskedFor !== id || String((space && space.tier) || "").toLowerCase() !== "free") return;
+      if (planAskedFor !== id) return;
+      noCredits = broke(space);
+      if (String((space && space.tier) || "").toLowerCase() !== "free") return;
       freePlan = true;
       paintFoot();
     }).catch(() => {});
@@ -146,16 +193,21 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
     const cloud = $("dubModeSelect").value === "perso";
     if (cloud) askPlan(d.downloadId);
     else planAskedFor = null;
-    const quality = cloud ? "Perso API"
+    const quality = cloud ? t("All-in-one dubbing model")
       : $("qualitySelect").value === "high" ? t("High quality mode") : t("Fast mode");
     const first = firstDownloadBytes();
     const sent = cutForPlan(d);
     const cut = sent !== d;
     $("draftFootLabel").textContent = [t("Dubbing {length} · {mode}", { length: fmtLength(keptSeconds(sent)), mode: quality }),
-      ...(cloud ? persoCost(sent) : first ? [t("{size} GB the first time", { size: gb(first) })] : []),
-      ...(cloud && freePlan ? [cut ? t("A free-plan workspace dubs the first minute only. When it is done, see it in your Perso workspace.")
-        : t("A free-plan workspace cannot download the result. When it is done, see it in your Perso workspace.")] : [])].join(" · ");
-    // An audio file has no video to come out as.
+      ...(!cloud && first ? [t("{size} GB the first time", { size: gb(first) })] : []),
+      ...(cloud && freePlan && cut ? [t("A free-plan workspace dubs the first minute only.")] : [])].join(" · ");
+    // A Perso dubbing's price stands apart beside Start, in amber, so the
+    // charge is noticed (owner, 2026-11-18). On this computer too, where a
+    // step goes to Perso for credits: none spent unsaid (owner, 2026-11-29).
+    const price = cloud ? persoCost(sent) : stepsCost(sent);
+    $("draftCost").textContent = price;
+    $("draftCost").hidden = !price;
+    // What comes out, on the Result card. An audio file has no video to come out as.
     $("draftResultWhat").textContent = cut ? t("The first minute, dubbed, in your Perso workspace")
       : isAudio(d) ? t("Dubbed audio, subtitles and script files") : t("Dubbed video, subtitles and audio files");
     // The way to top up, whenever a Perso dubbing is what is priced.
@@ -167,7 +219,7 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
   // The foot names the mode, so it has to follow the two choices that set it:
   // it went on saying "Fast mode" after High quality was picked (2026-09-30).
   // And the Dubbing model, which prices a Perso dubbing.
-  for (const id of ["qualitySelect", "dubModeSelect", "persoModelPick"]) $(id).addEventListener("change", paintDubbingTab);
+  for (const id of ["qualitySelect", "dubModeSelect", "persoModelPick", "targetLangSelect"]) $(id).addEventListener("change", paintDubbingTab);
 
   onDraftChange(() => {
     paintDubbingTab();
@@ -183,26 +235,40 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
   // then, that draft was never asked to start and is left alone.
   async function startDraftDubbing(again = null) {
     const d = getDraft();
-    if (!d || !d.downloadId || (again && again !== d.downloadId)) return;
+    if (!d || !d.downloadId || (again && again !== d.downloadId) || !newProject.defaultsReady()) return;
     $("draftStartBtn").disabled = true;
     setDubRestart(() => startDraftDubbing(d.downloadId));
     try {
+      // The first language starts as ever; the others follow it below.
+      const targets = newProject.selectedTargets();
+      // + Add language is for a language its project has no dubbing in yet.
+      const have = dubbed(targets);
+      if (have.length) {
+        throw Object.assign(new Error(t("Already dubbed: {languages}. Pick another language.",
+                                        { languages: have.map((j) => languageName(j.language_code, j.language)).join(", ") })), { alreadyDubbed: true });
+      }
+      // Add language's project, taken before the first start lets it go.
+      const projectId = state.draftProject || undefined;
       const opts = {
         downloadId: d.downloadId,
         sourceLang: $("sourceLangSelect").value,
-        targetLang: $("targetLangSelect").value,
+        targetLang: targets[0],
         languages: newProject.currentLanguages(),
         sttEngine: $("sttSelect").value,
         sepEngine: $("sepSelect").value,
         dubMode: $("dubModeSelect").value,
-        persoModel: newProject.persoModel(),
+        persoModel: newProject.sentModel(targets[0]),
         qualityMode: $("qualitySelect").value,
-        numSpeakers: $("numSpeakers").value ? Number($("numSpeakers").value) : undefined,
+        // Auto-detect under Default on the free way (ui/src/newProject.mjs numSpeakers).
+        numSpeakers: newProject.numSpeakers(),
         translateEngine: $("translateSelect").value,
         ttsEngine: $("voiceSelect").value,
         project: stripExt(d.name) || undefined,
         // Add language: the project this dubbing joins (ui/src/languageRow.mjs).
-        projectId: state.draftProject || undefined,
+        projectId,
+        // And the dubbing it was pressed on gives its transcript and separation, so the source
+        // is written once (owner, 2026-12-07: it was transcribed again and came out different).
+        transcriptFrom: projectId ? state.draftFromJob || projectId : undefined,
       };
       // Asked again here: the workspace may have changed in Settings, or been
       // picked only now, since the foot asked (cross-check, 2026-11-02).
@@ -210,7 +276,10 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
         planAskedFor = null;
         askPlan(d.downloadId);
         await planCheck;
+        if (noCredits) return askCredits();
       }
+      // Perso's speech-to-text is paid with credits: with none, Start asks instead (owner, 2026-11-19).
+      if (opts.dubMode !== "perso" && opts.sttEngine === "perso" && broke(await fetchPersoSpace())) return askCredits();
       const sent = cutForPlan(d, opts.dubMode);
       if (sent !== d || !isWhole(d)) {
         if (sent.ranges.length === 1) opts.trim = { start: sent.ranges[0][0], end: sent.ranges[0][1] };
@@ -224,8 +293,18 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
       });
       // Only the draft that was started: another may be open by now.
       if (started && (getDraft() || {}).downloadId === d.downloadId) clearDraft();
+      // The other languages, behind the first (ui/src/langChips.mjs).
+      if (started) {
+        for (const next of otherLanguageForms({ ...opts, projectId }, targets, started, newProject.sentModel, newProject.choicesFor)) {
+          try { await queueDubStart(next.form(), keptSeconds(sent)); } catch (e) { languageNotStarted(next.id, e); }
+        }
+      }
     } catch (e) {
+      // A Start the page itself turned away before asking the app: a step as the app's own refusals are.
+      if (e && e.alreadyDubbed) record("dub_not_started", refusedProps(e));
       $("draftError").textContent = errorText(e);
+      // Into view, as a start the app refused is (submitDubStart): under the opened options it was below the window.
+      $("draftError").scrollIntoView?.({ block: "nearest" });
     } finally {
       $("draftStartBtn").disabled = false;
     }
@@ -276,7 +355,8 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
       of an already-held video (Add language: the parts that dub kept);
       `choices` the Advanced options to start on instead of the saved ones
       (Add language: the open dubbing's). */
-  async function openDraft(source = null, { tab = "dubbing", ranges = null, choices = null } = {}) {
+  // `keep`: the choices already set (Home's Dubbing page) go on as they are.
+  async function openDraft(source = null, { tab = "dubbing", ranges = null, choices = null, keep = false } = {}) {
     clearDraft();
     // The last draft's refusal is not this one's.
     $("draftError").textContent = "";
@@ -288,7 +368,9 @@ export function initDraftSetup({ $, state, showScreen, setTopbar, fitLayout, siz
     }
     // And the last draft's Advanced options are not this one's either: the
     // choices start on the saved ones, as the New project window's do.
-    newProject.startOnDefaults?.(choices).then(paintDubbingTab, () => {});
+    // Painted again however they settle: Start waits for them.
+    if (keep) paintDubbingTab();
+    else newProject.startOnDefaults?.(choices).then(paintDubbingTab, paintDubbingTab);
     showDraftScreen();
     leftTabsShow(tab);
     if (source && (source.file || source.link || source.downloadId)) {

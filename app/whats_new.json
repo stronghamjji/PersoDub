@@ -1,17 +1,53 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "notes": [
-    "Audio files can be dubbed too. Add one the same way you add a video.",
-    "A dubbed audio file can be put on a video. Cut the video and the audio separately on the timeline, and pick the audio speed.",
-    "While the Dub Agent thinks, the mascot shows a thought bubble.",
-    "The three usage-data switches in Settings are now one. It is on, and you can turn it off in Settings.",
-    "Fixed installs, downloads and local dubs stopping on some computers."
+    "A new layout. Home starts five things: Dubbing, Text to Speech, Erase subtitles, Burn in subtitles and Download video.",
+    "Choose a model in one place. Step models lets you pick a model for each of the four steps, and All-in-one dubbing model has Perso do the whole dub.",
+    "New: Text to Speech. Write a script and each line becomes a voice, with a model on this computer or with Perso's voices. You can put it on a video and save it.",
+    "The Dub Agent now sits beside the video. Press Ask Dub Agent to open it.",
+    "Settings has a Connections tab for the ChatGPT sign-in and Claude, so API keys holds only keys.",
+    "With Step models, a video of any size can be dubbed. Videos over 2 GB work too.",
+    "Adding a language to a finished dubbing keeps the original script and makes only the new language.",
+    "On Windows, updates no longer stop while Claude is open."
   ],
   "notes_ko": [
-    "오디오 파일도 더빙할 수 있어요. 영상처럼 파일을 넣으면 돼요.",
-    "더빙한 오디오에 영상을 입힐 수 있어요. 타임라인에서 영상과 오디오를 따로 자르고, 오디오 속도도 골라요.",
-    "더빙 에이전트가 생각하는 동안 방울이가 생각 풍선을 띄워요.",
-    "설정의 사용 정보 스위치 세 개가 하나로 합쳐졌어요. 켜져 있고, 설정에서 끌 수 있어요.",
-    "일부 컴퓨터에서 설치나 내려받기, 로컬 더빙이 멈추던 문제를 고쳤어요."
+    "화면 구성이 새로워졌어요. 홈에서 더빙, 텍스트 음성 변환, 자막 지우기, 자막 입히기, 영상 다운로드 다섯 가지를 바로 시작해요.",
+    "모델을 한곳에서 골라요. 단계별 모델은 네 단계마다 모델을 고르고, 더빙 올인원 모델은 Perso가 더빙 전체를 해 줘요.",
+    "글을 목소리로 바꾸는 '텍스트 음성 변환'이 생겼어요. 대본을 쓰면 줄마다 목소리를 만들고, 영상에 붙여 저장할 수 있어요.",
+    "덥 에이전트가 영상 옆에 자리 잡았어요. '덥 에이전트에게 묻기'를 누르면 열려요.",
+    "설정에 '연결' 탭이 생겼어요. ChatGPT 로그인과 Claude 연결은 여기 있고, API 키 탭에는 키만 남았어요.",
+    "단계별 모델로 더빙할 때는 영상 용량 제한이 없어요. 2 GB가 넘는 영상도 넣을 수 있어요.",
+    "더빙한 영상에 언어를 추가하면 원문은 그대로 두고 새 언어만 만들어요.",
+    "윈도우에서 Claude가 켜져 있어도 업데이트가 멈추지 않아요."
+  ],
+  "notes_pt": [
+    "Novo layout. A tela Início começa cinco coisas: Dublagem, Texto para voz, Apagar legendas, Gravar legendas no vídeo e Baixar vídeo.",
+    "Escolha o modelo em um só lugar. Em Modelos por etapa você escolhe um modelo para cada uma das quatro etapas, e no Modelo de dublagem tudo em um o Perso faz a dublagem inteira.",
+    "Novo: Texto para voz. Escreva um roteiro e cada linha vira uma voz, com um modelo neste computador ou com as vozes do Perso. Você pode colocar a voz em um vídeo e salvar.",
+    "O Dub Agent agora fica ao lado do vídeo. Toque em Perguntar ao Dub Agent para abrir.",
+    "As Configurações têm uma aba Conexões para o login do ChatGPT e o Claude, e Chaves de API fica só com as chaves.",
+    "Com Modelos por etapa, a dublagem não tem limite de tamanho de arquivo. Vídeos com mais de 2 GB também funcionam.",
+    "Ao adicionar um idioma a uma dublagem pronta, o roteiro original é mantido e só o novo idioma é criado.",
+    "No Windows, as atualizações não param mais quando o Claude está aberto."
+  ],
+  "notes_es": [
+    "Nuevo diseño. Inicio empieza cinco cosas: Doblaje, Texto a voz, Borrar subtítulos, Incrustar subtítulos y Descargar vídeo.",
+    "Elige el modelo en un solo lugar. Con Modelos por paso eliges un modelo para cada uno de los cuatro pasos, y con Modelo de doblaje todo en uno Perso hace todo el doblaje.",
+    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, con un modelo de este ordenador o con las voces de Perso. Puedes ponerla en un vídeo y guardarla.",
+    "Dub Agent ahora está junto al vídeo. Pulsa Preguntar a Dub Agent para abrirlo.",
+    "Ajustes tiene una pestaña Conexiones para el inicio de sesión de ChatGPT y Claude, y Claves de API solo guarda claves.",
+    "Con Modelos por paso, el doblaje no tiene límite de tamaño de archivo. Los vídeos de más de 2 GB también funcionan.",
+    "Al añadir un idioma a un doblaje terminado, se conserva el guion original y solo se crea el nuevo idioma.",
+    "En Windows, las actualizaciones ya no se detienen cuando Claude está abierto."
+  ],
+  "notes_es-MX": [
+    "Nuevo diseño. Inicio empieza cinco cosas: Doblaje, Texto a voz, Borrar subtítulos, Incrustar subtítulos y Descargar video.",
+    "Elige el modelo en un solo lugar. Con Modelos por paso eliges un modelo para cada uno de los cuatro pasos, y con Modelo de doblaje todo en uno Perso hace todo el doblaje.",
+    "Novedad: Texto a voz. Escribe un guion y cada línea se convierte en una voz, con un modelo de esta computadora o con las voces de Perso. Puedes ponerla en un video y guardarla.",
+    "El Dub Agent ahora está junto al video. Presiona Preguntar al Dub Agent para abrirlo.",
+    "Ajustes tiene una pestaña Conexiones para el inicio de sesión de ChatGPT y Claude, y Claves de API solo guarda claves.",
+    "Con Modelos por paso, el doblaje no tiene límite de tamaño de archivo. Los videos de más de 2 GB también funcionan.",
+    "Al agregar un idioma a un doblaje terminado, se conserva el guion original y solo se crea el nuevo idioma.",
+    "En Windows, las actualizaciones ya no se detienen cuando Claude está abierto."
   ]
 }

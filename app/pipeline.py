@@ -15,13 +15,13 @@ import time
 import uuid
 from typing import Callable, List, NoReturn, Optional
 
-from app import config, media, room
+from app import config, engines_status, media, room
 from app.audio.onset import snap_starts
 from app.config import QWEN_N_TAKES
 from app.diar_campplus_client import diarize
 from app.engines.base import VoiceEngineDown
 from app.engines.qwen_tts import QwenTTSEngine
-from app.i18n import both, t
+from app.i18n import both, current_language, t
 from app.jobs import JobCancelled, raise_if_cancelled, shown_error, timed_step
 from app.perso_client import (
     PersoClient,
@@ -35,6 +35,7 @@ from app.perso_client import (
     end_credit_watch,
     note_credits,
     perso_to_cues,
+    sentence_in,
     short_reason,
 )
 from app.qwen_pipeline import cleanup_takes, run_qwen_dub
@@ -179,11 +180,11 @@ _NOTICE_ERRORS = {
     # popup says the limit and links to the plans; nothing to retry.
     PersoDurationLimitError: (
         "perso_duration_limit",
-        lambda: both("This video is longer than your Perso plan allows. Upgrade your plan, or set Choose a model to Local model."),
+        lambda: both("This video is longer than your Perso plan allows. Upgrade your plan, or set Choose a model to Step models."),
         "link",
         None,
     ),
-    # A voice model the plan does not cover (FINCH, NIGHTINGALE need Pro).
+    # A voice model the plan does not cover (FINCH needs Pro, NIGHTINGALE any paid plan).
     PersoPlanRequiredError: (
         "perso_plan_required",
         lambda: both("This dubbing model needs a higher Perso plan. Upgrade your plan, or choose another dubbing model."),
@@ -241,7 +242,8 @@ _NOTICE_ERRORS = {
     ),
     VoiceEngineDown: (
         "voice_engine_down",
-        lambda: both("The voice engine stopped responding. Quit and reopen {app}, then Resume."),
+        # Resume starts the engine again by itself (Windows: 9.3 s, 2026-11-30); it said to quit and reopen first.
+        lambda: both("The voice engine stopped responding. Press Resume."),
         None,
         None,
     ),
@@ -266,6 +268,14 @@ _GEMINI_NOTICE_ERRORS = (GeminiQuotaExhaustedError, GeminiUnavailableError, Gemi
                          ChatGptNotSignedInError, ChatGptLimitError)
 
 
+def _perso_said(said: str, code: str) -> str:
+    """" Perso said: <said> (<code>)" in English, "" when Perso said neither."""
+    if not (said or code):
+        return ""
+    perso = both("Perso said: {said}", said=said) if said else both("Perso said: no reason given")
+    return f" {perso[0]}" + (f" ({code})" if code else "")
+
+
 def raise_notice(e, log, on_notice) -> NoReturn:
     """Report a _NOTICE_ERRORS failure and fail the job with its message.
 
@@ -277,8 +287,11 @@ def raise_notice(e, log, on_notice) -> NoReturn:
     when the exception carries one), hands on_notice the structured dict the UI
     reads, then raises the message chained from e -- exactly what each
     hand-written except block did before. In two languages: the English one is
-    the message (the error, the log, the notice's "message"), the user's is
-    the notice's "message_shown" and the job's error_shown (shown_error).
+    the message (the error, the notice's "message"), the user's is the notice's
+    "message_shown" and the job's error_shown (shown_error). The log's "Error:"
+    line reads the English message too, except that for a Perso failure with
+    a sentence of its own it keeps Perso's word and leaves the sentence out
+    (the job's `logged`).
     """
     for cls in type(e).__mro__:
         entry = _NOTICE_ERRORS.get(cls)
@@ -300,16 +313,33 @@ def raise_notice(e, log, on_notice) -> NoReturn:
     # Perso needs (user, 2026-10-20).
     said = getattr(e, "reason", "") or ""
     code = getattr(e, "code", "") or ""
-    if said or code:
-        perso = both("Perso said: {said}", said=said) if said else both("Perso said: no reason given")
-        msg = f"{msg} {perso[0]}" + (f" ({code})" if code else "")
+    # Perso's own sentence, when the project's record gave one: its English
+    # in the English message where the bare word ("Failed") was, and on
+    # screen the user's language's, under our sentence (owner, 2026-11-19).
+    messages = (getattr(e, "failure", None) or {}).get("messages")
+    # The log's "Error:" line keeps Perso's word, never its sentence: the
+    # desktop app sorts failures by the job's last lines (desktop/src/
+    # analytics.js classifyError), and free text such as "timed out" or
+    # "unsupported" would count Perso's refusal as this computer's fault.
+    # The job's error keeps the sentence.
+    logged = None
+    if messages:
+        logged = msg + _perso_said(said, code)
+        said = sentence_in(messages, "en")
+    msg += _perso_said(said, code)
+    if messages:
+        detail = sentence_in(messages, current_language())
     if code:
-        detail = both("Error code {code}", code=code)[1]
+        coded = both("Error code {code}", code=code)[1]
+        detail = f"{detail} {coded}" if detail else coded
+    if detail:
         shown = f"{shown} {detail}"
     # Last, after their own words: the code is the thing to quote when asking.
     if ask:
         asked = ask()
         msg, shown, sentence = f"{msg} {asked[0]}", f"{shown} {asked[1]}", f"{sentence} {asked[1]}"
+        if logged is not None:
+            logged = f"{logged} {asked[0]}"
     # A ChatGPT limit that named its reset time says it (weeks, on a free plan),
     # in the order the popup says it: when, then the two ways on.
     resets = getattr(e, "resets", None)
@@ -327,12 +357,15 @@ def raise_notice(e, log, on_notice) -> NoReturn:
         notice["limit_seconds"] = e.limit_seconds
     if link_attr:
         notice["link"] = getattr(e, link_attr)
-        log(f"   Error: {msg} ({notice['link']})")
+        log(f"   Error: {logged or msg} ({notice['link']})")
     else:
-        log(f"   Error: {msg}")
+        log(f"   Error: {logged or msg}")
     if on_notice:
         on_notice(notice)
-    raise shown_error(msg, sentence if detail else shown, detail) from e
+    err = shown_error(msg, sentence if detail else shown, detail)
+    # The job's own "Error:" screen line likewise (app/jobs.py).
+    err.logged = logged
+    raise err from e
 
 
 # The name the stages below were written against.
@@ -618,7 +651,7 @@ def _separate_with_perso(video_path, work_dir, perso_client, cancel_check, on_no
     # The client is made inside the `try`, so one that cannot be made (no key,
     # or the workspace lookup offline or refused) is worded like a failed
     # call. ws is set first because the `finally` reads it.
-    ws = None
+    ws = pc = None
     try:
         pc = perso_client or PersoClient()
         pc.cancel_check = cancel_check
@@ -627,8 +660,8 @@ def _separate_with_perso(video_path, work_dir, perso_client, cancel_check, on_no
         # Say which workspace is paying -- same reason as the STT stage below.
         ws = begin_credit_watch(pc)
         if ws:
-            name = ws.get("name") or f"workspace {ws.get('seq')}"
-            log(f"   Perso workspace: {name} (#{ws.get('seq')})")
+            # Its number only: the name is the user's company (Mac paid test, 2026-11-29).
+            log(f"   Perso workspace {ws.get('seq')}")
         # Named on Perso's workspace as the project is here. Only said when
         # there is a name: the fake clients in tests predate it.
         sep_paths = pc.separate(video_path, work_dir, **({"title": title} if title else {}))
@@ -642,7 +675,7 @@ def _separate_with_perso(video_path, work_dir, perso_client, cancel_check, on_no
     except Exception as e:
         _raise_perso_failed(e, log, "Perso separation")
     finally:
-        end_credit_watch(ws)   # a call that failed must not count as still running
+        end_credit_watch(ws, pc, log)   # a call that failed must not count as still running, and says what it spent
     return sep_paths, pc
 
 
@@ -680,21 +713,42 @@ def _stage_separate(video_path, work_dir, sep_engine, perso_client,
         model = getattr(engine, "name", "Demucs")
         _log_stage(log, "separate",
                    f"Separating background audio locally ({model}, {getattr(engine, 'model_file', '?')})…")
+        engine.cancel_check = cancel_check
         try:
             sep_paths = engine.separate(video_path, work_dir)
+        except JobCancelled:
+            raise  # a user's Stop is not a failure of this stage
         except Exception as e:
+            if _no_sound_track(video_path):
+                # A video with no sound track at all: said so, instead of
+                # "check the file" with ffmpeg's command and the user's folders
+                # in the job's record (Mac B, 2026-11-29).
+                msg, shown = both("This video has no sound.")
+                log(f"   {msg}")
+                raise shown_error(msg, shown, not_a_fault=True) from e
             # This one runs on the user's own machine, so there is nobody to
             # ask -- but which thing to look at depends on what stopped it. A
             # timeout and a full disk are not a broken file, and saying so
             # sent people to check the one thing that was fine (2026-09-15).
             advice = _advice(e, "RoFormer" if model == "RoFormer" else "Demucs")
-            failed = both("Voice separation failed on this computer.")
+            failed = both("Background separation failed on this computer.")
             raise shown_error(f"{failed[0]} {advice[0]} ({str(e)[:400]})",
                              f"{failed[1]} {advice[1]} ({str(e)[:400]})")
     # The line a reader judges the stage by: it finished, with what, how long.
-    log(f"   Separated in {time.monotonic() - began:.0f} s with {model}: "
+    on = f" on {sep_paths['device']}" if sep_paths.get("device") else ""
+    log(f"   Separated in {time.monotonic() - began:.0f} s with {model}{on}: "
         f"{os.path.basename(sep_paths['vocals'])}, {os.path.basename(sep_paths['background'])}")
     return sep_paths["vocals"], sep_paths["background"], perso_client, model
+
+
+def _no_sound_track(path) -> bool:
+    """A whole video (ffprobe reads its picture) with no sound track. A file
+    ffprobe cannot read at all is a broken one, and keeps "Check the video file"."""
+    try:
+        media.probe_size(path, timeout=30)
+    except Exception:
+        return False
+    return not media.has_audio(path)
 
 
 def _separation_note(vocals_path, background_path, model=None):
@@ -718,7 +772,7 @@ def _stage_transcribe_perso(video_path, perso_client, cancel_check, on_notice, l
     """
     # Set before the `try` because the `finally` reads it, and a client that
     # cannot be made fails before begin_credit_watch has set it.
-    ws = None
+    ws = pc = None
     try:
         _log_stage(log, "transcribe", "Running Perso STT (diarization & timestamps)…")
         pc = perso_client or PersoClient()
@@ -734,8 +788,7 @@ def _stage_transcribe_perso(video_path, perso_client, cancel_check, on_notice, l
         # 2026-08-06). getattr: test fakes may not carry it.
         ws = begin_credit_watch(pc)
         if ws:
-            name = ws.get("name") or f"workspace {ws.get('seq')}"
-            log(f"   Perso workspace: {name} (#{ws.get('seq')})")
+            log(f"   Perso workspace {ws.get('seq')}")   # its number only, as above
         # Named as the separation's is (_separate_with_perso).
         segments = pc.transcribe(video_path, **({"title": title} if title else {}))
         # What THIS job consumed (balance before minus after), not just the
@@ -758,7 +811,7 @@ def _stage_transcribe_perso(video_path, perso_client, cancel_check, on_notice, l
     except Exception as e:
         _raise_perso_failed(e, log, "Perso STT")
     finally:
-        end_credit_watch(ws)   # a call that failed must not count as still running
+        end_credit_watch(ws, pc, log)   # a call that failed must not count as still running, and says what it spent
 
 
 def _stage_transcribe_local(video_path, source_language_code, diar_engine, log, video_duration=None,
@@ -794,8 +847,8 @@ def _stage_transcribe_local(video_path, source_language_code, diar_engine, log, 
         # A music-only or silent video: said so, instead of "Speech
         # recognition failed. Check the video file." about a file that is fine.
         msg, shown = both("This video has no speech.")
-        log(f"   Error: {msg}")
-        raise shown_error(msg, shown) from e
+        log(f"   {msg}")
+        raise shown_error(msg, shown, not_a_fault=True) from e
     except Exception as e:
         # Was re-raised bare, which put a library's own words on the failure
         # card with no hint of which part had stopped (user, 2026-09-11).
@@ -943,7 +996,7 @@ def _stage_translate(srt_path, source_cues, language, translate_engine, translat
         segments = parse_srt(f.read())
     log(f"   {len(segments)} dialogue lines prepared")
     if not segments:
-        raise shown_error(*both("No dialogue lines were found in this video."))
+        raise shown_error(*both("No dialogue lines were found in this video."), not_a_fault=True)
     return segments, auto_translated
 
 
@@ -965,7 +1018,9 @@ def _stage_synthesize(segments, ref_cues, work_dir, vocals_path, background_path
     mode = ("fast, 1 take/line" if effective_n_takes <= 1
             else f"high quality, best of {effective_n_takes} takes")
     engine = qwen_engine or QwenTTSEngine()
-    _log_stage(log, "synthesize", f"Cloning & synthesizing voices ({engine.display_name} — {mode})…")
+    # "Qwen3-TTS", as this line always said; an engine that names none is Qwen's seam.
+    name = getattr(engine, "display_name", "Qwen3-TTS").split(" (")[0]
+    _log_stage(log, "synthesize", f"Cloning & synthesizing voices ({name} — {mode})…")
     # Say which device this is about to run on. Without it the only symptom of
     # a CPU fallback is the wait, and the user has no way to tell that from the
     # app being slow. Absent (not guessed) when the engine cannot say.
@@ -1002,6 +1057,10 @@ def _stage_finish(video_path, audio_wav, out_path, work_dir, log):
     else:
         d_vid = _video_duration(video_path)
         r = _mux(video_path, audio_wav, out_path, d_vid)
+        if r.returncode != 0:
+            # A picture an .mp4 cannot hold as it is (a .webm's VP8 from a link, 2026-12-28)
+            # is written again as H.264, as media.join does for its parts.
+            r = _mux(video_path, audio_wav, out_path, d_vid, encode=True)
     if r.returncode != 0:
         # ffmpeg could not put the sound on the picture: not the voice
         # engine's failure, whichever engine made the voices. Only its last
@@ -1193,6 +1252,13 @@ def _result_of(job_id, out_path, video_path, work_dir, segments, auto_translated
         "separation_model": sep_model,
         "clipped": clipped_info["clipped"],
         "clipped_count": clipped_info["clipped_count"],
+        # How whole the dub is, for the usage records (2026-12-08): the lines
+        # the translator gave nothing for, and the lines with no voice -- those
+        # and the ones whose every take failed (synth_lines keeps one
+        # qwen_line_<i>.wav per voiced line). Both were a plain "done".
+        "lines_untranslated": sum(1 for s in segments if not (s.get("text") or "").strip()),
+        "lines_silent": sum(1 for i in range(len(segments))
+                            if not os.path.exists(os.path.join(work_dir, "qwen_line_%d.wav" % i))),
     }
 
 
@@ -1331,6 +1397,9 @@ def run_dub(
                 pace_tr = None
 
     checkpoint()
+    # OmniVoice is a process of its own: its dub does not wait on the Qwen sidecar.
+    if on_notice and getattr(qwen_engine, "id", None) != "omnivoice":
+        engines_status.wait_for_voice_engine(on_notice, lambda: _check_cancel(cancel_check, log))
     reuse_lines = bool(resume and (translation_reused or srt_path))
     # The voices are cloned from the reference lines' speakers: the script's
     # own lines (parse_srt) carry none.

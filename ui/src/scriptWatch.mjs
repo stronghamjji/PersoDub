@@ -1,7 +1,7 @@
 // The script pane, drawn again when its job changed somewhere else: the Dub
 // Agent remade a voice, or another window rewrote a line. The table only
 // redrew after its own presses, so an agent's remake left the old words,
-// "Words changed" and "Remake voices (1)" on screen until a reload, and that
+// "Words changed" and "Apply changes (1)" on screen until a reload, and that
 // button would have sent a finished line again (night test 2026-10-01).
 //
 // One look asks the server for the script's stamp (when its words, voices or
@@ -12,6 +12,11 @@
 //
 // active() says whether now is a time to draw again: the finished screen is
 // up, nobody is typing in a line and the table is not busy with its own work.
+// How often the page looks. A change is drawn at the second look after it, so it is on screen inside
+// three seconds (4 to 5 s at a look every 3 s). One look is one small local request
+// (four files' times), and none is made off the finished screen.
+export const LOOK_EVERY_MS = 1000;
+
 export function scriptChecker({ getJobId, getStamp, refresh, active }) {
   let last = null;
   return async function look() {

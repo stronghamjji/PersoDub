@@ -25,6 +25,16 @@ def test_the_page_stamps_every_module_import_with_the_launch_token():
     assert all(f"?v={token}" in line for line in script.splitlines() if 'from "./' in line)
 
 
+def test_the_page_stamps_the_logo_so_an_update_never_shows_the_old_one():
+    # 2026-12-01: after the logo went onto white, a profile that had run the version before
+    # kept showing the dark tile in Settings > About from its cache (Windows).
+    text = client.get("/").text
+    token = main_module.ASSET_TOKEN
+    assert text.count(f'src="/logo.png?v={token}"') >= 3
+    assert 'src="/logo.png"' not in text
+    assert client.get(f"/logo.png?v={token}").headers["content-type"] == "image/png"
+
+
 def test_a_module_is_served_uncacheable_with_its_own_imports_stamped():
     token = main_module.ASSET_TOKEN
     r = client.get(f"/js/modelsDialog.mjs?v={token}")

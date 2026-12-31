@@ -44,6 +44,7 @@ function makeEl(id) {
 /** A page, a fetch log and a stopped clock. `responses` answers per URL;
     `shell` stands in for the desktop shell, none for a browser. */
 function harness({ responses = {}, refreshModelCatalog = null, shell = null } = {}) {
+  const records = [];
   const els = new Map();
   const $ = (id) => {
     if (!els.has(id)) els.set(id, makeEl(id));
@@ -101,8 +102,9 @@ function harness({ responses = {}, refreshModelCatalog = null, shell = null } = 
     refreshModelCatalog: () => { state.models += 1; return refreshModelCatalog && refreshModelCatalog($); },
     startAgain: () => { state.startedAgain += 1; },
     shell,
+    record: (name, props) => records.push([name, props]),
   });
-  return { $, api, state };
+  return { $, api, state, records };
 }
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
@@ -111,7 +113,7 @@ const SAVED = {
   gemini_api_key: "gem-key",
   perso_space_seq: "7",
   perso_signup_link: "https://developers.perso.ai/api-keys?utm=x",
-  perso_recharge_link: "https://perso.ai/en/workspace/space-settings?tab=Subscription&utm=x",
+  perso_recharge_link: "https://perso.ai/workspace/vt?pricing&utm=x",
   app_version: "0.5.0",
   share_usage: false,
 };
@@ -129,7 +131,7 @@ test("loadSavedSetup fills the fields from GET /api/settings", async (t) => {
   assert.equal(h.$("persoRechargeLink").href, SAVED.perso_recharge_link);
   assert.equal(h.$("aboutVersion").textContent, "PersoDub 0.5.0");
   // share_usage: false means the "Share usage data" switch is OFF.
-  assert.equal(h.$("shareToggle").checked, false);
+  assert.equal(h.$("improveToggle").checked, false);
   assert.ok(h.state.calls.includes("GET /api/settings"));
 });
 
@@ -293,11 +295,12 @@ test("a save the engine refuses keeps the sheet open and says so beside Save", a
 test("Cancel with nothing changed closes at once; closing from code leaves without saving", async (t) => {
   const h = harness();
   t.after(h.state.restore);
-  // As the sheet shows it before it has read anything: the switch on.
-  h.$("shareToggle").checked = true;
+  // As the sheet shows them before it has read anything: the switches on.
+  h.$("improveToggle").checked = true;
+  h.$("outsideChatToggle").checked = true;
 
   h.$("settingsOverlay").classList.add("open");
-  await h.$("settingsCancelBtn").fire("click");
+  await h.$("settingsOverlay").fire("dismiss");
   await settle();
   assert.equal(h.$("settingsOverlay").classList.has("open"), false);
   assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), false, "nothing to ask about");
@@ -313,12 +316,13 @@ test("Cancel with nothing changed closes at once; closing from code leaves witho
 test("Cancel with something typed asks once: Keep editing stays, Discard leaves without saving", async (t) => {
   const h = harness();
   t.after(h.state.restore);
-  // As the sheet shows it before it has read anything: the switch on.
-  h.$("shareToggle").checked = true;
+  // As the sheet shows them before it has read anything: the switches on.
+  h.$("improveToggle").checked = true;
+  h.$("outsideChatToggle").checked = true;
 
   h.$("geminiKeyInput").value = "typed-then-cancelled";
   h.$("settingsOverlay").classList.add("open");
-  await h.$("settingsCancelBtn").fire("click");
+  await h.$("settingsOverlay").fire("dismiss");
   assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), true);
   assert.equal(h.$("settingsOverlay").classList.has("open"), true, "still there under the question");
 
@@ -327,7 +331,7 @@ test("Cancel with something typed asks once: Keep editing stays, Discard leaves 
   assert.equal(h.$("settingsOverlay").classList.has("open"), true);
   assert.equal(h.$("geminiKeyInput").value, "typed-then-cancelled", "what was typed is kept");
 
-  await h.$("settingsCancelBtn").fire("click");
+  await h.$("settingsOverlay").fire("dismiss");
   await h.$("settingsDiscardYes").fire("click");
   await settle();
   assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), false);
@@ -338,8 +342,9 @@ test("Cancel with something typed asks once: Keep editing stays, Discard leaves 
 test("Escape closes the sheet only while it is open", async (t) => {
   const h = harness();
   t.after(h.state.restore);
-  // As the sheet shows it before it has read anything: the switch on.
-  h.$("shareToggle").checked = true;
+  // As the sheet shows them before it has read anything: the switches on.
+  h.$("improveToggle").checked = true;
+  h.$("outsideChatToggle").checked = true;
   const onKey = h.state.docKeydown[0];
   assert.ok(onKey, "the sheet has to answer Escape");
 
@@ -439,10 +444,10 @@ for (const saved of [true, false]) {
     const h = harness({ responses: { "/api/settings": ok({ share_usage: saved }) } });
     t.after(h.state.restore);
     await h.api.openSettings();
-    assert.equal(h.$("shareToggle").checked, saved);
+    assert.equal(h.$("improveToggle").checked, saved);
 
-    h.$("shareToggle").checked = !saved;
-    await h.$("shareToggle").fire("change");
+    h.$("improveToggle").checked = !saved;
+    await h.$("improveToggle").fire("change");
     assert.equal(h.$("settingsChanges").textContent, "1 change");
     assert.deepEqual(h.state.bodies, [], "nothing is sent before Save");
     await h.$("settingsSaveBtn").fire("click");
@@ -460,14 +465,58 @@ test("a share switch that could not be saved keeps the sheet open and is still a
   t.after(h.state.restore);
   await h.api.openSettings();
 
-  h.$("shareToggle").checked = false;
-  await h.$("shareToggle").fire("change");
+  h.$("improveToggle").checked = false;
+  await h.$("improveToggle").fire("change");
   await h.$("settingsSaveBtn").fire("click");
 
   assert.deepEqual(h.state.bodies.map((b) => b.body), [{ share_usage: false }]);
   assert.equal(h.$("settingsOverlay").classList.has("open"), true);
   assert.equal(h.$("settingsChanges").textContent, "Could not save. Is PersoDub running?");
   assert.equal(h.$("settingsSaveBtn").disabled, false, "Save can be pressed again");
+});
+
+// With nothing saved the picker picks the key's one workspace by itself.
+// That is not the user's edit (one switch read "2 changes",
+// and Cancel on an untouched sheet asked whether to discard).
+test("with no workspace saved, the one workspace the picker chose by itself is not a change", async (t) => {
+  const h = harness({ responses: {
+    "/api/settings": ok({ perso_api_key: "perso-key-for-this-test", perso_space_seq: "", share_usage: true }),
+    "/api/perso/spaces": ok(SPACES),
+  } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  await settle();
+  assert.equal(h.$("persoSpaceSelect").value, "7");
+
+  h.$("improveToggle").checked = false;
+  await h.$("improveToggle").fire("change");
+  assert.equal(h.$("settingsChanges").textContent, "1 change");
+
+  h.$("improveToggle").checked = true;
+  await h.$("improveToggle").fire("change");
+  assert.equal(h.$("settingsChanges").textContent, "");
+  assert.equal(h.$("settingsSaveBtn").disabled, true);
+
+  await h.$("settingsOverlay").fire("dismiss");
+  await settle();
+  assert.equal(h.$("settingsDiscardOverlay").classList.has("open"), false, "nothing to ask about");
+  assert.equal(h.$("settingsOverlay").classList.has("open"), false);
+  assert.equal(h.state.bodies.some((b) => b.url === "/api/settings"), false);
+});
+
+test("with no workspace saved and several to choose from, picking one is a change", async (t) => {
+  const h = harness({ responses: {
+    "/api/settings": ok({ perso_api_key: "perso-key-for-this-test", perso_space_seq: "" }),
+    "/api/perso/spaces": ok({ spaces: [{ seq: 7, name: "Studio", tier: "Pro", credits: 120 }, { seq: 9, name: "Team", tier: "Pro", credits: 5 }] }),
+  } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  await settle();
+  assert.equal(h.$("persoSpaceSelect").value, "");
+
+  h.$("persoSpaceSelect").value = "9";
+  await h.$("persoSpaceSelect").fire("change");
+  assert.equal(h.$("settingsChanges").textContent, "1 change");
 });
 
 test("Acknowledgements folds open and shut", async (t) => {
@@ -492,8 +541,8 @@ const selected = (h) => SETTINGS_TABS.filter((t) => h.$(`settingsTab-${t}`).attr
 const showing = (h) => SETTINGS_TABS.filter((t) => h.$(`settingsPanel-${t}`).hidden === false);
 const tick = () => new Promise((r) => setImmediate(r));
 
-test("the tabs are API keys, Models, Storage, Privacy and About", () => {
-  assert.deepEqual(SETTINGS_TABS, ["keys", "models", "storage", "privacy", "about"]);
+test("the tabs are API keys, Models, Storage, Privacy, Shortcuts and About", () => {
+  assert.deepEqual(SETTINGS_TABS, ["keys", "connections", "models", "storage", "privacy", "shortcuts", "about"]);
 });
 
 test("the gear opens on API keys the first time, one tab selected and one panel showing", async (t) => {
@@ -528,9 +577,9 @@ test("the arrow keys move along the tabs and wrap, Home and End go to the ends",
   const press = (from, key) => h.$(`settingsTab-${from}`).fire("keydown", { key, preventDefault() {} });
 
   await press("keys", "ArrowRight");
-  assert.deepEqual(selected(h), ["models"]);
-  assert.equal(h.$("settingsTab-models").focused, true);
-  await press("models", "ArrowLeft");
+  assert.deepEqual(selected(h), ["connections"]);
+  assert.equal(h.$("settingsTab-connections").focused, true);
+  await press("connections", "ArrowLeft");
   await press("keys", "ArrowLeft");
   assert.deepEqual(selected(h), ["about"]);
   await press("about", "ArrowRight");
@@ -692,4 +741,121 @@ test("a sheet that could not read the settings has no language change to save", 
   h.$("uiLanguageSelect").value = "ko";
   await h.$("uiLanguageSelect").fire("change");
   assert.equal(h.$("settingsChanges").textContent, before);
+});
+
+// --- approval in the Claude chat: on until the user turns it off, saved with the sheet's Save ---
+
+test("approval in the Claude chat opens on for a fresh kit, and off when it was saved off", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok({ outside_chat_approval: true }) } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  assert.equal(h.$("outsideChatToggle").checked, true);
+  assert.equal(h.$("settingsSaveBtn").disabled, true);
+
+  const h2 = harness({ responses: { "/api/settings": ok({ outside_chat_approval: false }) } });
+  t.after(h2.state.restore);
+  await h2.api.openSettings();
+  assert.equal(h2.$("outsideChatToggle").checked, false);
+  assert.equal(h2.$("settingsSaveBtn").disabled, true);
+});
+
+test("a sheet whose load failed shows the switch on, the default", async (t) => {
+  const h = harness({ responses: { "/api/settings": { ok: false, status: 500, json: async () => ({}) } } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  assert.equal(h.$("outsideChatToggle").checked, true);
+});
+
+test("turning approval in the Claude chat off is one change, saved with Save and recorded with only on", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok({ outside_chat_approval: true }) } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  h.$("outsideChatToggle").checked = false;
+  await h.$("outsideChatToggle").fire("change");
+  assert.equal(h.$("settingsChanges").textContent, "1 change");
+  assert.equal(h.$("settingsSaveBtn").disabled, false);
+  assert.deepEqual(h.state.bodies, [], "nothing is saved by flipping the switch");
+
+  await h.$("settingsSaveBtn").fire("click");
+
+  assert.deepEqual(h.state.bodies.map((b) => b.body), [{ outside_chat_approval: false }]);
+  assert.deepEqual(h.records, [["outside_chat_approval", { on: false }], ["settings_saved", { ok: true }]]);
+});
+
+test("turning approval in the Claude chat on again is saved and recorded the same way", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok({ outside_chat_approval: false }) } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  h.$("outsideChatToggle").checked = true;
+  await h.$("outsideChatToggle").fire("change");
+  await h.$("settingsSaveBtn").fire("click");
+  assert.deepEqual(h.state.bodies.map((b) => b.body), [{ outside_chat_approval: true }]);
+  assert.deepEqual(h.records, [["outside_chat_approval", { on: true }], ["settings_saved", { ok: true }]]);
+});
+
+test("a save of approval in the Claude chat that failed records nothing and leaves the change to try again", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok({ outside_chat_approval: true }) } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  h.$("outsideChatToggle").checked = false;
+  await h.$("outsideChatToggle").fire("change");
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+  await h.$("settingsSaveBtn").fire("click");
+  // The approval itself is not recorded, and the Save that did not save is (2026-12-11).
+  assert.deepEqual(h.records, [["settings_saved", { ok: false }]]);
+  assert.equal(h.$("settingsChanges").textContent, "Could not save. Is PersoDub running?");
+});
+
+test("saving other choices leaves approval in the Claude chat out of the request", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok({ share_usage: true, outside_chat_approval: true }) } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  h.$("improveToggle").checked = false;
+  await h.$("improveToggle").fire("change");
+  await h.$("settingsSaveBtn").fire("click");
+  assert.ok(h.state.bodies.every((b) => !("outside_chat_approval" in b.body)));
+  assert.deepEqual(h.records.filter(([name]) => name === "outside_chat_approval"), []);
+});
+
+test("an unsaved OFF that was discarded is not saved after a reopen whose load failed", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok({ share_usage: true, outside_chat_approval: true }) } });
+  t.after(h.state.restore);
+  await h.api.openSettings();
+  h.$("outsideChatToggle").checked = false;
+  await h.$("outsideChatToggle").fire("change");
+  await h.$("settingsDiscardYes").fire("click");        // Discard only closes the sheet
+  const loaded = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => (opts && opts.method === "POST" ? loaded(url, opts) : { ok: false, status: 500, json: async () => ({}) });
+  await h.api.openSettings();                            // the load fails
+  assert.equal(h.$("outsideChatToggle").checked, true, "back at the last saved value");
+  h.$("improveToggle").checked = false;
+  await h.$("improveToggle").fire("change");
+  await h.$("settingsSaveBtn").fire("click");
+  assert.ok(h.state.bodies.length > 0 && h.state.bodies.every((b) => !("outside_chat_approval" in b.body)));
+  assert.deepEqual(h.records.filter(([name]) => name === "outside_chat_approval"), []);
+});
+
+test("a shut dialog keeps no key in the page: typed or saved, the fields are empty until it opens again", async (t) => {
+  const h = harness({ responses: { "/api/settings": ok(SAVED), "/api/perso/spaces": ok(SPACES) } });
+  t.after(h.state.restore);
+  await h.api.loadSavedSetup();
+  assert.equal(h.$("persoKeyInput").value, SAVED.perso_api_key);
+  h.$("geminiKeyInput").value = "typed-but-not-saved";
+  h.api.closeSettings();
+  assert.equal(h.$("persoKeyInput").value, "");
+  assert.equal(h.$("geminiKeyInput").value, "");
+});
+
+test("a reopening whose read fails posts no empty key over the saved ones", async (t) => {
+  let fail = false;
+  const h = harness({ responses: { "/api/settings": () => (fail ? { ok: false, json: async () => ({}) } : ok(SAVED)),
+                                   "/api/perso/spaces": ok(SPACES) } });
+  t.after(h.state.restore);
+  await h.api.loadSavedSetup();
+  h.api.closeSettings();
+  fail = true;
+  await h.api.loadSavedSetup();
+  await h.api.saveSettings();
+  const keys = h.state.bodies.filter((b) => "perso_api_key" in b.body || "gemini_api_key" in b.body);
+  assert.ok(keys.every((b) => b.body.perso_api_key == null && b.body.gemini_api_key == null), JSON.stringify(keys));
 });

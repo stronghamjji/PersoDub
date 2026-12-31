@@ -33,6 +33,11 @@ def test_a_file_under_the_home_directory_keeps_only_its_extension():
         "cannot open ~/…/*.mp4"
 
 
+def test_a_file_name_with_spaces_is_folded_in_when_ffmpeg_puts_a_colon_after_it():
+    assert mask_text("Error opening /Users/jane/Movies/Q3 board review.mp4: Invalid data", "/Users/jane") == \
+        "Error opening ~/…/*.mp4: Invalid data"
+
+
 def test_a_file_name_with_spaces_in_it_is_folded_in_too():
     assert mask_text("cannot open /Users/jane/Movies/Q3 board review.mp4", "/Users/jane") == \
         "cannot open ~/…/*.mp4"
@@ -194,12 +199,12 @@ def test_the_cloud_account_behind_a_job_is_not_a_fact_about_the_failure():
     # workspace NAME is a company and the balance is its books; the number is
     # what support asks for and says nothing on its own (found in a real
     # report, 2026-09-09).
-    assert mask_text("   Perso workspace: CommunitySpotLight (#114)") == \
+    assert mask_text("   Perso workspace: Example Studio (#123)") == \
         "   Perso workspace: *"
-    assert mask_text("   Perso credits used: 6 (186815 left)") == \
+    assert mask_text("   Perso credits used: 6 (1000 left)") == \
         "   Perso credits used: 6 (*)"
     # perso_client names the workspace by number alone, which the line above
-    # never matched: it went out in the app log (0.6.2 full test, 2026-09-17).
+    # never matched: it went out in the app log (0.6.2, 2026-09-17).
     assert mask_text("Perso dubbing project 777 (workspace 123456)") == \
         "Perso dubbing project 777 (workspace *)"
     assert mask_text("Could not read credits for Perso workspace 123456 (HTTPError)") == \
@@ -294,15 +299,15 @@ def test_the_bundle_never_reads_kit_env(tmp_path, monkeypatch):
 def test_a_windows_path_logged_as_a_python_list_is_masked():
     # ffmpeg's command logged as a list doubles every backslash; the account
     # name and the project folder both survived (Windows full test 2026-09-25).
-    home = "C:\\Users\\EST-INFRA"
+    home = "C:\\Users\\Jane"
     kit = home + "\\AppData\\Local\\PersoDub"
     line = ("Command '['ffmpeg', '-y', '-v', 'error', '-i', "
-            "'C:\\\\Users\\\\EST-INFRA\\\\AppData\\\\Local\\\\PersoDub\\\\app\\\\workspace"
+            "'C:\\\\Users\\\\Jane\\\\AppData\\\\Local\\\\PersoDub\\\\app\\\\workspace"
             "\\\\2026-09-25\\\\broken-test_ko\\\\input.mp4', '-ac', '2']' returned 1")
     out = mask_text(line, home=home, kit=kit)
-    assert "EST-INFRA" not in out
+    assert "Jane" not in out
     assert "broken-test_ko" not in out
     assert "input.mp4" in out          # which file it was is the diagnosis
     # And a doubled path that is not under the kit collapses like any other.
-    other = mask_text("open 'C:\\\\Users\\\\EST-INFRA\\\\Videos\\\\client cut.mov' failed", home=home, kit=kit)
-    assert "EST-INFRA" not in other and "Videos" not in other
+    other = mask_text("open 'C:\\\\Users\\\\Jane\\\\Videos\\\\client cut.mov' failed", home=home, kit=kit)
+    assert "Jane" not in other and "Videos" not in other

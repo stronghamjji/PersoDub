@@ -85,8 +85,8 @@ export function initTrimBar({ $, prefix = "", getVideo, getClock = null,
         <div class="trim-hatch" id="${id("trimHatchStart")}" style="left: 0"></div>
         <div class="trim-hatch" id="${id("trimHatchEnd")}" style="right: 0"></div>
         <div class="trim-sel" id="${id("trimSel")}"></div>
-        <input type="range" class="trim-range" id="${id("trimStart")}" min="0" step="${TRIM_STEP}" aria-label="${t("Trim start")}">
-        <input type="range" class="trim-range" id="${id("trimEnd")}" min="0" step="${TRIM_STEP}" aria-label="${t("Trim end")}">
+        <input type="range" class="trim-range" id="${id("trimStart")}" data-press="trim_start" min="0" step="${TRIM_STEP}" aria-label="${t("Trim start")}">
+        <input type="range" class="trim-range" id="${id("trimEnd")}" data-press="trim_end" min="0" step="${TRIM_STEP}" aria-label="${t("Trim end")}">
         <div class="trim-head" id="${id("trimHead")}" hidden><i></i></div>
       </div>
       <div class="trim-ruler" id="${id("trimRuler")}"></div>

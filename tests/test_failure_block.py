@@ -100,7 +100,7 @@ def test_a_program_that_failed_leaves_its_last_twenty_lines():
 def test_the_at_lines_name_where_in_app_it_broke(monkeypatch, tmp_path):
     # ffmpeg could not put the sound on the picture: app/pipeline.py says so.
     monkeypatch.setattr(pipeline, "_video_duration", lambda path: 1.0)
-    monkeypatch.setattr(pipeline, "_mux", lambda *a: SimpleNamespace(returncode=1, stderr="Conversion failed!"))
+    monkeypatch.setattr(pipeline, "_mux", lambda *a, **k: SimpleNamespace(returncode=1, stderr="Conversion failed!"))
     log = _traced_log()
     with pytest.raises(RuntimeError, match="Could not build the finished video"), \
             pipeline._timed_stage(log, "build"):

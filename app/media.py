@@ -3,7 +3,9 @@
 Lowest layer -- imports nothing from app/ except config/logging and the
 timeout formula (app/timeouts.py, itself a leaf).
 """
+import functools
 import json
+import logging
 import os
 import re
 import subprocess
@@ -11,6 +13,8 @@ import time
 from typing import Callable, Optional
 
 from app.timeouts import scaled_timeout
+
+logger = logging.getLogger("persodub.media")
 
 
 def stream_duration(path: str, stream: str) -> float:
@@ -82,6 +86,26 @@ def audio_format(path: str) -> Optional[str]:
     return next((fmt for fmt in ("wav", "flac", "mp3", "m4a") if fmt in names), None)
 
 
+def other_container(path: str) -> bool:
+    """True when ffprobe names a container that is not MP4 or MOV (a .webm,
+    an .ogv): a whole video saved as .mp4 is written again, not renamed.
+    False when it names none, or there is no ffprobe to ask: the file is copied as it always was."""
+    try:
+        names = ((_probe(path).get("format") or {}).get("format_name") or "").split(",")
+    except OSError:
+        return False
+    return names != [""] and "mp4" not in names
+
+
+def readable(path: str) -> bool:
+    """False only when ffprobe opens the file and cannot read it: a download cut short has no moov atom.
+    A missing ffprobe or one that takes too long is no word on the file."""
+    try:
+        return subprocess.run(["ffprobe", "-v", "error", path], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+
+
 def probe_size(path: str, timeout: Optional[float] = None, check: bool = True):
     """The video's pixel width and height as ffprobe reads them -- the one
     probe under every size the app asks for. Raises CalledProcessError when
@@ -150,14 +174,34 @@ def _failure(what: str, stderr: Optional[str], paths=()) -> str:
     return (what + ": " + last) if last else what + "."
 
 
-def mux(video: str, audio: str, out: str, dur: float) -> subprocess.CompletedProcess:
+def without_names(text: str, paths) -> str:
+    """`text` with each of `paths` replaced whole by "*<its extension>", in the four spellings a log gives a path
+    and by its bare file name too: for a log that leaves the computer, where report_mask.mask_text can only hide
+    what lies under the home folder, so a disk or share outside it would keep its folder and file names."""
+    for p in sorted({p for p in paths if p}, key=len, reverse=True):
+        slashed = p.replace("\\", "/")
+        base = slashed.rsplit("/", 1)[-1]
+        ext = os.path.splitext(base)[1]
+        win = slashed.replace("/", "\\")
+        forms = [p, slashed, win, win.replace("\\", "\\\\")] + ([base] if ext else [])
+        for form in forms:
+            text = re.sub(re.escape(form), lambda _m, r="*" + ext: r, text, flags=re.IGNORECASE)
+    # Any other full path (one inside a filter's key=value, one the tool found by itself) goes the same way,
+    # by _failure's own pattern: its folders and its name, the extension kept.
+    return re.sub(r"(?<![^\s'\"(=:,])(?:[A-Za-z]:)?[\\/]\S*[\\/](\S+)",
+                  lambda m: "*" + os.path.splitext(m.group(1).rstrip("'\":,)"))[1], text)
+
+
+def mux(video: str, audio: str, out: str, dur: float, encode: bool = False) -> subprocess.CompletedProcess:
     """Re-mux a video track with an audio track, padding the audio to `dur` seconds.
 
-    The video stream is copied untouched (-c:v copy); only the audio is (re)encoded.
+    The video stream is copied untouched (-c:v copy), or with `encode` written
+    again as H.264 for a picture an .mp4 cannot hold; only the audio is (re)encoded.
     """
+    picture = x264_args("18", []) if encode else ["-c:v", "copy"]
     return subprocess.run(
         ["ffmpeg", "-y", "-v", "error", "-i", video, "-i", audio,
-         "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+         "-map", "0:v:0", "-map", "1:a:0", *picture, "-c:a", "aac",
          "-b:a", "256k", "-af", "apad", "-t", f"{dur:.3f}", out],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
@@ -200,6 +244,8 @@ def ensure_video_length(original_video: str, out_path: str, log: Callable[[str],
     log(f"   Video length correction: {d_out:.3f}s → {d_orig:.3f}s (lossless rebuild from original video)")
     tmp = out_path + ".fix.mp4"
     r = mux(original_video, out_path, tmp, d_orig)
+    if r.returncode != 0:
+        r = mux(original_video, out_path, tmp, d_orig, encode=True)  # a picture an .mp4 cannot hold as it is
     if r.returncode == 0 and os.path.exists(tmp):
         os.replace(tmp, out_path)
     else:
@@ -269,6 +315,33 @@ def has_audio(path: str) -> bool:
     return bool(out.stdout.strip())
 
 
+# The loudest a sound track may be and still be silence. ffmpeg reads a track of
+# nothing as -91 dB; a talk turned down by 40 dB still peaks at -41.7 dB
+# (measured 2026-12-20), so nothing a person could hear is under this.
+SILENT_DB = -70.0
+
+
+def is_silent(path: str) -> bool:
+    """Whether the file's first sound track holds nothing to hear from end to
+    end. Measured once for the file as it stands (0.25 s for 31 minutes); a
+    file that cannot be measured is not called silent."""
+    if not os.path.isfile(path):
+        return False
+    st = os.stat(path)
+    return _loudest_db(path, st.st_mtime_ns, st.st_size) < SILENT_DB
+
+
+@functools.lru_cache(maxsize=64)
+def _loudest_db(path: str, _mtime: int, _size: int) -> float:
+    out = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-vn",
+         "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    found = re.search(r"max_volume: (-?[\d.]+|-inf) dB", out.stderr)
+    return float(found.group(1)) if found else 0.0
+
+
 def cut_ranges_command(src: str, out: str, ranges, audio: bool = True, vf: Optional[str] = None) -> list:
     """ffmpeg argv that keeps only `ranges` ([[start, end], ...] in seconds,
     sorted) of src and joins them into one new file.
@@ -332,13 +405,40 @@ def run_new_file(argv: list, seconds: float, what: str) -> None:
             r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=scaled_timeout(seconds, 300))
         except subprocess.TimeoutExpired:
+            logger.warning("FFMPEG FAILED what=%s tool=%s timeout", what, os.path.basename(argv[0]))
             raise RuntimeError(what + ": it took too long.")
         if r.returncode != 0:
+            # The sentence keeps one line, cut to bare names; the log keeps the tail, with the files the command
+            # was given taken out whole (without_names).
+            given = [a for a in argv[1:] if re.search(r"\.[A-Za-z]\w{0,7}$", a) and not a.startswith("-") and "=" not in a] + [argv[-1]]
+            tail = without_names("\n".join((r.stderr or "").strip().splitlines()[-20:])[-2000:], given)
+            logger.warning("FFMPEG FAILED what=%s tool=%s exit=%s stderr=%s", what, os.path.basename(argv[0]), r.returncode, tail)
             raise RuntimeError(_failure(what, r.stderr, argv))
     except RuntimeError:
         if os.path.exists(out):
             os.remove(out)
         raise
+
+
+def put_back_command(base: str, parts: str, ranges, out: str) -> list:
+    """ffmpeg argv that lays `parts` (the pieces of `ranges` joined in order, as
+    cut_ranges joins them) back over `base` at their own times: the result has
+    base's full length and base's sound, untouched (owner, 2026-11-26)."""
+    graph, last, offset = [], "0:v", 0.0
+    for i, (a, b) in enumerate(ranges):
+        graph.append(f"[1:v]trim=start={offset:.3f}:end={offset + b - a:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB[p{i}]")
+        graph.append(f"[{last}][p{i}]overlay=eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[v{i}]")
+        last, offset = f"v{i}", offset + b - a
+    # crf 18: the untouched parts are encoded once more, and should not look it.
+    return ["ffmpeg", "-y", "-v", "error", "-i", base, "-i", parts, "-filter_complex", ";".join(graph),
+            "-map", f"[{last}]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-pix_fmt", "yuv420p", "-c:a", "copy", out]
+
+
+def put_back(base: str, parts: str, ranges, out: str) -> None:
+    """Write `out`: `base` with the erased `parts` back in place (put_back_command)."""
+    run_new_file(put_back_command(base, parts, ranges, out), video_duration(base),
+                 "Could not put the erased parts back")
 
 
 def cut_ranges(path: str, ranges, on_cut=None) -> None:

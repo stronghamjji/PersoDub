@@ -30,6 +30,7 @@ const LUCIDE = {
   play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
   pause: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  "download": '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
   "eye-off": '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   "zoom-in": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/>',
   "zoom-out": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>',
@@ -91,6 +92,17 @@ const LUCIDE = {
 
 // One Lucide icon at `size` CSS pixels. `filled` paints the shape as well as
 // its outline -- the player's play and pause, which the mockup draws solid.
+// Perso's own filled marks, as its workspace draws them (perso.ai, read
+// 2026-11-25): the script's rows wear these, so a row reads as Perso's does.
+const PERSO = {
+  play: "M5 20.252V3.749a1 1 0 0 1 1.507-.862l14.028 8.251a1 1 0 0 1 0 1.724L6.507 21.114A1 1 0 0 1 5 20.252",
+  "arrow-right": "m14.982 10.75-3.866-3.866 1.768-1.768L19.768 12l-6.884 6.884-1.768-1.768 3.866-3.866H6v-2.5z",
+  "chevron-down": "M12 16.652 5.116 9.768 6.884 8 12 13.116 17.116 8l1.768 1.768z",
+};
+export function perso(name, size) {
+  return `<svg class="pi" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PERSO[name]}"/></svg>`;
+}
+
 export function lucide(name, size, filled = false) {
   return `<svg class="lu${filled ? " lu-fill" : ""}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${LUCIDE[name]}</svg>`;
 }

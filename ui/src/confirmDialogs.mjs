@@ -6,8 +6,8 @@
 // own language. Lifted out of the page's script unchanged (2026-10-10).
 //
 // The elements this file touches: #cancelDubOverlay (#cancelDubTitle,
-// #cancelDubCloseX, #cancelDubKeepBtn, #cancelDubConfirmBtn), #deleteOverlay
-// (#deleteTitle, #deleteMessage, #deleteError, #deleteCloseX, #deleteCancelBtn,
+// #cancelDubKeepBtn, #cancelDubConfirmBtn), #deleteOverlay
+// (#deleteTitle, #deleteMessage, #deleteError, #deleteCancelBtn,
 // #deleteConfirmBtn) and #spaceOverlay (#spaceMessage, #spaceCloseX,
 // #spaceCloseBtn).
 import { clearDraft, getDraft } from "./draft.mjs";
@@ -25,7 +25,7 @@ import { t } from "./i18n.mjs";
  *        forward arrow, read when a delete lands
  * @param {() => void} deps.forgetLastJob  that arrow has nowhere to go any more
  * @param {{renderHistory: () => Promise<void>}} deps.projects  the Projects list
- * @returns {{ askCancelDub: (question?: string) => Promise<boolean>,
+ * @returns {{ askCancelDub: (question?: string, jobId?: string) => Promise<boolean>,
  *   askDelete: (job: object, members?: object[]) => void,
  *   askToDelete: (q: {title: string, line: string}) => Promise<boolean>,
  *   showIfOutOfSpace: (e: any) => boolean }}
@@ -45,12 +45,18 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
   // A promise, because both callers only want the yes or no: the running
   // screen's Cancel and a queued row's X.
   let answerCancelDub = null;
+  let ownStop = false;   // the open job's own Stop (no question): what dropCancelDub closes
+  let askedJob = null;   // the job a queue row's X asked about: what jobSeen closes when it is over
 
-  function askCancelDub(question = t("Stop dubbing?")) {
+  function askCancelDub(question, jobId = null) {
     // Asked twice over is one dialog: whoever asked first gets a No, so no
     // caller is left waiting on a promise that never settles.
     if (answerCancelDub) answerCancelDub(false);
-    $("cancelDubTitle").textContent = question;
+    ownStop = !question;
+    askedJob = jobId;
+    // Which stop was confirmed: the open job's own, or another row's (the queue's X).
+    $("cancelDubConfirmBtn").setAttribute("data-press", question ? "cancel_dub_confirm_row" : "cancel_dub_confirm_open");
+    $("cancelDubTitle").textContent = question || t("Stop dubbing?");
     $("cancelDubOverlay").classList.add("open");
     $("cancelDubConfirmBtn").focus();
     return new Promise((resolve) => { answerCancelDub = resolve; });
@@ -62,7 +68,15 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
     answerCancelDub = null;
     if (done) done(answer);
   }
-  $("cancelDubCloseX").addEventListener("click", () => closeCancelDub(false));
+  // The open job ended while its "Stop dubbing?" was up: nothing left to stop,
+  // and a late Stop was counted as one (2026-11-29).
+  function dropCancelDub() {
+    if (ownStop && answerCancelDub) closeCancelDub(false);
+  }
+  // A job Home's list read again: a stop question about it goes once it is over.
+  function jobSeen(job) {
+    if (answerCancelDub && askedJob && job.id === askedJob && !["running", "cancelling", "queued"].includes(job.status)) closeCancelDub(false);
+  }
   $("cancelDubKeepBtn").addEventListener("click", () => closeCancelDub(false));
   $("cancelDubConfirmBtn").addEventListener("click", () => closeCancelDub(true));
   // Backdrop and Escape both mean "no", the way they do on the delete dialog:
@@ -85,6 +99,7 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
 
   function askToDelete({ title, line }) {
     closeDelete();
+    $("deleteConfirmBtn").setAttribute("data-press", "delete_confirm_base_program");   // its one asker (Settings > Models)
     $("deleteTitle").textContent = title;
     $("deleteMessage").textContent = line;
     $("deleteError").textContent = "";
@@ -97,6 +112,7 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
   function askDelete(job, members = [job]) {
     closeDelete();
     pendingDelete = { ...job, members };
+    $("deleteConfirmBtn").setAttribute("data-press", job.draftId ? "delete_confirm_draft" : "delete_confirm_project");
     $("deleteTitle").textContent = job.draftId ? t("Delete this draft?") : t("Delete this project?");
     $("deleteMessage").textContent = deleteLine(job.draftId ? 1 : projectLanguages(members).length);
     $("deleteError").textContent = "";
@@ -111,7 +127,6 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
     answerDelete = null;
     if (answer) answer(false);
   }
-  $("deleteCloseX").addEventListener("click", closeDelete);
   $("deleteCancelBtn").addEventListener("click", closeDelete);
   // Backdrop and Escape, the same way out the other dialogs give. Especially
   // Escape: backing out is the reflex in front of a destructive question, and
@@ -187,7 +202,7 @@ export function initConfirmDialogs({ $, state, forgetDraft, resetForNewJob, getL
   }
 
   $("spaceCloseX").addEventListener("click", () => $("spaceOverlay").classList.remove("open"));
-  $("spaceCloseBtn").addEventListener("click", () => $("spaceOverlay").classList.remove("open"));
+  $("spaceOverlay").addEventListener("dismiss", () => $("spaceOverlay").classList.remove("open"));
 
-  return { askCancelDub, askDelete, askToDelete, showIfOutOfSpace };
+  return { askCancelDub, dropCancelDub, jobSeen, askDelete, askToDelete, showIfOutOfSpace };
 }

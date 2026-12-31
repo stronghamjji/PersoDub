@@ -10,35 +10,43 @@
 // Its imports are "./x.mjs": app/main.py stamps that form (and "/js/x.mjs")
 // with the launch token, so an update never runs this file against a module a
 // browser kept from the version before.
-import { LANGUAGES, buildDubFormData, startDubJob, pollDubJob, cancelDubJob, parseProgress, applyEngineAvailability, probeSource, engineChips, engineLine, voiceLabel, dubAgainSource, holdDownload, downloadVideoUrl } from "./dubApi.mjs";
+import { otherLanguageForms } from "./langChips.mjs";
+import { LANGUAGES, buildDubFormData, buildBatchForms, startDubJob, pollDubJob, cancelDubJob, parseProgress, applyEngineAvailability, probeSource, engineChips, engineLine, voiceLabel, dubAgainSource, holdDownload, downloadVideoUrl } from "./dubApi.mjs";
 import { gb, stageNeeds, modelStatusLine, downloadChipText } from "./modelsUi.mjs";
 import { initModelsUi } from "./modelsDialog.mjs";
-import { initStagePickers } from "./stagePicker.mjs";
+import { choiceReady, initStagePickers } from "./stagePicker.mjs";
 import { initSubtitleOverlay } from "./subtitleOverlay.mjs";
 import { initEscapeKey } from "./escapeKey.mjs";
 // Escape closes what is on top, and one menu is open at a time
 // (ui/src/escapeKey.mjs). First, so it is asked before every dialog's own listener.
 initEscapeKey();
-import { record, startEvents } from "./events.mjs";
+import { initRadioKeys } from "./radioKeys.mjs";
+// The arrow keys move along a row of choices (ui/src/radioKeys.mjs).
+initRadioKeys();
+import { keyPress, record, startEvents } from "./events.mjs";
 // The buttons pressed and screens shown, while Settings > Privacy allows it
 // (ui/src/events.mjs). Early, so no press goes unseen.
 startEvents();
 import { initSettingsUi } from "./settingsDialog.mjs";
+import { initPlainPicks } from "./plainPick.mjs";
 import { initWhatsNew } from "./whatsNew.mjs";
+import { initHomePages } from "./homePages.mjs";
+import { initVoiceScreen } from "./voiceScreen.mjs";
 import { initKeyWindow } from "./keyWindow.mjs";
 import { initChatgptSignIn } from "./chatgptSignIn.mjs";
-import { initNewProjectUi } from "./newProject.mjs";
+import { flagOf, initNewProjectUi } from "./newProject.mjs";
 import { initEraseScreenUi, PACK_ID as ERASER_PACK_ID } from "./eraseScreen.mjs";
 import { initProjectsUi, shownName } from "./projects.mjs";
 import { initHomeScreen } from "./homeScreen.mjs";
-import { initHomeSidebar, homeAgentHidden, openHomeAgent, pointAtLink } from "./homeSidebar.mjs";
+import { initHomeSidebar, homeAgentHidden, openHomeAgent } from "./homeSidebar.mjs";
 import { initFeedbackSheet } from "./feedbackSheet.mjs";
-import { persoResultLink } from "./persoLinks.mjs";
+import { initHelpSheet } from "./helpSheet.mjs";
+import { persoLink, persoPricingLink, persoResultLink } from "./persoLinks.mjs";
 import { countedOnce } from "./reportedOnce.mjs";
-import { initRunningScreenUi, stoppedMark } from "./runningScreen.mjs";
+import { initRunningScreenUi, stoppedMark, outOfCredits } from "./runningScreen.mjs";
 import { translatorChoices } from "./translatorChoice.mjs";
 import { initScriptTableUi } from "./scriptTable.mjs";
-import { scriptChecker } from "./scriptWatch.mjs";
+import { scriptChecker, LOOK_EVERY_MS } from "./scriptWatch.mjs";
 import { initTimelineUi, TL_LABEL_PX } from "./timeline.mjs";
 import { playRange, cancelRange } from "./playRange.mjs";
 import { initDonePlayer } from "./donePlayer.mjs";
@@ -47,27 +55,39 @@ import { initLeftTabs } from "./leftTabs.mjs";
 import { initWorkFrame } from "./workFrame.mjs";
 import { initPlayerFoot, clockLine } from "./playerFoot.mjs";
 import { initDraftImport } from "./draftImport.mjs";
-import { openSeparated, importCaptions, eraseToDub, fetchDownload } from "./dubApi.mjs";
+import { openSeparated, importCaptions, eraseToDub, fetchDownload, continueFrom, fetchPersoSpace } from "./dubApi.mjs";
 import { initNewProjectWindow } from "./newProjectWindow.mjs";
 import { initDraftSetup } from "./draftSetup.mjs";
-import { initLanguageRow } from "./languageRow.mjs";
+import { initLanguageRow, alreadyDubbed, choicesOf, projectKey } from "./languageRow.mjs";
+import { stepsHtml, toolsCrowd } from "./stepsBar.mjs";
 import { initConfirmDialogs } from "./confirmDialogs.mjs";
 import { initExportDialog } from "./exportDialog.mjs";
 import { clearDraft, getDraft, keptSeconds, onDraftChange, setDraft, setRanges, setDraftRatio } from "./draft.mjs";
-import { readKept, keepDraft, dropKept, draftMark } from "./keptDrafts.mjs";
+import { readKept, keepDraft, keepFetched, dropKept, draftMark } from "./keptDrafts.mjs";
 import { initRatioUi } from "./ratio.mjs";
 import { wireUpdates } from "./updateWindow.mjs";
-import { createDubTracker, startedFromForm, startedFromJob } from "./dubTrack.mjs";
-import { fmtClock, fmtClockTenths, fmtLength, formatBytes, escapeHtml, errorText, serverText, statusParts, rawLogLines, restartFailure, restartRanOutOfMemory } from "./format.mjs";
-import { currentLanguage, languageName, pageLanguage, savedSettings, t } from "./i18n.mjs";
+import { createDubTracker, refusedProps, startedFromForm, startedFromJob } from "./dubTrack.mjs";
+import { fmtClock, fmtClockTenths, fmtLength, escapeHtml, errorText, serverText, statusParts, rawLogLines, restartFailure, restartRanOutOfMemory } from "./format.mjs";
+import { currentLanguage, LANGUAGE_SHORT, languageName, pageLanguage, savedSettings, t, useLanguage } from "./i18n.mjs";
 import { paintMarkupWords } from "./markupWords.mjs";
 import { isAudio, dubFormatProblem, videoFormatProblem } from "./mediaKind.mjs";
+import { applyTheme, initialTheme, THEME_KEY } from "./theme.mjs";
+import { createNotices } from "./notice.mjs";
+import { createOutsideAsks } from "./outsideAsks.mjs";
+import { initOutsideConnect } from "./outsideConnect.mjs";
+import { createJobWatch, createListWatch, countEnded, sayOutsideStarts } from "./jobWatch.mjs";
+import { waitWhileStarting } from "./engineWait.mjs";
 
 // The language before anything is drawn, so the first paint is already in it
 // (ui/src/i18n.mjs; capped, so a slow answer only means starting in English).
 // The markup's words that cannot carry data-i18n follow it (ui/src/markupWords.mjs).
 await pageLanguage();
 paintMarkupWords();
+// Light or dark as last picked (the page's head stamped it already); said
+// again so the shell's frame and title bar match it (ui/src/theme.mjs).
+let storedTheme = null;
+try { storedTheme = localStorage.getItem(THEME_KEY); } catch { /* the default */ }
+applyTheme(initialTheme(storedTheme));
 
 const $ = (id) => document.getElementById(id);
 
@@ -113,82 +133,47 @@ const state = {
 // (ui/src/dubTrack.mjs).
 const dubTrack = createDubTracker({ parse: parseProgress });
 
-// ---------------- The left panel: the top bar's left pane button -----------
-// Projects moved to the Home screen (new-layout mockup, user 2026-09-29);
-// #paneList now shows/hides the whole left panel -- #leftTabs and whichever
-// tab body is on show -- the way the mockup's left-panel toggle does. The
-// projects sidebar this used to open (#historySidebar) is not opened by
-// anything any more; it stays as the markup left it, collapsed.
-const LEFT_PANEL_OPEN_KEY = "persodub.layout.leftPanelOpen";
-$("paneList").addEventListener("click", () => {
-  $("scriptPane").hidden = !$("scriptPane").hidden;
-  try { localStorage.setItem(LEFT_PANEL_OPEN_KEY, $("scriptPane").hidden ? "0" : "1"); } catch { /* private window */ }
-});
-// Closed at launch only if it was closed when the app was closed (the markup starts it open).
-try {
-  if (localStorage.getItem(LEFT_PANEL_OPEN_KEY) === "0") $("scriptPane").hidden = true;
-} catch { /* private window */ }
-
-// ---------------- Topbar pane buttons ----------------
-// Pressed = open. The agent one presses the agent strip's fold, so this stays
-// a remote and never a second source of truth; the observers below repaint
-// whichever way a panel was toggled. The timeline exists only on the done
-// screen, so its button dims elsewhere.
-// Home and New project stand in the left panel's tab row; with that panel
-// hidden they move to the top bar as icon buttons, their words on the tip.
-function placeWaysOut() {
-  const inBar = $("scriptPane").hidden;
-  const home = $("homeBtn"), fresh = $("newProjectBtn");
-  if (inBar === (home.parentElement === $("topbarWays"))) return;
-  if (inBar) $("topbarWays").append(home, fresh);
-  else { $("leftTabs").prepend(home); $("leftTabs").append(fresh); }
-  home.title = inBar ? t("Home") : "";
-  fresh.title = inBar ? t("New project") : "";
-}
+// ---------------- The top bar's pane button ----------------
+// Pressed = open. It presses the agent strip's fold, so it stays a remote and
+// never a second source of truth; the observers below repaint whichever way
+// the column was opened. The left panel's and the timeline's buttons are gone
+// (owner, 2026-12-28): the timeline folds by its own arrow
+// (ui/src/timeline.mjs), and a left panel closed with its button before comes
+// back, its remembered state dropped once, on launch.
+localStorage.removeItem("persodub.layout.leftPanelOpen");
 function paintPanes() {
-  placeWaysOut();
-  $("paneList").classList.toggle("on", !$("scriptPane").hidden);
-  $("paneAgent").classList.toggle("on", document.body.classList.contains("agent-open")
-    && !homeAgentHidden(document.body));
-  // A running dub and the Erase tab have a panel of their own in its place.
-  const done = ["done", "running", "erase"].includes(document.body.dataset.screen);
-  $("paneTimeline").disabled = !done;
-  $("paneTimeline").title = done ? t("Timeline") : t("Timeline: open a project first");
-  // The left panel is the work screen's; on Home this button had nothing to
-  // show or hide, yet lit up and quietly changed what the next project opened
-  // with. Dim there, with the reason on its tip (2026-09-30).
-  const home = document.body.dataset.screen === "home";
-  $("paneList").disabled = home;
-  $("paneList").title = home ? t("Left panel: open a project first") : t("Left panel");
-  if (home) $("paneList").classList.remove("on");
-  $("paneTimeline").classList.toggle(
-    "on", done && !document.body.classList.contains("timeline-off"));
+  const open = document.body.classList.contains("agent-open") && !homeAgentHidden(document.body);
+  $("paneAgent").classList.toggle("on", open);
+  $("paneAgent").setAttribute("aria-pressed", String(open));
 }
 // On Home the column is held back until asked for (ui/src/homeSidebar.mjs).
 $("paneAgent").addEventListener("click", () => {
   if (homeAgentHidden(document.body)) openHomeAgent($, document.body);
   else $("assistantFold").click();
 });
-$("paneTimeline").addEventListener("click", () => {
-  if ($("paneTimeline").disabled) return;
-  document.body.classList.toggle("timeline-off");
-});
 new MutationObserver(paintPanes).observe(document.body,
   { attributes: true, attributeFilter: ["class", "data-screen"] });
-new MutationObserver(paintPanes).observe($("scriptPane"),
-  { attributes: true, attributeFilter: ["hidden"] });
 paintPanes();
 // On a window squeezed too narrow the agent column folds first; the pane
 // button reopens it. Only on the way DOWN through the line, so reopening it
-// on a small window is respected.
+// on a small window is respected. Folded so, it comes back on the way up,
+// unless it was opened or folded by hand in between (2026-12-31).
 let paneWasNarrow = window.innerWidth < 1080;
+let paneFoldedByWidth = false;
 window.addEventListener("resize", () => {
   const narrow = window.innerWidth < 1080;
-  if (narrow && !paneWasNarrow && document.body.classList.contains("agent-open")) {
+  const open = document.body.classList.contains("agent-open");
+  if (narrow && !paneWasNarrow && open) {
     $("assistantFold").click();
+    paneFoldedByWidth = true;
+  } else if (!narrow && paneWasNarrow) {
+    if (paneFoldedByWidth && !open) $("assistantFold").click();
+    paneFoldedByWidth = false;
   }
   paneWasNarrow = narrow;
 });
+// A press on the fold by hand ends the width's claim on it.
+for (const id of ["assistantFold", "paneAgent"]) $(id).addEventListener("click", (e) => { if (e.isTrusted) paneFoldedByWidth = false; });
 
 // ---------------- Settings modal ----------------
 // The sheet itself is ui/src/settingsDialog.mjs -- it owns everything inside
@@ -200,28 +185,36 @@ window.addEventListener("resize", () => {
 // makes usable, and the Models catalog, which modelsDialog.mjs paints.
 // The window's title is the name the shell gives the app; a plain browser keeps the page's own.
 if (window.persodubShell?.name) document.title = window.persodubShell.name;
+// The page redrawn in a new language without starting again (while the Dub Agent answers).
+async function relanguage(code) {
+  await useLanguage(code);
+  paintMarkupWords();
+  $("homeLangCode").textContent = LANGUAGE_SHORT[currentLanguage()] || currentLanguage().toUpperCase();
+}
+// Every other dropdown of the app is the same button and list, as Settings' two are.
+const settingsPicks = initPlainPicks(["persoSpaceSelect", "uiLanguageSelect", "qualitySelect", "sourceLangSelect", "voiceLang", "voiceModel",
+                                      "voiceSound", "feedbackType", "keySpace"].map($));
 const settings = initSettingsUi({
   $,
-  onSaved: () => applyEngineAvailabilityToForm(),
+  paintPicks: settingsPicks.paint,
+  onSaved: () => { applyEngineAvailabilityToForm(); refreshPersoSpace(); },
+  // A new screen language: the page starts again, on the screen it was on.
+  startAgain,
   refreshModelCatalog: () => models.refreshModels(),
   // Storage says where downloads go; only the desktop shell knows.
   shell: window.persodubShell || null,
+  // The Connect buttons for a user's own Claude.
+  outsideConnect: initOutsideConnect({ $, t, record }),
 });
 
-$("settingsBtn").addEventListener("click", settings.openSettings);
 
 // What's new: shown once after an update, from the "Updated to" notice; a
 // fresh install only records the version, and Settings > About reopens it
 // (ui/src/whatsNew.mjs).
 initWhatsNew({ $ });
 
-// Help, from the Home sidebar: what each tool does and where it runs. Escape
-// and the backdrop press OK (ui/src/escapeKey.mjs). The two links open the
-// repo's docs in the system browser, the way the sidebar's links do.
-function openHelp() {
-  $("helpOverlay").classList.add("open");
-}
-$("helpOk").addEventListener("click", () => $("helpOverlay").classList.remove("open"));
+// Help's two links open the repo's docs in the system browser, the way the
+// sidebar's links do.
 for (const [id, doc] of [["helpGuide", "usage"], ["helpFaq", "faq"]]) {
   $(id).addEventListener("click", (e) => {
     e.preventDefault();
@@ -288,7 +281,7 @@ applyEngineAvailabilityToForm();
 
 // Picking a keyed engine with no key saved opens the key window (ui/src/keyWindow.mjs).
 // Save keeps the choice; Cancel puts the dropdown back where it was.
-const keyWindow = initKeyWindow({ $, keySaved, onSaved: applyEngineAvailabilityToForm,
+const keyWindow = initKeyWindow({ $, keySaved, onSaved: () => { applyEngineAvailabilityToForm(); refreshPersoSpace(); },
   persoKeyLink: () => savedSettings()?.perso_signup_link });
 
 // Picking Hunyuan before it is downloaded shows a Download button in the
@@ -328,6 +321,16 @@ const models = initModelsUi({
 // The four stage dropdowns as buttons whose lists hold every choice, the
 // models not downloaded yet included (ui/src/stagePicker.mjs); painted with
 // the lines under them.
+// The Perso workspace the saved key pays from (ui/src/dubApi.mjs fetchPersoSpace), null while it is
+// not known: on a Free plan the model row's default, and so the foot's price, is Linnet 4's.
+let persoSpace = null;
+function refreshPersoSpace() {
+  return fetchPersoSpace().then((space) => {
+    persoSpace = space;
+    newProject.refillTargetLanguages();
+    paintDraftFoot();
+  });
+}
 const stagePickers = initStagePickers({ $, rowOf: (id) => models.modelRow(id) });
 
 // One line under the dropdown, one button. Nothing missing: hidden (or Ready,
@@ -340,6 +343,7 @@ function paintHint(el, needs, ready) {
   const active = needs.find((r) => r.state === "downloading") || needs.find((r) => r.state === "paused");
   if (active) el.dataset.everBusy = "1";
   if (!needs.length) {
+    el.dataset.hintKey = "";
     if (ready && el.dataset.everBusy) {
       el.hidden = false;
       el.className = "settings-hint model-line model-ok";
@@ -348,14 +352,33 @@ function paintHint(el, needs, ready) {
     return;
   }
   el.hidden = false;
-  el.replaceChildren();
-  const span = document.createElement("span");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "keys-link";
   const ids = needs.map((r) => r.id);
+  const line = active ? modelStatusLine(active) : null;
+  // Same row, same verb, same things to fetch: only the words change, and the
+  // button stays, since a press that began on it would land on nothing if it
+  // were drawn anew by the 2 s poll (Windows, 2026-12-06).
+  const key = [active ? active.id : "", line ? line.button : "download", ids.join(",")].join("|");
+  let span = el.dataset.hintKey === key ? el.children[0] : null;
+  let btn = span && el.children[1];
+  if (!btn) {
+    el.replaceChildren();
+    span = document.createElement("span");
+    btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "keys-link";
+    btn.setAttribute("data-press", "model_line_btn");
+    if (active) {
+      btn.textContent = line.button === "cancel" ? t("Cancel") : t("Resume");
+      btn.addEventListener("click", () =>
+        line.button === "cancel" ? models.cancelModel(active.id) : models.downloadAll(ids));
+    } else {
+      btn.textContent = t("Download");   // the size is in the sentence beside it
+      btn.addEventListener("click", () => models.downloadAll(ids));
+    }
+    el.append(span, btn);
+    el.dataset.hintKey = key;
+  }
   if (active) {
-    const line = modelStatusLine(active);
     el.className = "settings-hint model-line " + line.cls;
     // A stopped one is named: "Paused" alone under a dropdown says nothing
     // about which of the things the choice needs it is.
@@ -363,17 +386,11 @@ function paintHint(el, needs, ready) {
       ? (active.error ? t("{name} paused: {error}", { name: active.name, error: active.error })
         : t("{name} paused", { name: active.name }))
       : line.text;
-    btn.textContent = line.button === "cancel" ? t("Cancel") : t("Resume");
-    btn.addEventListener("click", () =>
-      line.button === "cancel" ? models.cancelModel(active.id) : models.downloadAll(ids));
   } else {
     const total = needs.reduce((n, r) => n + r.bytes, 0);
     el.className = "settings-hint model-line";
     span.textContent = t("Needs {names} · {size} GB", { names: needs.map((r) => r.name).join(" + "), size: gb(total) });
-    btn.textContent = t("Download");   // the size is in the sentence beside it
-    btn.addEventListener("click", () => models.downloadAll(ids));
   }
-  el.append(span, btn);
 }
 
 // Each field's line: what its choice still needs, each thing counted once
@@ -393,6 +410,9 @@ function firstDownloadBytes() {
 // The draft's foot says that size too (ui/src/draftSetup.mjs); wired below,
 // once the draft screen is.
 let paintDraftFoot = () => {};
+// A Qwen3-TTS download started or ended moves the voice the language starts
+// on (ui/src/voiceForLanguage.mjs): set once the New project dialog is.
+let followVoice = () => {};
 
 // The parts of the model UI this page owns: the three dropdown hints and the
 // topbar download chip.
@@ -400,13 +420,14 @@ function paintModelStatusLines(rows) {
   stageLines().forEach((line, i) => paintHint($(STAGE_FIELDS[i][2]), line.needs, line.ready));
   stagePickers.paint();
   paintDraftFoot();
+  followVoice();
   // The one under way, not one queued behind it: before its first byte it
-  // has no figure either (Windows C2, 2026-10-21).
+  // has no figure either (Windows, 2026-10-21).
   const dl = rows.find((m) => m.state === "downloading" && m.progress != null)
           || rows.find((m) => m.state === "downloading" && !m.queued)
           || rows.find((m) => m.state === "downloading");
   // The chip stands in for the download dialog, not beside it: it shows only
-  // once Hide closed the dialog (the dialog itself carries the percent). Same
+  // once the X hid the dialog (the dialog itself carries the percent). Same
   // rule for the erase screen, which draws its pack's percentage on its own
   // line -- the chip beside it was the same number twice (user, 2026-09-09).
   const dialogOpen = $("modelsNeededOverlay").classList.contains("open");
@@ -417,9 +438,6 @@ function paintModelStatusLines(rows) {
 }
 
 $("topbarDl").addEventListener("click", () => models.reopenDialogOrSettings());
-for (const id of ["sepSelect", "sttSelect", "translateSelect", "voiceSelect"]) {
-  $(id).addEventListener("change", () => models.repaint());
-}
 // The translator decides two of the warnings over the options: its runtime
 // off, and a memory slow for it.
 $("translateSelect").addEventListener("change", () => applyEngineAvailabilityToForm());
@@ -427,13 +445,9 @@ $("translateSelect").addEventListener("change", () => applyEngineAvailabilityToF
 $("voiceSelect").addEventListener("change", () => applyEngineAvailabilityToForm());
 // One sentence per line (they read as a wall when joined -- user feedback):
 // the hint slots render these with pre-line whitespace. Getters, so each is
-// read in the language of the moment. The Perso API dubbing hint names the
-// free first minute (owner, 2026-10-21): it is what gets people to sign up.
-// It stops there (owner, 2026-11-14): the line saying the video is uploaded
-// read wrong over a sound file, and docs/privacy.md is where that is said.
+// read in the language of the moment. The switch between step models and the
+// all-in-one model has no line of its own (owner, 2026-12-23).
 const ENGINE_HINTS = {
-  dubMode: { get local() { return [t("Runs on this computer, free."), t("You can edit the script after.")]; },
-             get perso() { return [t("Perso does the dubbing start to finish."), t("Sign up and the first minute is free. Credits after that.")]; } },
   sep: { get local() { return [t("Runs on this computer, free."), t("For accuracy, use the Perso API.")]; },
          get roformer() { return [t("Runs on this computer, free."), t("For accuracy, use the Perso API.")]; },
          get perso() { return [t("Most accurate."), t("Uses Perso credits.")]; } },
@@ -443,15 +457,12 @@ const ENGINE_HINTS = {
                get gemma() { return [t("Runs on this computer, free."), t("For accuracy, use the Gemini API.")]; },
                get gemini() { return [t("Most accurate."), t("Needs a Google (Gemini) key in Settings > API keys.")]; },
                get chatgpt() { return [t("Free within a ChatGPT account's limit. Sign in once, no download.")]; } },
-  voice: { get qwen3() { return [t("Runs on this computer, free."), t("Clones each speaker\u2019s voice.")]; },
-           get omnivoice() { return [t("Runs on this computer, free."), t("Personal, non-commercial use only.")]; } },
+  voice: { get qwen3() { return [t("Runs on this computer, free."), t("Clones each speaker\u2019s voice most naturally.")]; },
+           get omnivoice() { return [t("Runs on this computer, free."), t("Personal, non-commercial use only.")]; },
+           get moss() { return [t("Runs on this computer, free and fastest."), t("Clones each speaker\u2019s voice, but may sound robotic.")]; } },
 };
-// Perso does every stage of a Perso API dubbing: the greyed rows say so, not
-// what they would do on this computer (owner, 2026-10-22).
-const byPerso = () => $("dubModeSelect").value === "perso";
 function updateEngineHints() {
-  const stage = (hints, value) => (byPerso() ? [t("Perso handles this.")] : hints[value] || []).join("\n");
-  $("dubModeHint").textContent = (ENGINE_HINTS.dubMode[$("dubModeSelect").value] || []).join("\n");
+  const stage = (hints, value) => (hints[value] || []).join("\n");
   $("sepHint").textContent = stage(ENGINE_HINTS.sep, $("sepSelect").value);
   $("sttHint").textContent = stage(ENGINE_HINTS.stt, $("sttSelect").value);
   $("translateHint").textContent = stage(ENGINE_HINTS.translate, $("translateSelect").value);
@@ -464,14 +475,12 @@ updateEngineHints();
 
 function paintDubMode() {
   const cloud = $("dubModeSelect").value === "perso";
-  // numSpeakers stays live: the cloud asks for it too.
+  // The rows are out of sight for a Perso dubbing (ui/src/newProject.mjs
+  // paintPreset): each keeps the choice made for this computer as its value,
+  // back in sight the moment Local model is chosen again.
   for (const id of ["sepSelect", "sttSelect", "translateSelect", "voiceSelect", "qualitySelect"]) {
     $(id).disabled = cloud;
   }
-  // ...and each greyed one reads "Perso" (static/css/app.css .by-perso), over
-  // the choice made for this computer, which is still its value and is back
-  // in sight the moment Local model is chosen again.
-  $("advancedBody").classList.toggle("by-perso", cloud);
 }
 // The voice engine's warning is for a dub on this computer only: asked again
 // when the choice changes.
@@ -507,6 +516,7 @@ function showScreen(name) {
   for (const v of new Set(Object.values(SCREEN_VIDEO))) if (v !== SCREEN_VIDEO[name]) $(v).pause();
   const was = document.body.dataset.screen;
   document.body.dataset.screen = name;   // the assistant reads this, and the stylesheet
+  if (window.persodubShell && window.persodubShell.setBarHeight) window.persodubShell.setBarHeight(name === "home" ? 36 : 68);
   if (name !== was && name !== "home" && fitWorkLayout) fitWorkLayout();
   if (workFrame) workFrame.onScreen(name);
   if (name !== "erase" && leaveEraseTimeline) leaveEraseTimeline();
@@ -514,8 +524,24 @@ function showScreen(name) {
 
 // The top bar carries the whole state of the app: what is open, what it is
 // doing, and the one or two buttons that apply right now.
+let exportBlockedWhy = "";
+function paintExportTip() {
+  $("exportBtn").title = $("exportBtn").disabled ? (exportBlockedWhy || t("Nothing to download yet")) : "";
+}
+
+// What kind of work the top bar names. A new project with no job yet is the
+// tool whose tab is lit: Burn in subtitles and Download video said "Dubbing" (2026-12-28).
+function paintKind(erase = false) {
+  const job = state.job && state.job.id === state.jobId ? state.job : null;
+  const tab = !state.jobId && $("leftTabs").querySelector("[data-tab].on")?.dataset.tab;
+  $("topbarKind").textContent = t(erase || document.body.dataset.screen === "erase" ? "Erase subtitles"
+    : job && job.kind === "captions" || tab === "captions" ? "Burn in subtitles"
+    : job && job.kind === "voice" ? "Text to Speech"
+    : tab === "save" ? "Download video" : "Dubbing");
+}
+
 function setTopbar({ title, subtitle = "", running = false, done = false, back = false,
-                     estimate = "", erase = false, exportable = undefined }) {
+                     estimate = "", erase = false, exportable = undefined, exportBlocked = "" }) {
   $("topbarTitle").textContent = title;
   // A job's name can be changed; the first screen's "PersoDub" cannot.
   $("topbarTitle").dataset.editable = state.jobId ? "1" : "0";
@@ -536,6 +562,9 @@ function setTopbar({ title, subtitle = "", running = false, done = false, back =
   });
   $("homeBtn").hidden = !back;
   $("newProjectBtn").hidden = !back;
+  $("leftTabs").hidden = !back;
+  $("topbarBackHome").hidden = $("topbarKind").hidden = !back;
+  paintKind(erase);
   $("cancelBtn").hidden = !running;
   // Only a finished job has anything to hand back. On the work screen the
   // button is there all along (in the video panel's tab row since
@@ -546,6 +575,11 @@ function setTopbar({ title, subtitle = "", running = false, done = false, back =
   // draft is the video it shows.
   $("exportBtn").disabled = exportable !== undefined ? !exportable
     : !done && !(back && !state.jobId && !!(getDraft() || {}).downloadId);
+  // A free-plan Perso dubbing plays here and is not handed back (owner,
+  // 2026-11-09): the button stays, dim, and its tip says why.
+  exportBlockedWhy = exportBlocked;
+  if (exportBlocked) $("exportBtn").disabled = true;
+  paintExportTip();
   // The erase screen's pair. Named here rather than left to that screen so
   // that every other call to setTopbar puts them away without knowing they
   // exist -- which is the whole point of one top bar.
@@ -553,7 +587,54 @@ function setTopbar({ title, subtitle = "", running = false, done = false, back =
   $("eraseEst").hidden = !estimate;
   $("eraseRunBtn").hidden = !erase;
   paintForward();
+  paintSteps();
 }
+// The tools the open job's Home card went through, beside its name
+// (ui/src/stepsBar.mjs): the erase screen's job there, running or done, the
+// open job elsewhere.
+let cardJobs = [];
+// The voice job whose card an erase joined (cardId on the erase screen), or null. Read from the Projects list: the
+// erase screen's own record of its job carries no card.
+const voiceOf = (eraseId) => {
+  const erase = cardJobs.find((j) => j.id === eraseId);
+  const v = erase && cardJobs.find((j) => j.id === erase.project_id);
+  return v && v.kind === "voice" ? v.id : null;
+};
+let erasedOnScreen = () => null;   // the erase screen's job id, once that screen is wired
+function paintSteps() {
+  const onWork = !$("topbarKind").hidden;
+  const erasing = erasedOnScreen();
+  const openId = erasing ? erasing : state.job && state.job.id === state.jobId ? state.jobId : null;
+  const html = onWork ? stepsHtml(openId, cardJobs, langName) : "";
+  $("topbarSteps").innerHTML = html;
+  $("topbarSteps").hidden = !html;
+  fitTools();
+}
+// The tools are their pictures alone while their words leave the open step no room (ui/src/stepsBar.mjs
+// toolsCrowd), and say their names on hover. Measured with the words showing, in one go.
+function fitTools() {
+  const bar = $("topbar"), lit = $("topbarSteps").querySelector(".on");
+  bar.classList.remove("tight");
+  const name = $("topbarTitle");
+  const tight = toolsCrowd({ stepsRoom: $("topbarSteps").clientWidth, openStep: lit ? lit.offsetWidth : 0,
+                             nameRoom: name.clientWidth, name: name.scrollWidth });
+  bar.classList.toggle("tight", tight);
+  // Words at no size (static/css/app.css .topbar.tight) are said on hover.
+  for (const b of bar.querySelectorAll(".left-tab")) b.title = getComputedStyle(b).fontSize === "0px" ? b.textContent.trim() : "";
+  // More steps than the bar has room for (static/css/app.css): the open one is brought into sight, and again when
+  // the room changes (a window widened back to words left it half out of the bar; Windows, 2026-12-17).
+  if (lit) lit.scrollIntoView({ block: "nearest", inline: "center" });
+}
+window.addEventListener("resize", fitTools);
+// And when the bar's buttons change without the steps being painted again (an empty Burn in or Download screen
+// shows its tools after them): the name squeezed to one letter is what says so (es at 960, 2026-12-30).
+new ResizeObserver(fitTools).observe($("topbarTitle"));
+// A mouse wheel has no sideways turn: over the steps it moves them along.
+$("topbarSteps").addEventListener("wheel", (e) => { $("topbarSteps").scrollLeft += e.deltaY; }, { passive: true });
+$("topbarSteps").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-job]");
+  if (btn && !btn.classList.contains("on")) resumeJob(btn.dataset.job);
+});
 
 // ---- The way back into the job you just left --------------------------------
 // The back arrow leaves a job for the list of projects; this is the other half
@@ -561,6 +642,9 @@ function setTopbar({ title, subtitle = "", running = false, done = false, back =
 // an arrow that reopened a job from days ago would be a different promise.
 let lastJobId = null;
 let lastJobName = "";
+// Or the draft Home just left, by its card's id (ui/src/keptDrafts.mjs): the arrow went on naming the job before
+// it (2026-12-20). One of the two at a time.
+let lastDraftId = null;
 
 // A job that failed counts too, on purpose: the failure card is where "Try
 // again" lives, so the arrow back to it is a way on rather than a dead end.
@@ -572,15 +656,26 @@ function noteLastScreen(jobId) {
 }
 
 function rememberLastJob() {
-  if (!state.jobId) return;
-  lastJobId = state.jobId;
-  lastJobName = state.job ? jobLabel(state.job) : "";
+  if (state.jobId) {
+    lastJobId = state.jobId;
+    lastDraftId = null;
+    lastJobName = state.job ? jobLabel(state.job) : "";
+    return;
+  }
+  // A draft that was on screen and has its Home card. Not one waiting on Home for Next: that one was never opened.
+  const d = document.body.dataset.screen !== "home" && getDraft();
+  const kept = d && keptDrafts.find((k) => k.downloadId === d.downloadId);
+  if (!kept) return;
+  lastJobId = null;
+  lastDraftId = kept.downloadId;
+  lastJobName = kept.name;
 }
 
 // That job is gone (deleted, or the server no longer has it), so the way back
 // to it has to go too -- an arrow that lands on an error is worse than no arrow.
 function forgetLastJob() {
   lastJobId = null;
+  lastDraftId = null;
   lastJobName = "";
   paintForward();
 }
@@ -589,7 +684,7 @@ function paintForward() {
   const btn = $("topbarForward");
   // Only on the first screen: inside a job the back arrow is the way out, and
   // an arrow pointing the other way would have nowhere to go.
-  btn.hidden = !lastJobId || document.body.dataset.screen !== "home";
+  btn.hidden = !(lastJobId || lastDraftId) || document.body.dataset.screen !== "home";
   // The job's name on the button, so it reads as that job and not as "next".
   $("topbarForwardName").textContent = lastJobName || t("Last project");
   const what = lastJobName ? t("Reopen {name}", { name: lastJobName }) : t("Reopen the last project");
@@ -599,6 +694,7 @@ function paintForward() {
 
 $("topbarForward").addEventListener("click", () => {
   if (lastJobId) resumeJob(lastJobId);
+  else if (lastDraftId) reopenDraft(lastDraftId);
 });
 
 // The resting state: no job open, the first screen showing.
@@ -609,27 +705,57 @@ function showHome() {
   // other dubbing's language.
   state.draftFromJob = null;
   state.draftProject = null;
-  // A Save video press is for the link pasted on that visit to Home only.
-  saveVideoNext = false;
   paintDraftBack();
   showScreen("home");
+  // The languages and choices come to Home's Dubbing page, on the saved
+  // ones as a new project's do; Next takes them to the editor as they are.
+  newProject.moveOptionsInto($("homeOptionsSlot"));
+  // And the draft's Start once they have settled: Next pressed before that
+  // (the first seconds after the app starts) left it dim until a choice was
+  // changed (2026-11-30).
+  const settled = () => { paintHomeFoot(); draftSetup.paint(); };
+  newProject.startOnDefaults().then(settled, settled);
+  // The workspace's plan may have changed since: the model row follows it.
+  refreshPersoSpace();
   setTopbar({ title: t("{app}"), subtitle: t("Local dubbing") });
   projects.renderQueueCard().catch(() => {});
   noteLastScreen("");
 }
 
-// The screen the app was closed on. A job that is gone since (deleted, or the
-// folder moved) means home, quietly -- a launch is not the moment for an
-// error about yesterday.
-async function openLastScreen() {
-  let last = "";
-  try { last = localStorage.getItem(LAST_SCREEN_KEY) || ""; } catch { /* private window */ }
-  if (!last) { showHome(); return; }
+// The page starts itself again to be drawn in another screen language. Where it
+// was is kept for that one start (sessionStorage, which a launch begins empty):
+// the job that was open, or Home and its page, where a draft that was open has
+// its card too. Nothing is kept for an empty project: it opens as a launch's does.
+const COME_BACK_KEY = "persodub.session.comeBack";
+function startAgain() {
+  rememberDraft();   // a draft on screen is kept as it stands, as on leaving it
+  const home = document.body.dataset.screen === "home";
+  const on = home ? `home:${homePages.current()}` : state.jobId || (getDraft() ? "home:home" : "");
+  try { sessionStorage.setItem(COME_BACK_KEY, on); } catch { /* blocked: it opens as a launch does */ }
+  window.location.reload();
+}
+
+// A launch opens the work screen on an empty dubbing: the place the work is
+// done is the first thing there. Home is set up first, as every way in passes
+// it; the work left open is a card there, one press away. A start the page
+// made itself (startAgain) is no launch: it comes back to where it was.
+function openLastScreen() {
+  let on = "";
+  // Read once and emptied, so only the start that follows startAgain comes back.
   try {
-    const r = await fetch(`/api/dub/jobs/${last}`);
-    if (!r.ok) { showHome(); return; }
-  } catch { showHome(); return; }
-  await resumeJob(last);
+    on = sessionStorage.getItem(COME_BACK_KEY) || "";
+    if (on) sessionStorage.setItem(COME_BACK_KEY, "");
+  } catch { /* blocked: a launch */ }
+  showHome();
+  if (on.startsWith("home:")) {
+    // Text to Speech by its own press, which fills the page as well as showing it.
+    if (on === "home:voice") $("homeNavVoice").click();
+    return;
+  }
+  // The job that was open, opened as its card opens it: one gone in that
+  // moment leaves Home up with the reason.
+  if (on) { resumeJob(on); return; }
+  openBench("dub");
 }
 
 // The folder the Download dialog's Change picked ("" while downloads go to
@@ -654,6 +780,13 @@ const newProject = initNewProjectUi({
   // is still downloading must say so the moment the dialog puts it back.
   updateEngineHints: () => { updateEngineHints(); updateQualityHint(); models.repaint(); },
   paintDubMode,
+  // The workspace whose plan decides the default Perso model.
+  persoSpace: () => persoSpace,
+  // The voice the language starts on reads what is downloaded, and the line
+  // under the language downloads what Qwen3-TTS needs, or stops it.
+  modelRow: (id) => models.modelRow(id),
+  getVoiceModel: () => models.downloadAll(stageNeeds([["voice", "qwen3"]], models.modelRow)[0].needs.map((r) => r.id)),
+  cancelVoiceModel: () => models.cancelModel("qwen3-tts"),
   playRange,
   cancelRange,
   // The timeline's own measure of how much room a time label needs, imported
@@ -666,6 +799,8 @@ const newProject = initNewProjectUi({
   // runs on an `input` event, so a URL left sitting there could never open the
   // dialog again).
   onClosed: () => {
+    // The dialog borrowed Home's choices; closed over Home, they go back.
+    if (document.body.dataset.screen === "home") newProject.moveOptionsInto($("homeOptionsSlot"));
     $("formError").textContent = "";
     videoInput.value = "";
     $("linkInput").value = "";
@@ -679,7 +814,15 @@ const newProject = initNewProjectUi({
   pickedFolder,
   // Where the last project's choices are kept for the next one.
   storage: localStorage,
+  // Default's Sign in button: the same window, a sign-in alone (set up below, pressed later).
+  askChatgptSignIn: (then) => chatgptSignIn.askChatgptSignIn(then, false, true),
 });
+followVoice = newProject.followVoice;
+// After the dialog's own listeners: a voice picked is stored before the
+// repaint moves the voice to the language's (Windows, 2026-11-24).
+for (const id of ["sepSelect", "sttSelect", "translateSelect", "voiceSelect"]) {
+  $(id).addEventListener("change", () => models.repaint());
+}
 
 // ---------------- Erase subtitles ----------------
 // The Erase tab and the video its box is drawn on (#tabErase, #erasePane)
@@ -709,10 +852,13 @@ const eraseScreen = initEraseScreenUi({
   },
   // From its erase's start a video's card on Home is that erase's own.
   onEraseStarted: draftBecameJob,
-  // The way on from an erased video: a new project on the cleaned file rather
-  // than the one with the writing still on it, on its Dubbing tab.
-  onDub: (held) => openDraftHere({ downloadId: held.downloadId, name: held.title,
-                                   duration: held.duration_sec }, { tab: "dubbing" }),
+  // The way on from an erased video: the cleaned file rather than the one
+  // with the writing still on it, on the same Home card.
+  onContinue: (jid, tab) => (tab === "voice" ? backToVoice(jid) : continueTo(jid, tab)),
+  // An erase of a voice's video joins that voice's card, so the way back is in its record: after a restart, and after
+  // another project's Erase was opened meanwhile (15 minutes for a 15 s video on a Mac, 2026-12-12).
+  voiceFor: (erase) => voiceOf(erase && erase.id),
+  cardId: () => state.draftProject || (erasingFor && erasingFor.voice && eraseScreen.sourceId() === erasingFor.downloadId ? erasingFor.jobId : null),
   // Only the desktop app can open a folder. In a browser there is none to
   // open, and the "Show" beside "Saved to Downloads" stays away.
   reveal: window.persodubShell?.revealPath
@@ -722,6 +868,7 @@ const eraseScreen = initEraseScreenUi({
   // it is wired further down).
   showTimeline: (info) => timeline.showErase(info),
 });
+erasedOnScreen = () => (document.body.dataset.screen === "erase" ? eraseScreen.jobId() : null);
 // The work screen's left panel: Dubbing, Erase, which is the way to the erase
 // screen, Captions (Burn in subtitles) and Save video (ui/src/leftTabs.mjs).
 const leftTabs = initLeftTabs({ $, onErase: () => {
@@ -729,6 +876,14 @@ const leftTabs = initLeftTabs({ $, onErase: () => {
   // erase screen can be standing under another tab.
   leftTabs.show("erase");
   openEraseForProject();
+},
+// A voice on its video: Burn in subtitles is that video with the voice on it, and its script the subtitles, at once
+// (owner, 2026-12-12). Any other project's tab asks for a subtitle file.
+onCaptions: () => {
+  const job = state.job;
+  if (!job || job.id !== state.jobId || job.kind !== "voice" || document.body.dataset.screen !== "done") return false;
+  burnVoiceScript(job.id);
+  return true;
 },
 // Save video: the project's own video as a file -- the Download dialog with
 // that one row ticked and no other (owner, 2026-10-23). A project's is its
@@ -752,10 +907,10 @@ onSave: () => {
 // from that project's own video, held again the way + Add language holds it,
 // rather than asking for a video. The first press holds it; after that the
 // tab comes back as it was left.
-let erasingFor = null;   // {jobId, downloadId}
+let erasingFor = null;   // {jobId, downloadId, voice}
 async function openEraseForProject() {
   const jid = state.jobId, job = state.job;
-  const ownDub = jid && job && job.id === jid && (job.kind || "dub") === "dub";
+  const ownDub = jid && job && job.id === jid && ["dub", "voice"].includes(job.kind || "dub");
   if (!ownDub || (erasingFor && erasingFor.jobId === jid && eraseScreen.sourceId() === erasingFor.downloadId)) {
     eraseScreen.openEraseTab();
     return;
@@ -764,7 +919,7 @@ async function openEraseForProject() {
     const src = await dubAgainSource(jid);
     // Another project was opened, or another tab pressed, while it was held.
     if (state.jobId !== jid || leftTabs.current() !== "erase") return;
-    erasingFor = { jobId: jid, downloadId: src.download_id };
+    erasingFor = { jobId: jid, downloadId: src.download_id, voice: job.kind === "voice" };
     eraseScreen.openEraseOn({ downloadId: src.download_id, title: src.title,
                               duration: src.duration_sec, ranges: src.ranges });
   } catch (e) {
@@ -790,8 +945,9 @@ workFrame = initWorkFrame({
       if (eraseScreen.erasedJob()) $("eraseDubBtn").click();
     }
     // No job: the draft the Erase tab was cutting, as the Dubbing tab shows
-    // it (or the empty new project, to bring one in).
-    else draftSetup.showDraftScreen();
+    // it (or the empty new project, to bring one in). Its Home card is a
+    // dubbing draft again (2026-11-29).
+    else { draftSetup.showDraftScreen(); rememberDraft(); }
   },
 });
 // The player row under the two videos that are not a finished job's.
@@ -878,8 +1034,10 @@ const draftSetup = initDraftSetup({
   fitLayout: () => timeline.fitLayout(),
   showDraftTimeline: () => timeline.showDraft(),
   sizeVideoPane: () => donePlayer.sizeVideoPane(),
-  leftTabsShow: leftTabs.show,
-  importer: draftImport, newProject,
+  leftTabsShow: (name) => { leftTabs.show(name); paintKind(); },
+  importer: draftImport, newProject, queueDubStart, languageNotStarted,
+  // Start with no credits for the Perso it would pay: the stopped dubbing's own popup, before anything is sent.
+  askCredits: () => runningScreen.showCreditModal({ type: "perso_credit_exhausted", link: savedSettings()?.perso_recharge_link }),
   // A draft that becomes a dubbing is no longer a draft to come back to.
   submitDubStart: async (o) => {
     const d = getDraft();
@@ -895,6 +1053,7 @@ const draftSetup = initDraftSetup({
   removeDraft: (d) => confirmDialogs.askDelete({ draftId: d.downloadId, project: d.name || "this draft",
                                                 onGone: () => draftSetup.showDraftScreen() }),
   firstDownloadBytes,
+  dubbed: (ids) => alreadyDubbed(cardJobs, state.draftProject, ids),
 });
 paintDraftFoot = draftSetup.paintFoot;
 // A row in the Projects list: a separation made before Separate audio left
@@ -969,6 +1128,33 @@ function openDraftHere(source, opts, project = null) {
 for (const evt of ["change", "input"]) {
   $("draftSetup").addEventListener(evt, () => { if (state.draftOpened) state.draftOpened.touched = true; });
 }
+// The way on from any finished result (owner, 2026-11-27): its video held for
+// the next tool, opened as a draft on that tool's tab, and whatever comes of it
+// joins the same Home card (app/api/chain.py).
+async function continueTo(jid, tab) {
+  const held = await continueFrom(jid);
+  await openDraftHere({ downloadId: held.download_id, name: held.title, duration: held.duration_sec },
+                      { tab: tab === "erase" ? "dubbing" : tab }, held.project_id);
+  // The Erase tab is a screen of its own, opened on the draft's video.
+  if (tab === "erase" && getDraft()) { leftTabs.show("erase"); eraseScreen.openEraseTab(); }
+}
+// The same from a button that says it is opening, and why it could not.
+async function goOnFrom(btn, jid, tab) {
+  if (btn.disabled) return;
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t("Opening…");
+  try {
+    await continueTo(jid, tab);
+    btn.textContent = label;
+  } catch (e) {
+    btn.textContent = t("Could not open");
+    btn.title = errorText(e);
+    setTimeout(() => { btn.textContent = label; btn.title = ""; }, 4000);
+  } finally {
+    btn.disabled = false;
+  }
+}
 function paintDraftBack() {
   $("draftBackBtn").hidden = !state.draftFromJob;
   // The tip is kept in English ("Back", "Back to the dubbing") and said here.
@@ -997,8 +1183,9 @@ const languageRow = initLanguageRow({
   nameOf: (job) => shownName(job),
   // Read when + Add language is pressed: the table is wired further down.
   linesOf: (jobId) => scriptTable.linesOf(jobId),
+  onContinue: (jobId, tab, btn) => goOnFrom(btn, jobId, tab),
 });
-// The project's own page, from the logo in Settings > About. window.open
+// Perso's desktop app page, from the logo in Settings > About. window.open
 // rather than an <a>: the shell hands every http(s) open to the OS browser
 // (desktop/src/windowFactory.js), and in a plain browser it is a new tab either way.
 // The shell names the repository; a plain browser has no shell and shows the
@@ -1010,25 +1197,14 @@ $("brandBtn").addEventListener("click", () => window.open(REPO_URL, "_blank", "n
 const uploadZone = $("uploadZone");
 const videoInput = $("videoInput");
 
-// One constant to change if the allowed size ever moves. The zone's own hint
-// spells the limit out in the markup -- keep the two in step.
-const MAX_VIDEO_MB = 2048;
-const MAX_VIDEO_LABEL = MAX_VIDEO_MB >= 1024 ? `${MAX_VIDEO_MB / 1024} GB` : `${MAX_VIDEO_MB} MB`;
-
 // The zone itself never reports "video ready" any more: a good file opens the
 // New project dialog straight away, and that dialog is the confirmation.
 // Why a file is not taken, or null. Dubbing takes video and audio; the tools
 // that work on the picture (Erase subtitles, Burn in subtitles) take video
-// alone (ui/src/mediaKind.mjs). The size limit is the same for all of them.
-function tooBig(file) {
-  if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
-    return t("This file is {size}. The limit is {limit}. Please use a shorter or smaller file.",
-      { size: formatBytes(file.size), limit: MAX_VIDEO_LABEL });
-  }
-  return null;
-}
-function dubFileProblem(file) { return dubFormatProblem(file) || tooBig(file); }
-function videoProblem(file) { return videoFormatProblem(file) || tooBig(file); }
+// alone (ui/src/mediaKind.mjs). A file of any size is taken: the 2 GB limit is
+// Perso's own (ui/src/dubApi.mjs persoSizeProblem).
+function dubFileProblem(file) { return dubFormatProblem(file); }
+function videoProblem(file) { return videoFormatProblem(file); }
 
 function setVideoFiles(fileList) {
   $("formError").textContent = "";
@@ -1039,6 +1215,9 @@ function setVideoFiles(fileList) {
   for (const f of files) {
     const bad = dubFileProblem(f);
     if (bad) {
+      // What was turned away at the door, by its kind and size, never its name (2026-12-09).
+      record("media_refused", { reason: "type",
+                                file_ext: (/\.([a-z0-9]{1,8})$/i.exec(f.name) || ["", ""])[1].toLowerCase(), file_mb: Math.round(f.size / 1048576) });
       $("formError").textContent = files.length > 1 ? `${f.name}: ${bad}` : bad;
       return;
     }
@@ -1046,15 +1225,79 @@ function setVideoFiles(fileList) {
   // One video opens straight into its own draft, already on the timeline
   // (mockup hdrop, user 2026-09-29); several still open the New project
   // dialog, which dubs them one after another (ui/src/newProject.mjs).
-  if (files.length === 1) draftSetup.openDraft({ file: files[0] });
+  // One video waits on Home's Dubbing page until Next (ui/src/homePages.mjs).
+  if (files.length === 1) homePages.hold({ file: files[0], name: files[0].name });
   else newProject.openNewProject({ files });
 }
 
+// Home's Dubbing page (Perso's layout, owner 2026-11-24): Next takes the held
+// video and the choices beside it to the editor, which keeps those choices.
+// Voice maker: a model not on this computer opens the download dialog, then the same press again.
+const voiceScreen = initVoiceScreen({ $, record,
+  needModels: (detail, retry) => { dubRestart = retry; models.refreshModels().then(() => models.showModelsDialog(detail)); },
+  reveal: window.persodubShell?.revealPath ? (path) => window.persodubShell.revealPath(path) : null,
+  // A voice with a video: the work screen, where its lines stand on the timeline.
+  onTimeline: (id) => resumeJob(id) });
+// Voice maker's page with this job on it: where its words and its voice are changed.
+async function openVoicePage(id) { $("homeBtn").click(); homePages.show("voice"); await voiceScreen.open(id); }
+// Its page reads the models when its menu item is pressed (the menu shows the page, ui/src/homeSidebar.mjs).
+$("homeNavVoice").addEventListener("click", () => voiceScreen.start(currentLanguage().slice(0, 2)).catch(() => {}));
+$("homeCardVoice").addEventListener("click", () => $("homeNavVoice").click());
+// The four tools open on the work screen itself, an empty
+// project on the tool's own tab: a video is brought in, set up, run and edited
+// there with no page turned. Home's choices go on as they are (a card's model).
+function openBench(name) {
+  if (name === "erase") eraseScreen.openErase();
+  else draftSetup.openDraft(null, { tab: { dub: "dubbing", cap: "captions", save: "save" }[name], keep: true });
+}
+const homePages = initHomePages({ $, onTool: openBench, onNext: (v) => {
+  homePages.clear();
+  $("linkInput").value = "";
+  draftSetup.openDraft(v.file ? { file: v.file } : { link: v.link }, { tab: "dubbing", keep: true });
+},
+// Erase subtitles: the video comes in as a draft, then the Erase tab takes it.
+// A link's draft comes once its download is in (onReady), a file's at once.
+onErase: async (v) => {
+  const goErase = () => { if (getDraft()) { leftTabs.show("erase"); eraseScreen.openEraseTab(); } };
+  await draftSetup.openDraft(v.link ? { ...v, from: "erase", onReady: goErase } : v);
+  if (v.file) goErase();
+},
+// Burn in subtitles: the video as a draft on the Captions tab, and its .srt
+// kept until the video is in, then the two sent (ui/src/captionsTab.mjs takeSrt).
+onCaptions: (v, srt) => {
+  draftSetup.openDraft({ ...v, from: "captions" }, { tab: "captions" });
+  subtitles.takeSrt(srt, true);
+},
+// Download video: once its video is in, Download opens, Video ticked.
+onSave: (url) => draftSetup.openDraft({ link: url, from: "save", onReady: () => exportDialog.open(["video"]) }),
+// Read on the page first: a link with no video is told so there (ui/src/homePages.mjs readLink).
+probe: probeSource });
+$("homeVideoReplace").addEventListener("click", () => { homePages.clear(); videoInput.click(); });
+// What the foot says follows the way of dubbing picked beside it.
+function paintHomeFoot() {
+  $("homeFootLabel").textContent = $("dubModeSelect").value === "perso"
+    ? t("Dub in high quality with Perso") : t("Dub for free on this computer");
+}
+$("dubModeSelect").addEventListener("change", paintHomeFoot);
+
 uploadZone.addEventListener("click", () => videoInput.click());
+// Home's "Upload right away" (owner, 2026-11-27): the same picker and the same
+// drop; the video then waits on the Dubbing page, on the free model (homePages.hold).
+const quickDrop = $("homeQuickDrop");
+quickDrop.addEventListener("click", () => videoInput.click());
+quickDrop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); keyPress(quickDrop); videoInput.click(); } });
+// A link pasted on Home, not into a field, is a video put in there: the work
+// screen reads it, and says so under its Import block if it gives no video.
+document.addEventListener("paste", (e) => {
+  if (document.body.dataset.screen !== "home" || homePages.current() !== "home" || e.target.closest?.("input, textarea")) return;
+  const text = (e.clipboardData?.getData("text") || "").trim();
+  if (!/^https?:\/\/\S+$/.test(text)) return;
+  homePages.hold({ link: text });
+});
 // Only the zone itself: Enter on the Choose File… button inside it already
 // clicks the button, and that click bubbles up to the handler above.
 uploadZone.addEventListener("keydown", (e) => {
-  if (e.target === uploadZone && (e.key === "Enter" || e.key === " ")) videoInput.click();
+  if (e.target === uploadZone && (e.key === "Enter" || e.key === " ")) { keyPress(uploadZone); videoInput.click(); }
 });
 videoInput.addEventListener("change", () => setVideoFiles(videoInput.files));
 
@@ -1062,15 +1305,17 @@ videoInput.addEventListener("change", () => setVideoFiles(videoInput.files));
 // must not also open the file picker the banner's own click handler opens.
 $("homeBannerLink").addEventListener("click", (e) => e.stopPropagation());
 
-["dragenter", "dragover"].forEach((evt) =>
-  uploadZone.addEventListener(evt, (e) => { e.preventDefault(); uploadZone.classList.add("drag-over"); })
-);
-["dragleave", "drop"].forEach((evt) =>
-  uploadZone.addEventListener(evt, (e) => { e.preventDefault(); uploadZone.classList.remove("drag-over"); })
-);
-uploadZone.addEventListener("drop", (e) => {
-  setVideoFiles(e.dataTransfer.files);
-});
+for (const zone of [uploadZone, quickDrop]) {
+  ["dragenter", "dragover"].forEach((evt) =>
+    zone.addEventListener(evt, (e) => { e.preventDefault(); zone.classList.add("drag-over"); })
+  );
+  ["dragleave", "drop"].forEach((evt) =>
+    zone.addEventListener(evt, (e) => { e.preventDefault(); zone.classList.remove("drag-over"); })
+  );
+  zone.addEventListener("drop", (e) => {
+    setVideoFiles(e.dataTransfer.files);
+  });
+}
 
 // ---------------- Updates (desktop shell only) ----------------
 // The top bar's update icon and the update window (ui/src/updateWindow.mjs).
@@ -1091,9 +1336,6 @@ wireUpdates({ $, shell: window.persodubShell || null,
 // leaving Home, makes an answer still on its way nobody's.
 let probeTimer = null;
 let probeSeq = 0;
-// Save video was pressed: the link read next opens the Export dialog by
-// itself once its video is in (2026-10-21). Home clears it (showHome).
-let saveVideoNext = false;
 function clearLink() {
   clearTimeout(probeTimer);
   probeSeq += 1;
@@ -1164,13 +1406,9 @@ $("linkInput").addEventListener("input", () => {
       if (probeIsStale(mySeq)) return;   // a newer edit, or another screen by now
       state.linkProbe = { url, ...info };
       renderLinkCard(info);
-      // A read link opens straight into its own draft, already on the
-      // timeline -- the same shortcut a single dropped file gets. After Save
-      // video, Export opens on its own, Video ticked, when this link's video
-      // is in (onReady is told by the importer for this link alone).
-      const save = saveVideoNext;
-      saveVideoNext = false;
-      draftSetup.openDraft({ link: url, onReady: save ? () => exportDialog.open(["video"]) : null });
+      // A read link waits on the Dubbing page until Next, as a file does.
+      $("linkCard").hidden = true;
+      homePages.hold({ link: url, name: info.title, seconds: info.duration_sec });
     } catch (e) {
       if (probeIsStale(mySeq)) return;
       renderLinkError(errorText(e));
@@ -1335,6 +1573,8 @@ function resetForNewJob() {
   runningScreen.paintCancel();
   showHome();
 }
+// The header's back arrow (Perso's) is Home's other door.
+$("topbarBackHome").addEventListener("click", () => $("homeBtn").click());
 // Home is the way out of a job -- the same "start another one" the New job
 // button used to be, at the left end of the top bar.
 $("homeBtn").addEventListener("click", () => {
@@ -1373,13 +1613,14 @@ const runningScreen = initRunningScreenUi({
   // the button that offers to stop it.
   getJobId: () => state.jobId,
   getJobStatus: () => (state.job ? state.job.status : null),
+  onBack: (jobId) => backToDraft(jobId),
   onCancel: (jobId) => {
     if (state.job && state.job.id === jobId) dubTrack.cancelled(state.job);
     return cancelDubJob(jobId);
   },
   // The question, asked in the app's own dialog rather than the browser's.
   askCancel: () => confirmDialogs.askCancelDub(),
-  onOpenSettings: () => settings.openSettings("keys"),
+  onOpenSettings: (type) => settings.openSettings(type === "chatgpt_signed_out" ? "connections" : "keys"),
   // The popup's Recharge button is an anchor with target="_blank"; arming its
   // href is all the opening it needs. Handed in so the desktop shell could one
   // day open it its own way, and so a test can see the link offered.
@@ -1417,10 +1658,10 @@ const projects = initProjectsUi({
   // it never asks the server itself -- these two hooks hand it the same list
   // renderHistory just fetched and the same percent renderQueueCard just
   // worked out, so nothing here costs a second request.
-  onJobs: (jobs) => { home.renderProjects(jobs); languageRow.setJobs(jobs); },
+  onJobs: (jobs) => { home.renderProjects(jobs); languageRow.setJobs(jobs); cardJobs = jobs || []; paintSteps(); },
   onRunningPct: (jobId, pct) => home.setRunningPct(jobId, pct),
   // Every job Home's Up next card reads: a dubbing's stages for the charts.
-  onSeen: (job) => dubTrack.see(job),
+  onSeen: (job) => { dubTrack.see(job); confirmDialogs.jobSeen(job); },
 });
 
 const home = initHomeScreen({
@@ -1454,14 +1695,37 @@ function rememberDraft() {
   // The tab it is on, so its card says what it was being made into and
   // opens there again. Home is a card being opened: it keeps the one it had.
   const screen = document.body.dataset.screen;
-  const tab = screen === "erase" ? "erase" : screen === "home"
-    ? (keptDrafts.find((k) => k.downloadId === d.downloadId) || {}).tab : leftTabs.current();
-  keptDrafts = keepDraft(localStorage, { ...d, tab }, keptDrafts);
+  const was = keptDrafts.find((k) => k.downloadId === d.downloadId) || {};
+  const tab = screen === "erase" ? "erase" : screen === "home" ? was.tab : leftTabs.current();
+  // The choices made for it, which win when it is opened again
+  // (2026-11-29): Whisper picked came back as Perso after a restart. Kept
+  // as they were while Home holds the page's own or they are still settling.
+  // Under Default the quality is Default's and no count is sent, no picks. The
+  // voice follows the language unless picked.
+  let choices = was.choices;
+  if (screen !== "home" && newProject.defaultsReady()) {
+    const onDefault = newProject.onDefault();
+    // Every language picked, as one word (ui/src/keptDrafts.mjs keeps words): the second was lost (2026-12-01).
+    choices = { ...newProject.takeChoices(), target: $("targetLangSelect").value,
+                targets: newProject.selectedTargets().join(","), source: $("sourceLangSelect").value,
+                speakers: $("numSpeakers").value };
+    if (!newProject.voicePicked()) delete choices.voice;   // not picked, it follows the language
+    if (!newProject.sttPicked()) delete choices.stt;
+    if (onDefault) for (const k of ["quality", "speakers"]) delete choices[k];
+  }
+  keptDrafts = keepDraft(localStorage, { ...d, tab, choices }, keptDrafts);
   home.renderDrafts(keptDrafts);
+}
+// A choice changed is the draft's own too.
+for (const id of ["dubModeSelect", "sepSelect", "sttSelect", "translateSelect", "qualitySelect",
+                  "voiceSelect", "targetLangSelect", "sourceLangSelect", "numSpeakers", "persoModelPick"]) {
+  $(id).addEventListener("change", rememberDraft);
 }
 function forgetDraft(downloadId) {
   keptDrafts = dropKept(localStorage, downloadId, keptDrafts);
   home.renderDrafts(keptDrafts);
+  // Its card is gone (deleted, or dubbed and a project now): so is the way back to it.
+  if (lastDraftId === downloadId) forgetLastJob();
 }
 onDraftChange(rememberDraft);
 // A video on the draft screen is a step in the charts, once a draft.
@@ -1493,11 +1757,13 @@ async function reopenDraft(downloadId) {
     setDraft({ downloadId, name: kept.name, duration: kept.duration,
                videoUrl: downloadVideoUrl(downloadId), ratio: kept.ratio, media: kept.media });
     setRanges(kept.ranges);
-    // And on the remembered choices, as a new draft starts: after a restart
-    // nothing else had put them back, and the card opened on the page's own
-    // English, ChatGPT and Fast mode, ready to start with them (Windows, 2026-10-10).
-    newProject.startOnDefaults().then(draftSetup.paint, () => {});
   }
+  // And on the remembered choices, as a new draft starts: after a restart
+  // nothing else had put them back, and the card opened on the page's own
+  // English, ChatGPT and Fast mode, ready to start with them (Windows, 2026-10-10).
+  // Its own, once it has them, over the remembered ones (2026-11-29).
+  // The draft still in hand too: Home had started on its own choices since, one language (2026-12-01).
+  newProject.startOnDefaults(kept.choices || null).then(draftSetup.paint, draftSetup.paint);
   $("draftError").textContent = "";
   // On the tab it was left on (2026-10-21): the Erase tab is a screen of its own.
   if (kept.tab === "erase") { eraseScreen.openEraseTab(); return; }
@@ -1522,33 +1788,93 @@ const shellInfo = window.persodubShell || {};
 const openFeedback = shellInfo.inquiry && shellInfo.sendInquiry ? initFeedbackSheet({
   $, send: (form) => shellInfo.sendInquiry(form),
   language: currentLanguage,
-  openUrl: (url) => window.open(url, "_blank", "noopener"),
+  openUrl: (url) => window.open(persoLink(url, "privacy_policy", savedSettings()?.perso_utm), "_blank", "noopener"),
 }) : null;
+// Help: Bangul explains each feature in a window of the app's own (owner,
+// 2026-11-19). The tour is made at the end of this file, so it is looked up
+// when the button is pressed.
+const openHelpSheet = initHelpSheet({
+  $, t, language: currentLanguage,
+  onGuide: () => tour.open(),
+  // A build with no form sends feedback to the repository's issues page, as the sidebar does.
+  onFeedback: openFeedback || (() => window.open(`${REPO_URL}/issues`, "_blank", "noopener")),
+});
 initHomeSidebar({
   $, body: document.body, repoUrl: REPO_URL, onFeedback: openFeedback,
   // The UTM-tagged link from the start-up's GET /api/settings; the plain page
   // until that has answered.
-  persoUrl: () => savedSettings()?.perso_workspace_link || "https://perso.ai/workspace/vt",
+  persoUrl: () => persoPricingLink(savedSettings()?.perso_utm),
   openUrl: (url) => window.open(url, "_blank", "noopener"),
-  // An empty new project on its Dubbing tab: the Import block there takes a
-  // file or a link, where the bare file picker took only a file (owner, 2026-10-09).
-  onDubbing: () => draftSetup.openDraft(null, { tab: "dubbing" }),
-  onErase: () => eraseScreen.openErase(),
-  // An empty new project on Burn in subtitles: a video and a subtitle file
-  // make a burn-in project there (owner, 2026-10-23).
-  onCaptions: () => draftSetup.openDraft(null, { tab: "captions" }),
-  // A link pasted into the banner is how a video gets saved: the field is
-  // pointed at, and the link pasted next opens Export once it is in.
-  onSaveVideo: () => { pointAtLink($); saveVideoNext = true; },
+  // The menu stands beside a job too: its pages are Home's, so Home first.
+  showHomePage: (name) => {
+    if (document.body.dataset.screen !== "home") $("homeBtn").click();
+    homePages.show(name);
+  },
+  onTour: () => tour.open(),
+  theme: initialTheme(storedTheme),
+  onTheme: (name) => applyTheme(name),
   onSettings: () => settings.openSettings(),
-  onHelp: () => openHelp(),
+  onHelp: () => openHelpSheet(),
   loadWhatsNew: async () => (await fetch("/api/whats-new")).json(),
+  // Saved as Settings saves it, then the page starts again in it (ui/src/settingsDialog.mjs);
+  // while the Dub Agent answers, leaving would end its turn, so the page redraws in place.
+  onLanguage: async (code) => {
+    const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+                                             body: JSON.stringify({ ui_language: code }) }).catch(() => null);
+    if (!r?.ok) return;
+    if (!document.body.dataset.agentTurn) { startAgain(); return; }
+    await relanguage(code);
+  },
 });
 
 // ---------------- Up next: the waiting line on the first screen ----------
 // The card follows the queue while the first screen is up. Cheap when idle:
 // one list request a tick, and none at all off the home screen.
 setInterval(() => { projects.renderQueueCard().catch(() => {}); }, 2500);
+
+// A dubbing or an erase that ends says so, on whatever screen is open: a
+// banner while the app is in front, the system's notification while another
+// window is (owner, 2026-11-27). Home's poll above stops off Home, so the list
+// is read here on its own clock. Not for the job open on screen in front: its
+// own screen already says it.
+const notices = createNotices({ $ });
+const outsideAsks = createOutsideAsks({ $, t, langName, notices, record,
+  // A pack approved from outside installs as Download in Settings does; on one already here it starts its process again.
+  installPack: window.persodubShell && window.persodubShell.installPack ? (id) => models.installPack(id) : null,
+  onPackProgress: (fn) => models.onPackProgress(fn),
+  // A link Claude fetched is a Draft card on Home, as one pasted on the screen is.
+  onFetched: (video) => { keptDrafts = keepFetched(localStorage, video, keptDrafts); home.renderDrafts(keptDrafts); } });
+const watchNotices = createJobWatch((job) => {
+  const kind = job.kind || "dub";
+  if (kind !== "dub" && kind !== "erase") return;
+  const seen = () => (kind === "erase" ? erasedOnScreen() === job.id
+    : state.jobId === job.id && ["running", "done"].includes(document.body.dataset.screen));
+  if (seen() && document.hasFocus()) return;
+  const done = job.status === "done";
+  const name = shownName(job);
+  // The sentence in the page's language when the server sent one: a Korean page said the voice engine's in English (Windows, 2026-11-30).
+  const why = done ? "" : errorText(job.error_shown || job.error || "").split("\n")[0];
+  const title = kind === "erase" ? (done ? t("Erasing finished") : t("Erasing stopped"))
+    : (done ? t("Dubbing finished") : t("Dubbing stopped"));
+  // The reason on a line of its own: after a long name it was cut off with the name's "…" (2026-12-30).
+  const body = [[name, kind === "dub" && done ? langName(job.language_code) : ""].filter(Boolean).join(" · "), why].filter(Boolean).join("\n");
+  notices.show({ what: kind, outcome: done ? "done" : "failed", id: job.id, title, body,
+    action: t("Open"), onOpen: () => resumeJob(job.id), seen });
+});
+// Counted and reported on whatever screen, even a job no screen drew (owner, 2026-12-05).
+// "error" is fresh because a job can fail inside one tick; a first-seen done may be a record brought in, not a dubbing made.
+const countJobs = createJobWatch(
+  (job) => countEnded(job, { shell: window.persodubShell, fetch, countedOnce, record }),
+  ["done", "error", "on_perso", "cancelled"], ["error"]);
+// A job started from outside (a user's own Claude) raises no page event, so Home's cards follow the list here.
+const watchList = createListWatch(() => projects.renderHistory().catch(() => {}));
+const outsideStartsSaid = new Set();
+const watchJobs = (jobs) => { watchNotices(jobs); countJobs(jobs); watchList(jobs); sayOutsideStarts(jobs, { record, startedFromJob, countedOnce, said: outsideStartsSaid }); };
+setInterval(() => {
+  fetch("/api/dub/jobs").then((r) => r.json()).then((d) => watchJobs(d.jobs || [])).catch(() => {});
+  // Also tells the engine which job is open on screen, so it is asked every time, card or no card.
+  outsideAsks.poll(JOB_SCREENS.has(document.body.dataset.screen) ? state.jobId || "" : "");
+}, 3000);
 
 // A queue row's X, asked here because the answer is the page's: a waiting job
 // goes quietly, but stopping the one on air is asked about first, since minutes
@@ -1567,7 +1893,7 @@ function homeError(text) {
 async function cancelQueuedJob(job) {
   const live = job.status !== "queued";
   const question = job.kind === "separate" ? t("Stop separating?") : job.kind === "erase" ? t("Stop erasing?") : undefined;
-  if (live && !(await confirmDialogs.askCancelDub(question))) return;
+  if (live && !(await confirmDialogs.askCancelDub(question, job.id))) return;
   dubTrack.cancelled(job);
   try {
     const r = await fetch(`/api/dub/jobs/${job.id}/cancel`, { method: "POST" });
@@ -1605,6 +1931,13 @@ async function resumeJob(jobId) {
     if (job.kind === "erase") { eraseScreen.openEraseJob(job); return; }
     // A separation made before it left the tools: its video comes back as a draft.
     if (job.kind === "separate") { await openSeparatedJob(job); return; }
+    // A script and its voice: Voice maker's page, with this one on it. Laid onto a video and made, it
+    // goes on as a dubbing does: that video, and its lines on the timeline (app/voice_maker.py lay).
+    if (job.kind === "voice" && !(job.video_name && job.status === "done")) { await openVoicePage(job.id); return; }
+    // A voice has no Burn in subtitles body of its own (its press makes a project, burnVoiceScript): come back to
+    // from that project by a step of the top bar, the tool was still lit, the script hidden, and a press of it
+    // only put the script back (real mouse, 2026-12-17).
+    if (job.kind === "voice") leftTabs.show("dubbing");
     // Asked for by name, from wherever the person happens to be standing: this
     // one is allowed to change the screen.
     handleJobUpdate(job, { opened: true });
@@ -1631,11 +1964,11 @@ async function resumeJob(jobId) {
 // ---------------- Quality mode hint ----------------
 // The mode names alone don't tell a user what they trade away; spell it out.
 const QUALITY_HINTS = {
-  get fast() { return t("One take per line. The quickest preview."); },
-  get high() { return t("Best of 4 takes per line. About 4× slower."); },
+  get fast() { return t("Fast · One take per line"); },
+  get high() { return t("More natural · Best of 4 takes · 4× slower"); },
 };
 function updateQualityHint() {
-  $("qualityHint").textContent = byPerso() ? t("Perso handles this.") : QUALITY_HINTS[$("qualitySelect").value] || "";
+  $("qualityHint").textContent = QUALITY_HINTS[$("qualitySelect").value] || "";
 }
 $("qualitySelect").addEventListener("change", updateQualityHint);
 $("dubModeSelect").addEventListener("change", updateQualityHint);
@@ -1688,7 +2021,8 @@ async function restartVoiceEngine(errorEl, voice) {
 // forever, 2,676 times in 13 seconds on one Mac (issue #117, 2026-09-28).
 // `retry`: try the whole thing again once whatever was missing is fixed (a
 // key saved, a workspace picked, models downloaded, signed in to ChatGPT).
-async function submitDubStart({ fd, label, errorEl, retry, retried = false, seconds }) {
+// `waited`: this attempt already waited for the engines to finish starting.
+async function submitDubStart({ fd, label, errorEl, retry, retried = false, waited = false, seconds }) {
   errorEl.textContent = "";
   try {
     const jobId = await startDubJob(fd);
@@ -1712,8 +2046,22 @@ async function submitDubStart({ fd, label, errorEl, retry, retried = false, seco
     // No back arrow while it runs: Cancel is the only way out of a live job.
     setTopbar({ title: label, subtitle: `${t("Working")} · ${langsLabel()}`, running: true, back: true });
     runPollLoop(jobId, myGeneration);
-    return true;
+    return jobId;
   } catch (e) {
+    // The window opens before the app's own engines are up (owner, 2026-11-26):
+    // a start refused because one is still starting waits for it and goes on,
+    // once; the second answer is then the engine's own.
+    if (!waited && e && e.status === 422) {
+      const from = Date.now();
+      const w = await waitWhileStarting({
+        onWait: () => { errorEl.textContent = t("The engines are starting. Your dubbing starts as soon as they are up."); },
+      });
+      if (w.waited) {
+        record("engine_waited", { outcome: w.up ? "done" : "failed", seconds: Math.round((Date.now() - from) / 1000) });
+        return submitDubStart({ fd, label, errorEl, retry, retried, waited: true, seconds });
+      }
+    }
+    record("dub_not_started", refusedProps(e, serverText(e)));
     if (e && e.status === 409 && e.detail && e.detail.missing) {
       await models.refreshModels();
       models.showModelsDialog(e.detail);
@@ -1725,7 +2073,7 @@ async function submitDubStart({ fd, label, errorEl, retry, retried = false, seco
     } else if (!retried && e && e.status === 422 && /voice engine is not running/.test(serverText(e))) {
       const restart = await restartVoiceEngine(errorEl, fd.get("tts_engine"));
       if (restart.ok) {
-        return submitDubStart({ fd, label, errorEl, retry, retried: true, seconds });
+        return submitDubStart({ fd, label, errorEl, retry, retried: true, waited, seconds });
       }
       // The refusal, and under it why starting the engine again did not work.
       errorEl.textContent = restart.alone ? restart.why : [errorText(e), restart.why].filter(Boolean).join("\n");
@@ -1737,6 +2085,26 @@ async function submitDubStart({ fd, label, errorEl, retry, retried = false, seco
     if (errorEl.textContent) errorEl.scrollIntoView({ block: "nearest" });
     return false;
   }
+}
+
+// A next language that was refused: the running screen is up by then, and the
+// start's own error line (#draftError, #projectError) is behind it.
+function languageNotStarted(id, e, where = "runLangError") {
+  record("dub_not_started", refusedProps(e, serverText(e)));
+  const el = $(where);
+  const line = t("Dubbing into {language} did not start: {why}", { language: langName(id), why: errorText(e) });
+  el.textContent = el.textContent ? `${el.textContent}\n${line}` : line;
+  el.hidden = false;
+}
+
+// One more dubbing joined to the queue, with the screen left as it is: a next
+// language's, or a next file's (owner, 2026-11-24).
+async function queueDubStart(fd, seconds) {
+  const jobId = await startDubJob(fd);
+  record("dub_started", startedFromForm(fd, seconds));
+  dubTrack.started(jobId, fd.get("dub_mode"));
+  projects.renderHistory().catch(() => {});
+  return jobId;
 }
 
 async function startDubbing() {
@@ -1752,13 +2120,19 @@ async function startDubbing() {
   $("startBtn").disabled = true;
   dubRestart = startDubbing;
   try {
-    const fd = buildDubFormData(newProject.readOptions());
+    // The model only when picked or the plan is known (ui/src/newProject.mjs sentModel).
+    const targets = newProject.selectedTargets();
+    const opts = { ...newProject.readOptions(), persoModel: newProject.sentModel(targets[0]) };
+    const fd = buildDubFormData(opts);
     const label = np.file ? np.file.name : (np.probe ? np.probe.title : (np.title || t("Dubbing")));
     const started = await submitDubStart({
       fd, label, errorEl: $("projectError"), retry: () => startDubbing(),
       seconds: np.probe ? np.probe.duration_sec : undefined,
     });
     if (started) {
+      for (const next of otherLanguageForms(opts, targets, started, newProject.sentModel, newProject.choicesFor)) {
+        try { await queueDubStart(next.form()); } catch (e) { languageNotStarted(next.id, e); }
+      }
       // The video is on its way to the server now; the dialog's copy of it can go.
       $("projectOverlay").classList.remove("open");
       newProject.releaseProjectVideo();
@@ -1780,6 +2154,8 @@ const chatgptSignIn = initChatgptSignIn({
     sel.value = "hunyuan";
     sel.dispatchEvent(new Event("change"));
   },
+  // The language greys Hunyuan out when it cannot translate it (ui/src/newProject.mjs followVoice).
+  canTranslateHere: () => !$("translateSelect").querySelector('option[value="hunyuan"]')?.disabled,
 });
 
 // Several videos, one set of choices: the first starts now, the rest join the
@@ -1787,13 +2163,19 @@ const chatgptSignIn = initChatgptSignIn({
 async function startBatchDubbing(files) {
   $("startBtn").disabled = true;
   try {
-    const opts = newProject.readOptions();
-    for (const f of files) {
-      const fd = buildDubFormData({ ...opts, video: f, sourceUrl: null,
-                                    downloadId: null, project: undefined, trim: null });
-      const jobId = await startDubJob(fd);
-      record("dub_started", startedFromForm(fd));
-      dubTrack.started(jobId, fd.get("dub_mode"));
+    const targets = newProject.selectedTargets();
+    const opts = { ...newProject.readOptions(), persoModel: newProject.sentModel(targets[0]) };
+    // File by file: its first language, then the others behind it. A batch
+    // lands on Home, so a language that did not start says so in Up next.
+    $("queueLangError").hidden = true;
+    $("queueLangError").textContent = "";
+    const forms = buildBatchForms(opts, files);
+    for (const [i, fd] of forms.entries()) {
+      const jobId = await queueDubStart(fd);
+      const same = { ...opts, video: files[i], sourceUrl: null, downloadId: null, project: undefined, trim: null };
+      for (const next of otherLanguageForms(same, targets, jobId, newProject.sentModel, newProject.choicesFor)) {
+        try { await queueDubStart(next.form()); } catch (e) { languageNotStarted(next.id, e, "queueLangError"); }
+      }
     }
     newProject.closeNewProject();
     projects.renderHistory().catch(() => {});
@@ -1802,6 +2184,7 @@ async function startBatchDubbing(files) {
   } catch (e) {
     // The jobs already posted are in line and stay there -- only the rest of
     // the batch stops, and the dialog says why.
+    record("dub_not_started", refusedProps(e, serverText(e)));
     if (e && e.status === 409 && e.detail && e.detail.missing) {
       await models.refreshModels();
       models.showModelsDialog(e.detail);
@@ -1876,12 +2259,14 @@ async function handleJobUpdate(job, { opened = false } = {}) {
   // screen rather than a failure, and starts by itself.
   const running = job.status === "running" || job.status === "cancelling"
     || job.status === "queued";
+  if (!running) confirmDialogs.dropCancelDub();
   showScreen(running ? "running" : job.status === "done" ? "done" : "failed");
   setTopbar({
     title: jobLabel(job),
     subtitle: jobStatusLine(job, progress),
     running,
     done: job.status === "done",
+    exportBlocked: job.status === "done" && job.free_plan ? t("A free plan cannot download. Upgrade your Perso plan to download it.") : "",
     // Always: the first screen's Up next card keeps a running job in view
     // now, so going back mid-dub no longer means losing it (user request
     // 2026-09-01 -- with a queue there has to be a way back to the line).
@@ -1920,7 +2305,8 @@ async function handleJobUpdate(job, { opened = false } = {}) {
   // not saved to disk, so after a restart there is nothing left to send and
   // the relay files the blank as a failure of its own (2026-09-18).
   // A video with the user's own subtitles is not a dubbing to count.
-  if (job.kind !== "captions" && !countedOnce(job.id)) {
+  // By job and ending: "이어서 하기" carries a job on under the same id.
+  if (job.kind !== "captions" && job.kind !== "voice" && !countedOnce(job.id, job.status)) {
     window.persodubShell?.countDub?.(job.status, (job.logs || []).slice(1).slice(-6).join("\n"), job.id);
   }
 
@@ -1943,12 +2329,14 @@ function langName(code, english) {
 // "Original / Script" said nothing about which languages were being compared.
 // The source is whichever the user chose, or -- when they left it on auto --
 // whatever was detected.
-// The two columns of words. "Original" and "Translated" rather than the two
-// language names: the pair is what the table is for, and "Korean" beside
-// "Original" read as a language column rather than as the other half of a
-// translation (user, 2026-09-11). The languages themselves are in the top bar.
+// The two columns were "Original" and "Translated" (user, 2026-09-11);
+// Perso's head names the languages behind their flags, and the head is
+// Perso's now (owner, 2026-11-25 night). A language the job does not say
+// (Auto-detect) keeps the plain word.
 function scriptLangNames() {
-  return { source: "Original", target: "Translated" };
+  const job = state.job || {}, local = job.dub_mode !== "perso";
+  return { source: langName(job.source_lang) || "Original", target: langName(job.language_code) || "Translated",
+           sourceFlag: flagOf(job.source_lang, local), targetFlag: flagOf(job.language_code, local) };
 }
 
 // ---------------- The finished screen ----------------
@@ -1980,7 +2368,7 @@ async function renderDone(job) {
   // carries no mark at all. Only on the change of job: this runs on every poll,
   // and clearing it each time wiped the retry's own error message a moment
   // after it was written.
-  if (donePlayer.openJob(job.id)) {
+  if (donePlayer.openJob(job.id, job.kind === "voice")) {
     $("doneRetryError").textContent = "";
     // The rest of the previous job's transient state, which nothing else
     // clears: how far the timeline was scrolled. (The player forgets its
@@ -2018,6 +2406,17 @@ async function renderDone(job) {
     // Nothing to make again there, only the way to it.
     $("doneRetry").hidden = onPerso;
     $("doneOpenPerso").hidden = !onPerso;
+    // Perso stopped a Perso API dubbing for want of credits: Back and
+    // Recharge, and the card says so itself (runningScreen.mjs outOfCredits).
+    const credit = !onPerso && job.status === "error" ? outOfCredits(job) : null;
+    $("doneBack").hidden = !credit;
+    $("doneBack").disabled = false;
+    $("doneRecharge").hidden = !credit || !credit.link;
+    if (credit) {
+      $("doneRetry").hidden = true;
+      $("doneRecharge").href = credit.link || "#";
+      $("doneFailWhy").textContent = t("Perso credits are used up. Recharge, or go back and change the model.");
+    }
     return;
   }
   homeNoticeAndLog();
@@ -2032,42 +2431,39 @@ async function renderDone(job) {
   await scriptTable.renderScript(job.id);
 }
 
-// The failure card's one way forward: ask the server to start the same job
-// over. The video it began from is already sitting in the old job's folder, so
-// the retry is one request -- it used to pull the whole original down into the
-// page and post it straight back up, which for a 2 GB link job meant two
-// copies in memory and a third on disk. The folder may have been cleared out
-// since, which is the one thing that can stop it.
-async function retryStopped(jobId) {
+// Start over, on a dubbing stopped by the person or by a failure, is not the
+// same dubbing run again: it opens the Before dubbing card with the same video
+// and the choices it was started with, where the model can be changed first
+// (owner, 2026-11-19; a failed one too, 2026-11-24).
+$("doneRetry").addEventListener("click", () => { if (state.job) backToDraft(state.job.id); });
+// Back, from a Perso API dubbing that ran out of credits, and Start over on a
+// dubbing that was stopped: the Before dubbing
+// card again with the same video, held the way + Add language holds it, and
+// the choices that dubbing was started with -- nothing is put in twice, and
+// the model can be changed there (owner, 2026-11-13). The new dubbing joins
+// the stopped one's project.
+async function backToDraft(jobId) {
+  const job = state.job && state.job.id === jobId ? state.job : null;
+  if (!job) return;
+  $("doneBack").disabled = true;
   setFailButtons(true);
   $("doneRetryError").textContent = "";
   try {
-    const r = await fetch(`/api/dub/jobs/${jobId}/retry`, { method: "POST" });
-    if (!r.ok) {
-      await refusedRestart(r, () => retryStopped(jobId), t("Could not start this project again."));
-      return;
-    }
-    const { job_id } = await r.json();
-    // A new dubbing in the charts, made as the stopped one was.
-    if (state.job && state.job.id === jobId) record("dub_started", { ...startedFromJob(state.job), again: true });
-    dubTrack.started(job_id, state.job && state.job.dub_mode);
-    // Straight onto the new job's running screen, sidebar and all -- the same
-    // path Projects takes to open a job.
-    projects.renderHistory().catch(() => {});
-    // Unless the person has gone elsewhere meanwhile: it is in Projects.
-    if (state.jobId === jobId) await resumeJob(job_id);
+    const src = await dubAgainSource(jobId);
+    // Another project was opened while it was held.
+    if (state.jobId !== jobId) return;
+    await openDraftHere({ downloadId: src.download_id, name: src.title, duration: src.duration_sec },
+                        { tab: "dubbing", ranges: src.ranges,
+                          choices: { ...choicesOf(job), ...(job.language_code ? { target: job.language_code } : {}) } },
+                        projectKey(job));
   } catch (e) {
-    // Under the button, not over the headline: why the job failed is the
-    // card's whole reason for being, and there is no way back to that
-    // sentence once it has been written over.
     $("doneRetryError").textContent = errorText(e);
   } finally {
-    // renderDone only clears this on a change of job, so a button left
-    // disabled after a refused retry stays dead until the user navigates away.
+    $("doneBack").disabled = false;
     setFailButtons(false);
   }
 }
-$("doneRetry").addEventListener("click", () => { if (state.job) retryStopped(state.job.id); });
+$("doneBack").addEventListener("click", () => { if (state.job) backToDraft(state.job.id); });
 // The project's own page on Perso's site, in the browser.
 $("doneOpenPerso").addEventListener("click", () => {
   if (state.job) window.open(persoResultLink(state.job.perso_project_seq, savedSettings()?.perso_utm), "_blank", "noopener");
@@ -2099,7 +2495,8 @@ async function refusedRestart(r, again, fallback) {
 }
 // `translator`: carry on with another one (the ChatGPT popup's buttons). One
 // not downloaded yet gets the download dialog a start gets, then this again.
-async function resumeStopped(jobId, translator = null) {
+// `retried`: the voice engine was started again for this press already.
+async function resumeStopped(jobId, translator = null, retried = false) {
   setFailButtons(true);
   $("doneRetryError").textContent = "";
   try {
@@ -2107,10 +2504,26 @@ async function resumeStopped(jobId, translator = null) {
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ translator }) }
       : { method: "POST" });
     if (!r.ok) {
+      // A voice engine that died is started again, once, as Start dubbing
+      // does (submitDubStart): the first press was refused with "quit and
+      // reopen" (Windows 2026-11-07 and 2026-11-28).
+      const said = (await r.clone().json().catch(() => ({}))).detail;
+      if (!retried && r.status === 422 && /voice engine is not running/.test(String(said))) {
+        record("dub_not_started", { ...refusedProps({ status: r.status }, String(said)), resumed: true });
+        const restart = await restartVoiceEngine($("doneRetryError"));
+        if (restart.ok) {
+          $("doneRetryError").textContent = "";
+          return await resumeStopped(jobId, translator, true);
+        }
+        $("doneRetryError").textContent = restart.alone ? restart.why : [t(String(said)), restart.why].filter(Boolean).join("\n");
+        return;
+      }
       await refusedRestart(r, () => resumeStopped(jobId, translator), t("Could not resume this project."));
       return;
     }
     runningScreen.forgetPopups(jobId);
+    // It ends in a dub_finished of its own, so it starts with one too (earlier builds had ends with no start).
+    if (state.job && state.job.id === jobId) record("dub_started", { ...startedFromJob(state.job), resumed: true });
     dubTrack.started(jobId, state.job && state.job.id === jobId ? state.job.dub_mode : undefined);
     projects.renderHistory().catch(() => {});
     if (state.jobId === jobId) await resumeJob(jobId);
@@ -2128,7 +2541,8 @@ const donePlayer = initDonePlayer({
   $, state, doneVideo,
   join: joinPlayer, picture: $("joinVideo"),
   // Reached for when called: the timeline is wired further down this file.
-  timeline: { paintTimeline: (t, total, clock) => timeline.paintTimeline(t, total, clock) },
+  timeline: { paintTimeline: (t, total, clock) => timeline.paintTimeline(t, total, clock),
+              redraw: () => timeline.redraw(), forgetPictures: () => timeline.forgetPictures() },
 });
 
 // ---------------- Export dialog ----------------
@@ -2147,7 +2561,7 @@ async function exportContext(only = null) {
     return { kind: "erase", ratio: (getDraft() || {}).ratio || "original", where: t("Saved in Downloads"), save: (what) => eraseScreen.exportErased(what) };
   }
   // Any other erase screen hands back only the draft it shows: an empty one
-  // saved whatever draft was still held (Windows test E9). An open project's
+  // saved whatever draft was still held (Windows). An open project's
   // original, asked for by name (Save video), is the project's to give
   // whichever tab is up.
   const original = !!state.jobId && (only || []).includes("original");
@@ -2174,7 +2588,8 @@ async function exportContext(only = null) {
   // The script goes out as Perso's spreadsheet whenever the job has one: a
   // dubbing made here has it when it has that subtitles file, and one made on
   // Perso keeps its lines there, where app/api/script.py reads them back.
-  const hasScript = hasSrt || (job.dub_mode === "perso" && !!job.perso_project_seq);
+  // A voice made from text has no original and no translation to set side by side.
+  const hasScript = job.kind !== "voice" && (hasSrt || (job.dub_mode === "perso" && !!job.perso_project_seq));
   // The original's voice and background, each only while the job's folder
   // still has it (a dubbing made wholly on Perso has neither).
   const stems = await fetch(`/api/dub/result/${job.id}/stems`)
@@ -2198,7 +2613,7 @@ async function exportContext(only = null) {
   const mark = doneVersion ? `&v=${doneVersion}` : "";
   const { preset: subPreset, query: posQ } = subtitles.exportParams();
   return {
-    kind: "dub", jobId: job.id, target, mark, hasSrt, hasScript, stems, project: job.project, fromLink: !!job.from_link, ratio,
+    kind: "dub", voice: job.kind === "voice", jobId: job.id, target, mark, hasSrt, hasScript, stems, project: job.project, fromLink: !!job.from_link, ratio,
     // "audio" for an audio project, whose rows are its sounds and no video,
     // and the video brought into it, when there is one.
     media: job.media, joined,
@@ -2208,7 +2623,7 @@ async function exportContext(only = null) {
     // taken straight after a remake can be served the old video from cache.
     videoHref: donePlayer.doneVideoSrc(job, "dubbed"),
     subtitled: { href: `/api/dub/result/${job.id}/subtitled?preset=${subPreset}${posQ}&download=1${mark}`,
-                 name: `dub_${target}-sub-${subPreset}.mp4` },
+                 name: `${job.kind === "voice" ? "voice" : "dub"}_${target}-sub-${subPreset}.mp4` },
     // The day with the project: the dated folder the files go in, inside a
     // folder picked with Change as inside Downloads.
     where: whereDownloadsGo(job), day: job.day,
@@ -2216,25 +2631,26 @@ async function exportContext(only = null) {
 }
 const exportDialog = initExportDialog({
   $, getContext: exportContext, storage: localStorage, shell: window.persodubShell || null,
+  notify: (notice) => notices.show(notice),
 });
 $("exportBtn").addEventListener("click", () => exportDialog.open());
 // Why Export is dim, on its tip. Three places switch it on and off, so the tip
 // follows the button itself rather than each of them. The Save video tab is
 // never dim: with no video it is the way to bring one in (owner, 2026-10-24).
-new MutationObserver(() => {
-  $("exportBtn").title = $("exportBtn").disabled ? t("Nothing to download yet") : "";
-}).observe($("exportBtn"), { attributes: true, attributeFilter: ["disabled"] });
+new MutationObserver(paintExportTip).observe($("exportBtn"), { attributes: true, attributeFilter: ["disabled"] });
 
 // A button keeps the keyboard after the mouse presses it, and the timeline's
 // keys -- Space to play, Delete, undo -- stand down while a button has it (a
 // focused button answers Space itself). So after clicking a tab or Export,
 // Space no longer played the video until something else was clicked
 // (2026-09-30). A press with the mouse gives the keyboard back; a press from
-// the keyboard (detail 0) leaves focus where it is, and so does a dialog.
+// the keyboard (detail 0) leaves focus where it is, and so does a dialog:
+// a window of its own too (the tour is no .modal-overlay, so a press on one
+// of its items took the keyboard from it and Escape no longer shut it, 2026-11-30).
 document.addEventListener("click", (e) => {
   if (!e.detail || !e.target.closest) return;
   const button = e.target.closest("button");
-  if (button && document.activeElement === button && !button.closest(".modal-overlay")) button.blur();
+  if (button && document.activeElement === button && !button.closest('.modal-overlay, [aria-modal="true"]')) button.blur();
 }, true);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("exportOverlay").classList.contains("open")) exportDialog.close();
@@ -2277,6 +2693,9 @@ const scriptTable = initScriptTableUi({
   showVideoSource: donePlayer.showVideoSource,
   playRange,
   reloadVideo: donePlayer.reloadDoneVideo,
+  openVoiceMaker: (id) => openVoicePage(id),
+  // Every block greyed until the video is written again, as the one block that is dragged (ui/src/timeline.mjs).
+  setVoiceSpeed: (speed) => { timeline.forgetPictures(); for (const b of $("timeline").querySelectorAll(".tl-voice")) b.classList.add("applying"); return moveVoiceLine(null, { speed }); },
   getJob: () => state.job,
   // ChatGPT stopped Translate again: the dubbing's own popup, whose
   // translator buttons translate those lines with the one picked.
@@ -2335,7 +2754,12 @@ const subtitles = initSubtitleOverlay({
     hold: async (from) => (await (from.erase ? eraseToDub(from.id) : dubAgainSource(from.id))).download_id,
     erased: () => { const v = eraseScreen.erasedVideo(); return v && { ...v, erase: true }; },
     lengthOf: (id) => fetchDownload(id).then((d) => d.duration_sec || 0, () => 0),
-    upload: (downloadId, file) => importCaptions({ downloadId, file }),
+    // A draft opened from another result's video joins that result's card.
+    upload: (downloadId, file) => importCaptions({ downloadId, file, projectId: state.draftProject }),
+    // The video stays on screen for another subtitle file, and is no Draft card in this run: forgotten alone, a
+    // choice still settling after the refusal kept it again (the first Next after a start, 2026-12-19).
+    refused: (downloadId) => draftBecameJob(downloadId),
+    goOn: (tab, btn) => goOnFrom(btn, state.jobId, tab),
     openJob: async (jid) => {
       draftBecameJob((getDraft() || {}).downloadId);
       projects.renderHistory().catch(() => {});
@@ -2344,21 +2768,67 @@ const subtitles = initSubtitleOverlay({
     },
   },
 });
+// The erased video under the voice it was held from, on Voice maker's page, followed to the work screen as a video
+// put on there is: the lines stay where they were (owner, 2026-12-12).
+async function backToVoice(eraseJid) {
+  const voiceJid = voiceOf(eraseJid);
+  if (!voiceJid) throw new Error(t("Could not open the result."));
+  await openVoicePage(voiceJid);
+  await voiceScreen.putOn(eraseJid);
+}
+// The voice's video with the voice on it, and the script it lays on with it (app/voice_maker.py lay), made a
+// burn-in project: the press's own words say it is opening, and why it could not.
+async function burnVoiceScript(jid) {
+  const btn = $("leftTabs").querySelector('[data-tab="captions"]');
+  const words = [...btn.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+  if (btn.disabled) return;
+  const label = words.textContent;
+  btn.disabled = true;
+  words.textContent = t("Opening…");
+  try {
+    // The burn-in project made since the voice last changed (its words, its voices, its video: /script/stamp, in
+    // nanoseconds) is opened again, so a press makes a new one only for a changed voice (owner, 2026-12-17).
+    const [stamp, list] = await Promise.all([`/api/dub/jobs/${jid}/script/stamp`, "/api/dub/jobs"].map((u) => fetch(u).then((r) => r.json())));
+    const changed = Number(BigInt(stamp.stamp || 0) / 1000000n);
+    const made = (list.jobs || []).find((j) => j.kind === "captions" && j.project_id === jid && new Date(j.created) > changed);
+    let cjid = made && made.id;
+    if (!cjid) {
+      const [held, srt] = await Promise.all([continueFrom(jid), fetch(`/api/dub/result/${jid}/srt`).then((r) => {
+        if (!r.ok) throw new Error(t("Could not open the result."));
+        return r.text();
+      })]);
+      cjid = await importCaptions({ downloadId: held.download_id, file: new File([srt], `${held.title}.srt`), projectId: held.project_id });
+      projects.renderHistory().catch(() => {});
+    }
+    await resumeJob(cjid);
+    leftTabs.show("captions");
+    words.textContent = label;
+  } catch (e) {
+    words.textContent = t("Could not open");
+    // Why, under the button itself (static/css/app.css .left-tab[data-note]): a title is read only by a mouse held over it.
+    btn.dataset.note = errorText(e);
+    setTimeout(() => { words.textContent = label; delete btn.dataset.note; }, 4000);
+  } finally {
+    btn.disabled = false;
+  }
+}
 // A video with the user's own subtitles, on its Dubbing tab: the same video
 // held again (POST /api/dub/jobs/{id}/again) and opened as a new project to dub.
 $("dubbingCaptionsBtn").addEventListener("click", async () => {
-  const jid = state.jobId;
   $("dubbingCaptionsError").textContent = "";
   try {
-    const src = await dubAgainSource(jid);
-    if (state.jobId !== jid) return;
-    openDraftHere({ downloadId: src.download_id, name: src.title, duration: src.duration_sec }, { tab: "dubbing" });
+    await continueTo(state.jobId, "dubbing");
   } catch (e) {
     $("dubbingCaptionsError").textContent = errorText(e);
   }
 });
 // Come to with no project open, the tab draws its own way in.
-$("leftTabs").addEventListener("click", () => subtitles.paintCaptions());
+// The row is in the top bar and its bodies in the left panel: a tool pressed
+// with that panel hidden opens it.
+$("leftTabs").addEventListener("click", () => {
+  subtitles.paintCaptions();
+  paintKind();
+});
 
 // ---------------- Ratio and Preview ----------------
 // The two buttons at the right of the player's foot (ui/src/ratio.mjs): the
@@ -2424,8 +2894,10 @@ const timeline = initTimelineUi({
   getClock: () => (onEraseTab() ? clockLine($("eraseVideo")) : donePlayer.getDoneClock()),
   getPlayerClock: () => $(onEraseTab() ? "eraseTime" : "videoTime"),
   videos: () => [doneVideo, $("eraseVideo")],
-  // The video lane's name, film strip and waveform: the open job's original.
-  getMedia: () => (state.job ? { kind: "job", id: state.job.id, name: jobLabel(state.job), media: state.job.media } : null),
+  // The waveform: the sound the player is on, the original or the dub.
+  // A Burn in project has no dub: its own sound. `media` is "audio" for an audio project.
+  getMedia: () => (state.job ? { kind: state.job.kind === "captions" || donePlayer.getDoneSource() === "original" ? "job" : "dubbed",
+                                 id: state.job.id, name: jobLabel(state.job), media: state.job.media } : null),
   getSubStyle: subtitles.getSubStyle,
   subCueOf: subtitles.subCueOf,
   saveSubStyle: subtitles.saveSubStyle,
@@ -2441,7 +2913,18 @@ const timeline = initTimelineUi({
   // A video brought into this audio project: its lanes, cuts and speed.
   getJoin: () => joinPlayer.getJoin(),
   changeJoinVideo: () => joinPlayer.change(),
+  getMoveLine: () => (state.job && state.job.id === state.jobId && state.job.kind === "voice" ? moveVoiceLine : null),
 });
+// A voice's line dragged on the timeline, whole ({start}) or by its end ({seconds}): the app keeps its
+// second or its length and lays the voice onto the video again (app/api/voice.py), then the lines and
+// the video are read afresh. A refusal puts the block back.
+async function moveVoiceLine(n, change) {
+  const jid = state.jobId;
+  const r = await fetch(`/api/voice/${jid}/${"speed" in change ? "speed" : `lines/${n}/${"start" in change ? "start" : "length"}`}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }).catch(() => null);
+  if (jid !== state.jobId) return;
+  if (r && r.ok) donePlayer.reloadDoneVideo();
+  await scriptTable.renderScript(jid);
+}
 // The keyboard, the observer that re-measures the track and the window resize
 // that puts the remembered pane sizes back -- everything that listens outside
 // the strip, attached in one step the page asks for rather than at import.
@@ -2497,21 +2980,31 @@ window.addEventListener("persodub:voices-remade", async () => {
 });
 
 // Whatever changed the script somewhere else -- the agent's remake on Perso,
-// another window -- is drawn here a few seconds later (ui/src/scriptWatch.mjs).
+// another window -- is drawn here inside three seconds (ui/src/scriptWatch.mjs).
 // Never while a line is being typed in, nor while the table's own work is
-// under way: its status line ends in "…" until that work is over.
+// under way: its status line, or the one under Apply changes, ends in "…"
+// until that work is over.
 const lookAtScript = scriptChecker({
   getJobId: () => scriptTable.getJobId(),
   getStamp: () => scriptTable.getStamp(),
   refresh: (jobId) => scriptTable.refreshAfterVoices(jobId),
   active: () => document.body.dataset.screen === "done"
     && !document.activeElement?.classList?.contains("sc-dst")
-    && !$("scriptSaving").textContent.endsWith("…"),
+    && !$("scriptSaving").textContent.endsWith("…")
+    && !$("applyStatus").textContent.endsWith("…"),
 });
 (async function watchScript() {
   await lookAtScript().catch(() => {});
-  setTimeout(watchScript, 3000);
+  setTimeout(watchScript, LOOK_EVERY_MS);
 })();
 
 projects.renderHistory().catch(() => {});
+import { initTour } from "./tour.mjs";
+// The feature tour (ui/src/tour.mjs), once the first screen is up: once per
+// computer, never over a dialog.
+const tour = initTour({
+  $, storage: localStorage,
+  blocked: () => !!document.querySelector(".modal-overlay.open"),
+});
 openLastScreen();
+tour.maybeOpenOnce();

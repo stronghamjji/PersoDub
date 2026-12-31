@@ -88,7 +88,7 @@ def test_the_same_words_said_again_are_their_own_lines(monkeypatch, tmp_path):
     # Three source lines with the same words are one sentence said three times,
     # not one sentence the dub split over three lines. Taken for the second,
     # they were translated once and the answer cut into pieces over the lines:
-    # "With a" / "biased scale, doesn't" / ... (Windows test H14, 2026-10-10).
+    # "With a" / "biased scale, doesn't" / ... (Windows, 2026-10-10).
     said = "¿No asume que todo es culpa de los estudiantes?"
     source = [(i * 2.0, i * 2.0 + 1.8, said) for i in range(3)]
     dub = [(i * 2.0, i * 2.0 + 1.8, "Doesn't it assume it's the students' fault?") for i in range(3)]
@@ -145,7 +145,7 @@ def test_shared_by_time_follows_the_slots_and_feeds_every_line():
     assert all(out) and "".join(out) == "これは新しい一つの文です"
 
 
-# --- The project's own translator (Windows H14, 2026-10-06) -----------------
+# --- The project's own translator (Windows, 2026-10-06) -----------------
 # ChatGPT's free limit ran out for weeks, and Translate again asked ChatGPT on
 # every project, even one Hunyuan translated: no line could be translated again.
 
@@ -250,3 +250,16 @@ def test_a_failure_names_the_translator_that_failed(monkeypatch, tmp_path):
     jid, _ = _job(tmp_path, SOURCE, DUB, translator="hunyuan")
     r = client.post(f"/api/dub/jobs/{jid}/retranslate", json={"lines": [1]})
     assert r.status_code == 502 and r.json()["detail"].startswith("Hunyuan could not translate")
+
+
+def test_a_translator_with_no_length_keeps_a_line_whose_new_words_are_longer(monkeypatch, tmp_path):
+    # Hunyuan is given no time to fit, so "Retranslate unfit lines" made a long line longer (2026-12-28).
+    asked, _, _ = _fakes(monkeypatch, {"Thanks for coming.": "와 주셔서 정말 진심으로 감사해요.", "Bye.": "잘."})
+    plain = TranslationEngine()
+    plain.length_rules = False
+    monkeypatch.setattr(script_api, "get_translator", lambda name: plain)
+    jid, _ = _job(tmp_path, SOURCE, DUB)
+    r = client.post(f"/api/dub/jobs/{jid}/retranslate", json={"lines": [2, 3]})
+    assert r.status_code == 200
+    assert asked == [(["Thanks for coming.", "Bye."], "Korean", None)]
+    assert r.json() == {"changed": [{"line": 3, "was": "잘 가.", "text": "잘."}]}

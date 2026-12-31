@@ -15,6 +15,7 @@ clear _login_cache/_login_busy directly and pin AGENT_LOGIN_TTL, would have to
 reach through the instance to do the same thing. Nothing here is read off
 app.main, so there is no _main() seam: the tests patch this module.
 """
+import contextlib
 import itertools
 import json
 import logging
@@ -201,16 +202,27 @@ class AgentChatRequest(BaseModel):
     # The job the user is looking at. Every script tool needs one, and the user
     # has no way of knowing the id -- the panel reads it off the page instead.
     job_id: Optional[str] = None
+    # On a draft, the language its picker is set to (no job exists yet to read it from).
+    draft_language: Optional[str] = None
 
 
-def _with_job(message: str, job_id: Optional[str]) -> str:
+def _with_job(message: str, job_id: Optional[str], draft_language: Optional[str] = None) -> str:
     """Tell the assistant which job is on screen before it reads the question."""
+    # Home's card by the name on this user's screen: both assistants called it "Up next" and
+    # "대기 중" on a screen that says 진행 중 (2026-12-20).
+    card = (" The home screen's card of queued and running work is named \"%s\" on the "
+            "user's screen: call it exactly that." % t("In progress"))
+    if not job_id and draft_language and re.fullmatch(r"[A-Za-z0-9_-]{2,20}", draft_language):
+        # It quoted a dub into English while the draft said Korean (2026-11-23).
+        return ("(No job is open on screen right now -- the user is setting up a "
+                "new dubbing, its target language set to \"%s\": use that unless "
+                "they name another.%s)\n\n%s" % (draft_language, card, message))
     if not job_id:
         # The home screen has the strip too, and there no job is open. Said
         # outright, or the assistant asks for a job number the user never sees.
         return ("(No job is open on screen right now -- the user is on the "
-                "home screen.)\n\n%s" % message)
-    return "(The job open on screen right now: %s)\n\n%s" % (job_id, message)
+                "home screen.%s)\n\n%s" % (card, message))
+    return "(The job open on screen right now: %s.%s)\n\n%s" % (job_id, card, message)
 
 
 @router.get("/api/agent/status")
@@ -286,7 +298,7 @@ def _turn_env(meta: dict) -> Optional[dict]:
 # Claude Code puts the signed-in account's email address into the assistant's
 # own context, and told in its instructions not to repeat it, Sonnet still
 # answered "Who am I signed in as?" with it, three times in three (2026-10-11,
-# Windows test F1). The panel can be on a shared screen, so an address is taken
+# Windows). The panel can be on a shared screen, so an address is taken
 # out of whatever the assistant writes, on the way to it.
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -318,6 +330,50 @@ class _HideEmails:
     def flush(self) -> str:
         rest, self.held = self.held, ""
         return hide_emails(rest)
+
+
+def _other_letters(text: str) -> bool:
+    """Whether `text` has a letter that is not a Latin one (Hangul, kana, Cyrillic ...)."""
+    return any(ord(c) > 0x24F and c.isalpha() for c in text)
+
+
+class _OwnNotes:
+    """Keeps the assistant's notes to itself off the screen. Before a tool call Claude wrote
+    "Listing first." or "Cut clip is free, quick, local; no confirmation needed.", and every
+    word it writes is a bubble: 5 of 99 answers to Korean questions were such a line of English,
+    and 2 of 18 still were once the instructions forbade it (2026-12-20).
+    So to a question written in other letters than Latin ones, a stretch of text that has none
+    of them is held until what follows shows what it was: a tool call, and it was a note, which
+    is dropped; anything else, and it was an answer, which is shown. Text that has such a letter,
+    and every word to a question in Latin letters, streams on as before.
+    shortcut: a note in English to a question in English is still shown, a classifier if that is ever asked for."""
+
+    LONGEST = 200   # a note is a line; held words past this are an answer in another language
+
+    def __init__(self, question: str):
+        self._watch = _other_letters(question)
+        self._through = not self._watch
+        self._held = ""
+
+    def feed(self, piece: str) -> str:
+        if self._through:
+            return piece
+        self._held += piece
+        if _other_letters(self._held) or len(self._held) > self.LONGEST:
+            self._through = True
+            return self.rest()
+        return ""
+
+    def rest(self) -> str:
+        """What is held, to show: the turn went on to something that is not a tool."""
+        out, self._held = self._held, ""
+        return out
+
+    def tool(self) -> int:
+        """A tool starts: what is held was a note. How many characters were dropped."""
+        dropped, self._held = len(self._held.strip()), ""
+        self._through = not self._watch
+        return dropped
 
 
 # Each turn's number in the app's log, so a START line can be paired with its
@@ -454,6 +510,25 @@ def agent_stop():
     return {"stopped": stopped}
 
 
+def _number_the_reply(work_dir: str, fresh: bool) -> None:
+    """One more reply for the MCP server's yes-gate (app/mcp_server.py _REPLY):
+    a plan is confirmed in the reply after it was put, never later, and New
+    chat leaves no plan on file at all (paid test P-6, 2026-11-29)."""
+    path = os.path.join(work_dir, ".persodub-reply")
+    try:
+        with open(path, encoding="utf-8") as f:
+            number = int(f.read().strip()) + 1
+    except (OSError, ValueError):
+        number = 1
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(str(number))
+    if fresh:
+        # The asks, and the jobs the conversation before started (app/mcp_server.py _note_mine).
+        for name in (".persodub-asked.json", ".persodub-jobs"):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(work_dir, name))
+
+
 @router.post("/api/agent/chat")
 async def agent_chat(body: AgentChatRequest, request: Request):
     """One turn with the assistant, streamed back a line of JSON at a time.
@@ -490,12 +565,13 @@ async def agent_chat(body: AgentChatRequest, request: Request):
     # The question goes to the CLI over stdin, never argv: on Windows the CLIs
     # are npm .cmd shims, and cmd.exe cuts a shim's command line at the first
     # newline -- which this text always has between job context and question.
-    prompt = driver.stdin_text(_with_job(body.message, body.job_id))
+    prompt = driver.stdin_text(_with_job(body.message, body.job_id, body.draft_language))
     try:
         model = body.model or meta.get("model", "")
         if model and not _MODEL_NAME.match(model):
             raise ValueError("not a model name")
         args = driver.command(mcp_config, body.resume, model)
+        _number_the_reply(work_dir, fresh=not body.resume)
     except (OSError, ValueError, KeyError) as e:
         # Everything else on this path answers with a bubble rather than a
         # stack trace, and building the command line should not be the one
@@ -523,6 +599,7 @@ async def agent_chat(body: AgentChatRequest, request: Request):
         def pump():
             stopped = False
             hide = _HideEmails()
+            notes = _OwnNotes(body.message)
             number = next(_TURN_NUMBERS)
             began = time.monotonic()
             ending = {}       # the event that said how the turn ended
@@ -538,11 +615,17 @@ async def agent_chat(body: AgentChatRequest, request: Request):
                                             turns=mine):
                     # The turn was ended and said why: what the stopped CLI
                     # says on its way out is that sentence again, and the panel
-                    # showed it twice (Windows test H18, 2026-10-10).
+                    # showed it twice (Windows, 2026-10-10).
                     if stopped and event.get("kind") == "error":
                         continue
+                    tool_starts = (event.get("kind") == "progress" and not event.get("done")
+                                   and event.get("tool") not in (None, "", "transport"))
+                    if event.get("kind") == "progress" and event.get("tool") not in (None, "", "transport"):
+                        # Which tool, nothing of what it was given: no path, no words of the chat.
+                        logger.info("AGENT TURN %d TOOL %s", number,
+                                    re.sub(r"[^A-Za-z0-9_-]", "?", event["tool"])[:40])
                     if event.get("kind") == "text":
-                        shown = hide.feed(event.get("text") or "")
+                        shown = notes.feed(hide.feed(event.get("text") or ""))
                         if not shown:
                             continue
                         event = {**event, "text": shown}
@@ -550,7 +633,14 @@ async def agent_chat(body: AgentChatRequest, request: Request):
                         # The held words go before anything else: after a
                         # tool's chip they started the next bubble, splitting
                         # their sentence in two (final review, 2026-10-12).
-                        rest = hide.flush()
+                        rest = notes.feed(hide.flush())
+                        if tool_starts:
+                            dropped = notes.tool()
+                            if dropped:   # how much, never what
+                                logger.info("AGENT TURN %d NOTE HIDDEN before a tool: %d characters, "
+                                            "none in the question's letters", number, dropped)
+                        else:
+                            rest += notes.rest()
                         if rest:
                             events.put({"kind": "text", "text": rest})
                         # An error's sentence and the CLI's own last words
@@ -569,7 +659,7 @@ async def agent_chat(body: AgentChatRequest, request: Request):
                         stopped = True
                         stop_mine()
             finally:
-                rest = hide.flush()
+                rest = notes.feed(hide.flush()) + notes.rest()
                 if rest:
                     events.put({"kind": "text", "text": rest})
                 # Before the stream is told it is over, so the line is written

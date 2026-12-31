@@ -201,7 +201,7 @@ def join_video_remove(jid: str):
             pass
         except PermissionError:
             raise _in_use()
-        _forget(work, CUTS, RECIPE, BUILT, VIDEO + ".filmstrip.jpg", VIDEO + ".waveform.json")
+        _forget(work, CUTS, RECIPE, BUILT, VIDEO + f".filmstrip{media_preview.FRAME_H}.jpg", VIDEO + ".waveform.json")
     return {"video": None}
 
 

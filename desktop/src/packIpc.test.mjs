@@ -11,7 +11,7 @@ import { buildSteps, packSteps } from "./installSpec.js";
 import { freeSpaceAt, notEnoughSpace } from "./config.js";
 import { exeName } from "./platform.js";
 
-function setup({ installCtx = true, engines = {}, download = async () => {} } = {}) {
+function setup({ installCtx = true, engines = {}, download = async () => {}, dialog = {}, shell = {}, track } = {}) {
   const base = mkdtempSync(join(tmpdir(), "odpack-"));
   const kitDir = join(base, "kit");
   mkdirSync(kitDir, { recursive: true });
@@ -26,7 +26,7 @@ function setup({ installCtx = true, engines = {}, download = async () => {} } = 
       ? { kitDir, payloadDir: join(base, "payload"), download, extract: async () => {}, run: async () => {} }
       : null,
   };
-  registerPackIpc({ ipcMain, dialog: {}, shell: {}, ctx, shellLog: (line) => logged.push(line) });
+  registerPackIpc({ ipcMain, dialog, shell, ctx, shellLog: (line) => logged.push(line), track });
   const ask = (channel, ...args) => handlers[channel]({}, ...args);
   return { kitDir, ctx, handlers, ask, sent, logged };
 }
@@ -50,7 +50,10 @@ test("an unknown pack, or a build with nothing to install from, is refused befor
   const bare = setup({ installCtx: false });
   assert.deepEqual(await bare.ask("shell:install-pack", "engine"),
     { ok: false, reason: "This build carries no bundled files to install from." });
-  assert.deepEqual([...s.sent, ...bare.sent, ...s.logged, ...bare.logged], []);
+  assert.deepEqual([...s.sent, ...bare.sent], []);
+  // Refused, and said: a line each with the word for why (owner, 2026-12-08).
+  assert.deepEqual([...s.logged, ...bare.logged], ["PERSODUB_PACK install nope not done: unknown_pack (Unknown pack: nope)",
+    "PERSODUB_PACK install engine not done: no_payload (This build carries no bundled files to install from.)"]);
 });
 
 test("an install runs the pack's steps, reports the pack's percent, starts its process and clears its stamp", async () => {
@@ -97,7 +100,8 @@ test("a pack that installed but would not start says why, in one line", async ()
   placeOllama(s.kitDir);
   assert.deepEqual(await s.ask("shell:install-pack", "ollama-runtime"),
     { ok: false, reason: "Installed, but it could not start: OSError: [WinError 126] c10.dll" });
-  assert.match(s.logged.at(-1), /^PERSODUB_PACK ollama-runtime installed but did not start: Traceback/);
+  assert.match(s.logged.at(-2), /^PERSODUB_PACK ollama-runtime installed but did not start: Traceback/);
+  assert.match(s.logged.at(-1), /^PERSODUB_PACK install ollama-runtime not done: engine-start /);
   assert.equal(existsSync(join(s.kitDir, ".install", "ollama-runtime.installing")), false);
 });
 
@@ -146,7 +150,7 @@ test("the pack's percent is none until a byte counts, then the bytes' own", asyn
   if (notEnoughSpace(bytes, await freeSpaceAt(s.kitDir))) return t.skip("not enough free disk for the pack's preflight");
   await s.ask("shell:install-pack", "ollama-runtime");
   // The start, the step's own first line and 0 bytes were all 0% before: held
-  // for seconds through the engine pack's set-up, it read as stuck (Windows C2).
+  // for seconds through the engine pack's set-up, it read as stuck (Windows).
   assert.deepEqual(s.sent.slice(0, 4).map(([, p]) => [p.state, p.pct]),
     [["start", null], ["progress", null], ["progress", null], ["progress", 40]]);
 });
@@ -192,4 +196,45 @@ test("removing a pack stops its process and takes its folders and done-stamps", 
   assert.deepEqual(await s.ask("shell:remove-pack", "nope"), { ok: false, reason: "Unknown pack: nope" });
   assert.deepEqual(await setup({ installCtx: false }).ask("shell:remove-pack", "engine"),
     { ok: false, reason: "No kit to remove it from." });
+});
+
+// The box that offers the Visual C++ runtime is the system's own, so the
+// page's press listener never sees its two buttons: the shell says which.
+test("the Visual C++ box's two buttons are recorded as presses", async (t) => {
+  for (const [response, name, opened] of [[0, "vc_runtime_download", 1], [1, "vc_runtime_not_now", 0]]) {
+    const pressed = [];
+    const urls = [];
+    const s = setup({
+      download: async () => { throw new Error("DLL load failed while importing _C"); },
+      dialog: { showMessageBox: async () => ({ response }) },
+      shell: { openExternal: (url) => urls.push(url) },
+      track: (n) => pressed.push(n),
+    });
+    const bytes = packSteps(buildSteps(s.ctx.installCtx), "ollama-runtime")[0].bytes;
+    if (notEnoughSpace(bytes, await freeSpaceAt(s.kitDir))) return t.skip("not enough free disk for the pack's preflight");
+    await s.ask("shell:install-pack", "ollama-runtime");
+    await until(() => pressed.length);
+    assert.deepEqual(pressed.filter((n) => n !== "pack_install"), [name]);
+    assert.equal(urls.length, opened);
+  }
+});
+
+// Every press's end is a pack_install step (owner, 2026-12-08): before, only shell.log knew a pack failed.
+test("a pack's install ends as a pack_install step: done, failed with the word for why, or refused", async () => {
+  const steps = [];
+  const track = (n, p) => steps.push([n, p]);
+  const ok = setup({ engines: { startPack: async () => {} }, track });
+  placeOllama(ok.kitDir);
+  await ok.ask("shell:install-pack", "ollama-runtime");
+  const refused = setup({ installCtx: false, track });
+  await refused.ask("shell:install-pack", "engine");
+  const bad = setup({ download: async () => { throw new Error("ENOSPC: no space left on device"); }, track });
+  const bytes = packSteps(buildSteps(bad.ctx.installCtx), "ollama-runtime")[0].bytes;
+  if (!notEnoughSpace(bytes, await freeSpaceAt(bad.kitDir))) await bad.ask("shell:install-pack", "ollama-runtime");
+  const ends = steps.filter(([n]) => n === "pack_install").map(([, p]) => ({ ...p, seconds: typeof p.seconds }));
+  assert.deepEqual(ends.slice(0, 2), [
+    { pack: "ollama-runtime", outcome: "done", seconds: "number" },
+    { pack: "engine", outcome: "failed", reason: "no_payload", seconds: "number" },
+  ]);
+  if (ends[2]) assert.deepEqual(ends[2], { pack: "ollama-runtime", outcome: "failed", reason: "disk-full", seconds: "number" });
 });

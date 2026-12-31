@@ -258,7 +258,10 @@ test("Up next shows the job on air with its percent and the line waiting behind 
   assert.equal(rows.length, 3);
   // The job on air first, then the line oldest-first -- the order they run in.
   assert.match(rows[0].innerHTML, /First/);
-  assert.match(rows[0].innerHTML, /Dubbing 55%/);
+  // Its stage and percent, which way it goes and that it is free, and a way in.
+  assert.match(rows[0].innerHTML, /2\/3 Dubbing at Perso · 55%/);
+  assert.match(rows[0].innerHTML, /<small class="q-about">Auto → Script · Free<\/small>/);
+  assert.match(rows[0].innerHTML, /<span class="q-view">View<\/span>/);
   assert.match(rows[0].innerHTML, /class="queue-bar"><i style="width:55%"/);
   assert.match(rows[1].innerHTML, /Second/);
   assert.match(rows[1].innerHTML, /Waiting/);
@@ -350,7 +353,7 @@ test("a queue row's X hands the job to the page, and a job on its way out has no
 
 test("a tick that finds the same line keeps its rows and X buttons, and moves only the words and the bar", async (t) => {
   // The rows used to be drawn again every tick, so an X pressed just then was
-  // a button already gone: the second Cancel did nothing (Windows C18).
+  // a button already gone: the second Cancel did nothing (Windows).
   let logs = ["Uploading the video to Perso"];
   const h = harness({
     responses: {
@@ -369,7 +372,7 @@ test("a tick that finds the same line keeps its rows and X buttons, and moves on
   const x = waiting.children[1];
   const [state, waitingState] = rows.querySelectorAll(".q-state");
   const [bar] = rows.querySelectorAll(".queue-bar i");
-  assert.equal(state.textContent, "Dubbing 15%");
+  assert.equal(state.textContent, "1/3 Uploading to Perso · 15%");
   assert.equal(bar.style.width, "15%");
 
   logs = ["Uploading the video to Perso", "Perso is dubbing"];
@@ -382,7 +385,7 @@ test("a tick that finds the same line keeps its rows and X buttons, and moves on
   assert.equal(waiting.children[1], x);
   assert.equal(x.listeners.click.length, 1, "a kept X is not given a second listener");
   assert.equal(rows.querySelectorAll(".q-state")[0], state);
-  assert.equal(state.textContent, "Dubbing 55%");
+  assert.equal(state.textContent, "2/3 Dubbing at Perso · 55%");
   assert.equal(waitingState.textContent, "Waiting");
   assert.equal(bar.style.width, "55%");
   assert.equal(h.$("queueSummary").textContent, "1 running · 1 waiting");
@@ -435,7 +438,7 @@ test("the rows are drawn again when the line changes: one taken out mid-tick, a 
 
 test("a job that leaves the line has the project list read again, so its card stops saying a percent", async (t) => {
   // The cards kept "Dubbing 97%" for over a minute after the job was done
-  // (Windows H19, 2026-10-07): only an event redrew them.
+  // (Windows, 2026-10-07): only an event redrew them.
   let jobs = [{ id: "r1", status: "running", project: "First" }];
   const h = harness({
     responses: {

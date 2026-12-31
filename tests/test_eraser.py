@@ -42,6 +42,9 @@ if mode == "killed":
     print("Connectivity check to the model hoster has been skipped because "
           "`PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK` is enabled.", file=sys.stderr, flush=True)
     sys.exit(1)
+if mode == "system-kill":
+    print("progress 60%", flush=True)
+    os.kill(os.getpid(), 9)
 if mode in ("gpu-memory", "memory", "timeout"):
     print("progress 60%", flush=True)
     said = {"gpu-memory": "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB",
@@ -133,7 +136,10 @@ def test_the_progress_lines_go_to_the_job_log(installed, tmp_path):
                      log=lines.append, cancel_check=lambda: False)
     # The check is a number for the record, not a line in the user's log.
     assert not any("check" in line for line in lines)
-    assert lines == ["progress 10%", "progress 55%", "progress 100%"]
+    # Past 50% the looking is over, and how long it took is said (a job's
+    # log sends that line to its file only, through log.trace).
+    assert lines[:2] + lines[3:] == ["progress 10%", "progress 55%", "progress 100%"]
+    assert lines[2].startswith("   Looked for the subtitles in ") and lines[2].endswith("s")
     # Nothing else the tool prints is worth a line in a user's job log.
     assert not any("banner" in line for line in lines)
     assert os.path.exists(out)
@@ -728,6 +734,16 @@ def test_a_startup_notice_is_never_quoted_as_the_reason(installed, tmp_path, mon
     # And it still says which half it was in, and what to look at.
     assert said.startswith("The subtitle eraser stopped while erasing them.")
     assert "Check the video file." in said
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no signal 9")
+def test_a_run_the_system_killed_is_out_of_memory_not_the_video(installed, tmp_path, monkeypatch):
+    monkeypatch.setenv("STUB_MODE", "system-kill")
+    with pytest.raises(RuntimeError) as failed:
+        eraser.run_erase(_video(tmp_path), str(tmp_path / "erased.mp4"), None,
+                         log=lambda _: None, cancel_check=lambda: False)
+    assert str(failed.value).startswith("The subtitle eraser stopped while erasing them. "
+                                        "This computer ran out of memory. Close other apps and try again. (")
 
 
 @pytest.mark.parametrize("mode, sentence", [
