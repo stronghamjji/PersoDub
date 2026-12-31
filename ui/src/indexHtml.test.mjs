@@ -1054,10 +1054,10 @@ test("the video's resize grip stands in the gap before its pane, outside the pan
 
 test("in a narrow agent column the model button takes its own line above the box", () => {
   // Beside the box at 260px it left 47px for typing (Windows, 2026-09-25); at 340px the model's name went to "…"
-  // (the audit, 2026-12-31).
+  // (the audit, 2026-12-31), and at 356px once an answer added the model's version (Windows, 2026-12-31).
   const html = readPage();
   assert.match(html, /\.agent \{ container: agentcol \/ inline-size; \}/);
-  const q = html.slice(html.indexOf("@container agentcol (max-width: 349px)"));
+  const q = html.slice(html.indexOf("@container agentcol (max-width: 399px)"));
   assert.ok(q.length > 0, "no narrow-column rule");
   const body = q.slice(0, q.indexOf("\n  }"));
   assert.match(body, /\.assistant-foot \{ flex-wrap: wrap;/);

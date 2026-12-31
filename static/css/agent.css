@@ -76,9 +76,10 @@
   .assistant-input::-webkit-scrollbar { display: none; }
   /* A narrow column: the model button takes a line of its own above the box.
      Beside it at 260px it left the box 47px, "Ask" and a scroll arrow
-     (Windows at 150%, 2026-09-25). Under 350px since the box keeps its hint whole (its 11em above): beside it, the
-     model's name went to "…" in a 300-349px column (the audit, 2026-12-31). */
-  @container agentcol (max-width: 349px) {
+     (Windows at 150%, 2026-09-25). Under 400px since the box keeps its hint whole (its 11em above): beside it, the
+     model's name went to "…" in a 300-349px column (the audit, 2026-12-31), and in a 356px one once an answer named its
+     version, "Claude · Sonnet 5.6" needing 395 (Windows 1280 wide, 2026-12-31). */
+  @container agentcol (max-width: 399px) {
     .assistant-foot { flex-wrap: wrap; row-gap: 0; }
     .assistant-modelwrap { order: -1; flex-basis: 100%; }
     .assistant-modelbtn { margin-left: -8px; }
