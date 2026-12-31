@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "notes": [
     "A new layout. Home starts five things: Dubbing, Text to Speech, Erase subtitles, Burn in subtitles and Download video.",
     "Choose a model in one place. Step models lets you pick a model for each of the four steps, and All-in-one dubbing model has Perso do the whole dub.",

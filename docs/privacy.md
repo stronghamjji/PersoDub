@@ -108,7 +108,7 @@ language, each as a short code such as `en` or `pt-BR`. Burning in subtitles say
 whether it finished or failed, and on a failure its short code. A launch says whether a Perso key is set, as yes or no. Never your video, audio, subtitles, filenames, paths, error text, key,
 workspace or balance; no IP address is stored.
 
-From 1.3.0 the day's launch also says what kind of computer it is: the
+From 1.3.1 the day's launch also says what kind of computer it is: the
 processor's name (for example `Apple M4` or `Intel(R) Core(TM) i7-9700K`), how many cores
 it has, its memory and its free disk space in whole gigabytes, whether it is `arm64` or
 `x64`, which of the three builds of the app's engines it runs (`mac`, `win-gpu`,
@@ -150,7 +150,7 @@ the app from a fixed list: never a title, a file name, a link, what an inquiry s
 address. The last batch is sent as the app closes, waiting three seconds at most; what does
 not get through goes the next time the app opens.
 
-From 1.3.0 the steps say more, still as words and numbers the app
+From 1.3.1 the steps say more, still as words and numbers the app
 chooses and never as text of yours:
 
 - **A dubbing started or finished** also says which models it ran on, each as one short
@@ -225,7 +225,7 @@ the install folder can be written. An engine that would not start: which Visual 
 files are missing, and the NVIDIA driver line. An out-of-memory error: the memory free.
 Product names, yes-or-no answers, error codes and numbers only.
 
-From 1.3.0 a failure with no name of its own (the code `unknown`)
+From 1.3.1 a failure with no name of its own (the code `unknown`)
 carries all of these. On Windows, a program that would not start at all adds one more:
 for each of the kit's two Python programs, whether the file is there and its size in
 bytes, whether Windows marks it as downloaded from the internet, whether Windows started
